@@ -1,0 +1,1093 @@
+Statistical profiling result from isolate-0x38d55000-440-v8.log, (1461 ticks, 132 unaccounted, 0 excluded).
+
+ [Shared libraries]:
+   ticks  total  nonlib   name
+     14    1.0%          /usr/lib/x86_64-linux-gnu/libc.so.6
+      1    0.1%          /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.30
+
+ [JavaScript]:
+   ticks  total  nonlib   name
+    366   25.1%   25.3%  JS: *evaluate evalmachine.<anonymous>:7412:20
+    136    9.3%    9.4%  JS: ^evaluate evalmachine.<anonymous>:7412:20
+     93    6.4%    6.4%  Builtin: KeyedLoadIC
+     82    5.6%    5.7%  JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     65    4.4%    4.5%  JS: *generatePseudoMoves evalmachine.<anonymous>:6921:31
+     64    4.4%    4.4%  JS: *isSquareAttacked evalmachine.<anonymous>:6835:28
+     57    3.9%    3.9%  JS: *makeMove evalmachine.<anonymous>:7096:20
+     45    3.1%    3.1%  JS: *seeCapture evalmachine.<anonymous>:7278:22
+     40    2.7%    2.8%  Builtin: StrictEqual_Baseline
+     33    2.3%    2.3%  Builtin: LessThan_Baseline
+     19    1.3%    1.3%  JS: *unmakeMove evalmachine.<anonymous>:7213:22
+     19    1.3%    1.3%  Builtin: AddSmi_Baseline
+     18    1.2%    1.2%  Builtin: Add_Baseline
+     15    1.0%    1.0%  Builtin: GreaterThan_Baseline
+     14    1.0%    1.0%  JS: *qsearch evalmachine.<anonymous>:8286:19
+     13    0.9%    0.9%  Builtin: StoreFastElementIC_InBounds
+     12    0.8%    0.8%  JS: *scoreMoves evalmachine.<anonymous>:8215:22
+     12    0.8%    0.8%  Builtin: GreaterThanOrEqual_Baseline
+     12    0.8%    0.8%  Builtin: BitwiseAnd_Baseline
+     10    0.7%    0.7%  Builtin: Negate_Baseline
+      9    0.6%    0.6%  Builtin: SubtractSmi_Baseline
+      9    0.6%    0.6%  Builtin: RecordWriteSaveFP
+      8    0.5%    0.6%  Builtin: ToBooleanForBaselineJump
+      6    0.4%    0.4%  Builtin: KeyedStoreIC
+      6    0.4%    0.4%  Builtin: BitwiseOr_Baseline
+      5    0.3%    0.3%  JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      5    0.3%    0.3%  Builtin: ShiftLeft_Baseline
+      5    0.3%    0.3%  Builtin: Multiply_Baseline
+      5    0.3%    0.3%  Builtin: BitwiseXor_Baseline
+      5    0.3%    0.3%  Builtin: BitwiseAndSmi_Baseline
+      4    0.3%    0.3%  Builtin: Subtract_Baseline
+      4    0.3%    0.3%  Builtin: LoadIC
+      4    0.3%    0.3%  Builtin: LoadGlobalIC
+      4    0.3%    0.3%  Builtin: KeyedLoadICBaseline
+      4    0.3%    0.3%  Builtin: CallFunction_ReceiverIsNotNullOrUndefined
+      3    0.2%    0.2%  JS: ^makeMove evalmachine.<anonymous>:7096:20
+      3    0.2%    0.2%  JS: *pickNextMove evalmachine.<anonymous>:8256:24
+      3    0.2%    0.2%  JS: *moveProbablyChecks evalmachine.<anonymous>:8358:30
+      3    0.2%    0.2%  Builtin: ShiftLeftSmi_Baseline
+      3    0.2%    0.2%  Builtin: MultiplySmi_Baseline
+      3    0.2%    0.2%  Builtin: Call_ReceiverIsNotNullOrUndefined
+      2    0.1%    0.1%  Builtin: ToNumeric_Baseline
+      2    0.1%    0.1%  Builtin: ShiftRightLogicalSmi_Baseline
+      2    0.1%    0.1%  Builtin: MathRound
+      2    0.1%    0.1%  Builtin: MathClz32
+      2    0.1%    0.1%  Builtin: KeyedStoreICBaseline
+      2    0.1%    0.1%  Builtin: CEntry_Return1_ArgvOnStack_BuiltinExit
+      1    0.1%    0.1%  JS: ~hasNonPawnMaterial evalmachine.<anonymous>:8183:30
+      1    0.1%    0.1%  JS: ~evaluate evalmachine.<anonymous>:7412:20
+      1    0.1%    0.1%  JS: ~analyzeOpponentState evalmachine.<anonymous>:12498:32
+      1    0.1%    0.1%  JS: ~<anonymous> node:internal/main/eval_string:1:1
+      1    0.1%    0.1%  JS: ~<anonymous> evalmachine.<anonymous>:10020:66
+      1    0.1%    0.1%  JS: ^unmakeNullMove evalmachine.<anonymous>:7266:26
+      1    0.1%    0.1%  JS: ^unmakeMove evalmachine.<anonymous>:7213:22
+      1    0.1%    0.1%  JS: ^seeCapture evalmachine.<anonymous>:7278:22
+      1    0.1%    0.1%  JS: ^moveProbablyChecks evalmachine.<anonymous>:8358:30
+      1    0.1%    0.1%  JS: ^isRepetitionOrFiftyMove evalmachine.<anonymous>:8161:35
+      1    0.1%    0.1%  JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    0.1%    0.1%  JS: ^generatePseudoMoves evalmachine.<anonymous>:6921:31
+      1    0.1%    0.1%  JS: ^computeFullHash evalmachine.<anonymous>:6741:27
+      1    0.1%    0.1%  JS: *popcount32 evalmachine.<anonymous>:6735:22
+      1    0.1%    0.1%  JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    0.1%    0.1%  Builtin: TypedArrayPrototypeLength
+      1    0.1%    0.1%  Builtin: ShiftRightSmi_Baseline
+      1    0.1%    0.1%  Builtin: LoadGlobalICBaseline
+      1    0.1%    0.1%  Builtin: LessThanOrEqual_Baseline
+      1    0.1%    0.1%  Builtin: DivideSmi_Baseline
+      1    0.1%    0.1%  Builtin: DefineNamedOwnIC
+      1    0.1%    0.1%  Builtin: CreateTypedArray
+      1    0.1%    0.1%  Builtin: Construct
+      1    0.1%    0.1%  Builtin: Call_ReceiverIsNullOrUndefined_Baseline_Compact
+      1    0.1%    0.1%  Builtin: Call_ReceiverIsNullOrUndefined
+      1    0.1%    0.1%  Builtin: BitwiseXorSmi_Baseline
+
+ [C++]:
+   ticks  total  nonlib   name
+     14    1.0%    1.0%  std::basic_ostream<char, std::char_traits<char> >& std::__ostream_insert<char, std::char_traits<char> >(std::basic_ostream<char, std::char_traits<char> >&, char const*, long)@@GLIBCXX_3.4.9
+     11    0.8%    0.8%  __write@@GLIBC_2.2.5
+     10    0.7%    0.7%  fwrite@@GLIBC_2.2.5
+      5    0.3%    0.3%  __madvise@@GLIBC_PRIVATE
+      4    0.3%    0.3%  std::ostream::sentry::sentry(std::ostream&)@@GLIBCXX_3.4
+      2    0.1%    0.1%  _IO_file_xsputn@@GLIBC_2.2.5
+      1    0.1%    0.1%  pthread_cond_signal@@GLIBC_2.3.2
+      1    0.1%    0.1%  isprint@@GLIBC_2.2.5
+      1    0.1%    0.1%  calloc@@GLIBC_2.2.5
+      1    0.1%    0.1%  __libc_malloc@@GLIBC_2.2.5
+
+ [Summary]:
+   ticks  total  nonlib   name
+   1264   86.5%   87.4%  JavaScript
+     50    3.4%    3.5%  C++
+     11    0.8%    0.8%  GC
+     15    1.0%          Shared libraries
+    132    9.0%          Unaccounted
+
+ [C++ entry points]:
+   ticks    cpp   total   name
+     14   35.0%    1.0%  std::basic_ostream<char, std::char_traits<char> >& std::__ostream_insert<char, std::char_traits<char> >(std::basic_ostream<char, std::char_traits<char> >&, char const*, long)@@GLIBCXX_3.4.9
+      9   22.5%    0.6%  fwrite@@GLIBC_2.2.5
+      5   12.5%    0.3%  __madvise@@GLIBC_PRIVATE
+      4   10.0%    0.3%  std::ostream::sentry::sentry(std::ostream&)@@GLIBCXX_3.4
+      3    7.5%    0.2%  __write@@GLIBC_2.2.5
+      2    5.0%    0.1%  _IO_file_xsputn@@GLIBC_2.2.5
+      1    2.5%    0.1%  isprint@@GLIBC_2.2.5
+      1    2.5%    0.1%  calloc@@GLIBC_2.2.5
+      1    2.5%    0.1%  __libc_malloc@@GLIBC_2.2.5
+
+ [Bottom up (heavy) profile]:
+  Note: percentage shows a share of a particular caller in the total
+  amount of its parent calls.
+  Callers occupying less than 1.0% are not shown.
+
+   ticks parent  name
+    366   25.1%  JS: *evaluate evalmachine.<anonymous>:7412:20
+    213   58.2%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+    205   96.2%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+    191   93.2%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     88   46.1%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     51   58.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     20   22.7%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     17   19.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     72   37.7%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     72  100.0%            Script: ~<anonymous> [eval]:1:1
+     31   16.2%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     31  100.0%            Script: ~<anonymous> [eval]:1:1
+      8    3.9%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      8  100.0%          Script: ~<anonymous> [eval]:1:1
+      8  100.0%            Builtin: CallApiCallbackGeneric
+      6    2.9%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6  100.0%          Script: ~<anonymous> [eval]:1:1
+      6  100.0%            Builtin: CallApiCallbackGeneric
+      4    1.9%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%        Script: ~<anonymous> [eval]:1:1
+      4  100.0%          Builtin: CallApiCallbackGeneric
+      4  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      4    1.9%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%        Script: ~<anonymous> [eval]:1:1
+      4  100.0%          Builtin: CallApiCallbackGeneric
+      4  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+    144   39.3%    JS: *qsearch evalmachine.<anonymous>:8286:19
+     79   54.9%      JS: *qsearch evalmachine.<anonymous>:8286:19
+     42   53.2%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     41   97.6%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     37   90.2%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2    4.9%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    2.4%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    2.4%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    2.4%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+     34   43.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+     20   58.8%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     20  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     13   38.2%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      9   69.2%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      4   30.8%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1    2.9%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3    3.8%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     63   43.8%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     61   96.8%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     53   86.9%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     29   54.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     18   34.0%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6   11.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6    9.8%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6  100.0%            Script: ~<anonymous> [eval]:1:1
+      2    3.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2    3.2%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      2    1.4%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      7    1.9%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      6   85.7%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      5   83.3%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   60.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   40.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   16.7%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1   14.3%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+
+    136    9.3%  JS: ^evaluate evalmachine.<anonymous>:7412:20
+     51   37.5%    JS: *qsearch evalmachine.<anonymous>:8286:19
+     22   43.1%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     21   95.5%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     19   90.5%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     12   63.2%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   36.8%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2    9.5%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    4.5%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+     20   39.2%      JS: *qsearch evalmachine.<anonymous>:8286:19
+     11   55.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      6   54.5%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   45.5%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   40.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   40.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   20.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      6   30.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   15.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      9   17.6%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      9  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      9  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      8   88.9%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   11.1%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     46   33.8%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     43   93.5%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     42   97.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     30   71.4%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     20   66.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10   33.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     12   28.6%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     12  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    2.3%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      3    6.5%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%        Script: ~<anonymous> [eval]:1:1
+      3  100.0%          Builtin: CallApiCallbackGeneric
+      3  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+     22   16.2%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+     12   54.5%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+     10   83.3%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      7   70.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   30.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      3  100.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2   16.7%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     10   45.5%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     10  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      9   90.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      5   55.6%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4   44.4%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   10.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+     16   11.8%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     16  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     16  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      8   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      8  100.0%            Script: ~<anonymous> [eval]:1:1
+      8   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      5   62.5%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   37.5%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+
+    132    9.0%  UNKNOWN
+     44   33.3%    JS: ~Script node:vm:85:14
+     44  100.0%      JS: ~createScript node:vm:268:22
+     44  100.0%        JS: ~runInThisContext node:vm:313:26
+     44  100.0%          Script: ~<anonymous> [eval]:1:1
+     44  100.0%            Builtin: CallApiCallbackGeneric
+     16   12.1%    JS: *evaluate evalmachine.<anonymous>:7412:20
+     10   62.5%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8   80.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   50.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   37.5%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   12.5%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   10.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   10.0%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      6   37.5%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      6  100.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      4   66.7%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   75.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   25.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   33.3%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8    6.1%    JS: ^compileForInternalLoader node:internal/bootstrap/realm:385:27
+      6   75.0%      JS: ^requireBuiltin node:internal/bootstrap/realm:422:24
+      2   33.3%        JS: ~<anonymous> node:perf_hooks:1:1
+      2  100.0%          JS: ^compileForInternalLoader node:internal/bootstrap/realm:385:27
+      2  100.0%            JS: ^requireBuiltin node:internal/bootstrap/realm:422:24
+      1   16.7%        JS: ~<anonymous> node:module:1:1
+      1  100.0%          JS: ^compileForInternalLoader node:internal/bootstrap/realm:385:27
+      1  100.0%            Builtin: CEntry_Return1_ArgvOnStack_NoBuiltinExit
+      1   16.7%        JS: ~<anonymous> node:internal/perf/usertiming:1:1
+      1  100.0%          JS: ^compileForInternalLoader node:internal/bootstrap/realm:385:27
+      1  100.0%            JS: ^requireBuiltin node:internal/bootstrap/realm:422:24
+      1   16.7%        JS: ~<anonymous> node:internal/perf/resource_timing:1:1
+      1  100.0%          JS: ^compileForInternalLoader node:internal/bootstrap/realm:385:27
+      1  100.0%            JS: ^requireBuiltin node:internal/bootstrap/realm:422:24
+      1   16.7%        JS: ~<anonymous> node:internal/main/eval_string:1:1
+      2   25.0%      Script: ~<anonymous> [eval]:1:1
+      2  100.0%        Builtin: CallApiCallbackGeneric
+      2  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      2  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+      3    2.3%    Script: ~<anonymous> evalmachine.<anonymous>:1:1
+      3  100.0%      Builtin: CallApiCallbackGeneric
+      3  100.0%        JS: ~runInThisContext node:vm:132:19
+      3  100.0%          JS: ~runInThisContext node:vm:313:26
+      3  100.0%            Script: ~<anonymous> [eval]:1:1
+      3    2.3%    JS: ^wrappedFn node:internal/errors:535:21
+      3  100.0%      JS: ~<anonymous> [eval]:9:31
+      3  100.0%        Builtin: ArrayMap
+      3  100.0%          Script: ~<anonymous> [eval]:1:1
+      3  100.0%            Builtin: CallApiCallbackGeneric
+      3    2.3%    JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%      Script: ~<anonymous> [eval]:1:1
+      3  100.0%        Builtin: CallApiCallbackGeneric
+      3  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      3  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+      3    2.3%    JS: ^evaluate evalmachine.<anonymous>:7412:20
+      1   33.3%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   33.3%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3    2.3%    JS: *popcount32 evalmachine.<anonymous>:6735:22
+      3  100.0%      JS: ^evaluate evalmachine.<anonymous>:7412:20
+      2   66.7%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2    1.5%    Script: ~<anonymous> [eval]:1:1
+      2  100.0%      Builtin: CallApiCallbackGeneric
+      2  100.0%        JS: ~<anonymous> [eval]-wrapper:6:14
+      2  100.0%          JS: ~<anonymous> node:internal/main/eval_string:1:1
+      2    1.5%    JS: ~<anonymous> [eval]:9:31
+      2  100.0%      Builtin: ArrayMap
+      2  100.0%        Script: ~<anonymous> [eval]:1:1
+      2  100.0%          Builtin: CallApiCallbackGeneric
+      2  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+
+     93    6.4%  Builtin: KeyedLoadIC
+     50   53.8%    JS: ^evaluate evalmachine.<anonymous>:7412:20
+     14   28.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     13   92.9%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     11   84.6%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7   63.6%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4   36.4%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   15.4%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    7.1%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+     14   28.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      7   50.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      4   57.1%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   28.6%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   14.3%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7   50.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   85.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   14.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     12   24.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     12  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     11   91.7%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   54.5%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   45.5%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    8.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      8   16.0%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      5   62.5%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      5  100.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2   40.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   37.5%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    2.0%      JS: ~qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%        JS: ~qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: ~alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    2.0%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+     12   12.9%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      9   75.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      5   55.6%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   40.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   33.3%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   11.1%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   16.7%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    8.3%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      9    9.7%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      8   88.9%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      6   75.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4   66.7%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   33.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   25.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      1   11.1%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      9    9.7%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      9  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8   88.9%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   62.5%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   37.5%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   11.1%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      6    6.5%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      4   66.7%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   75.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   25.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   33.3%      JS: ~alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%        JS: ~alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   50.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      2    2.2%    JS: ^seeCapture evalmachine.<anonymous>:7278:22
+      1   50.0%      JS: ^scoreMoves evalmachine.<anonymous>:8215:22
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%      JS: *scoreMoves evalmachine.<anonymous>:8215:22
+      1  100.0%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1    1.1%    Script: ~<anonymous> [eval]:1:1
+      1  100.0%      Builtin: CallApiCallbackGeneric
+      1  100.0%        JS: ~<anonymous> [eval]-wrapper:6:14
+      1  100.0%          JS: ~<anonymous> node:internal/main/eval_string:1:1
+      1    1.1%    JS: ^scoreMoves evalmachine.<anonymous>:8215:22
+      1  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1    1.1%    JS: ^makeMove evalmachine.<anonymous>:7096:20
+      1  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    1.1%    JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%      Script: ~<anonymous> [eval]:1:1
+      1  100.0%        Builtin: CallApiCallbackGeneric
+      1  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      1  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+      1    1.1%    JS: ^generatePseudoMoves evalmachine.<anonymous>:6921:31
+      1  100.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+
+     82    5.6%  JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     76   92.7%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     63   82.9%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     39   61.9%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     14   35.9%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     14  100.0%            Script: ~<anonymous> [eval]:1:1
+     14   35.9%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   42.9%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6   42.9%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   14.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+     11   28.2%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     11  100.0%            Script: ~<anonymous> [eval]:1:1
+     15   23.8%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     15  100.0%          Script: ~<anonymous> [eval]:1:1
+     15  100.0%            Builtin: CallApiCallbackGeneric
+      9   14.3%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      9  100.0%          Script: ~<anonymous> [eval]:1:1
+      9  100.0%            Builtin: CallApiCallbackGeneric
+     11   14.5%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     11  100.0%        Script: ~<anonymous> [eval]:1:1
+     11  100.0%          Builtin: CallApiCallbackGeneric
+     11  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      2    2.6%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%        Script: ~<anonymous> [eval]:1:1
+      2  100.0%          Builtin: CallApiCallbackGeneric
+      2  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      3    3.7%    JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%      Script: ~<anonymous> [eval]:1:1
+      3  100.0%        Builtin: CallApiCallbackGeneric
+      3  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      3  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+      3    3.7%    JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%      Script: ~<anonymous> [eval]:1:1
+      3  100.0%        Builtin: CallApiCallbackGeneric
+      3  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      3  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+
+     65    4.4%  JS: *generatePseudoMoves evalmachine.<anonymous>:6921:31
+     40   61.5%    JS: *qsearch evalmachine.<anonymous>:8286:19
+     25   62.5%      JS: *qsearch evalmachine.<anonymous>:8286:19
+     13   52.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     13  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     11   84.6%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1    7.7%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    7.7%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+     10   40.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      9   90.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      4   44.4%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   33.3%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   22.2%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   10.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2    8.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     14   35.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     12   85.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     11   91.7%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8   72.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   27.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    8.3%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    7.1%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1    7.1%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1    2.5%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     21   32.3%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     16   76.2%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     12   75.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   58.3%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   71.4%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   28.6%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   25.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   16.7%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      3   18.8%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%          Script: ~<anonymous> [eval]:1:1
+      3  100.0%            Builtin: CallApiCallbackGeneric
+      1    6.3%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      4   19.0%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%        Script: ~<anonymous> [eval]:1:1
+      4  100.0%          Builtin: CallApiCallbackGeneric
+      4  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      1    4.8%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      4    6.2%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+
+     64    4.4%  JS: *isSquareAttacked evalmachine.<anonymous>:6835:28
+     27   42.2%    JS: *makeMove evalmachine.<anonymous>:7096:20
+     20   74.1%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     19   95.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     14   73.7%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     11   78.6%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   14.3%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    7.1%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4   21.1%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    5.3%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    5.0%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      4   14.8%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   75.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   25.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      2    7.4%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    3.7%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     14   21.9%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      8   57.1%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      5   62.5%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   80.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   20.0%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   25.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   12.5%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      6   42.9%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   83.3%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   80.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   20.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   16.7%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+     12   18.8%    JS: *moveProbablyChecks evalmachine.<anonymous>:8358:30
+     12  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10   83.3%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   70.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   71.4%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   14.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   14.3%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   20.0%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   10.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   16.7%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      8   12.5%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   87.5%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   85.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   50.0%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%            Script: ~<anonymous> [eval]:1:1
+      3   50.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   14.3%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1   12.5%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      2    3.1%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1    1.6%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+
+     57    3.9%  JS: *makeMove evalmachine.<anonymous>:7096:20
+     45   78.9%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     38   84.4%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     26   68.4%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     16   61.5%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      8   50.0%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      5   31.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   18.8%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   23.1%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      6  100.0%            Script: ~<anonymous> [eval]:1:1
+      4   15.4%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%            Script: ~<anonymous> [eval]:1:1
+      9   23.7%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      9  100.0%          Script: ~<anonymous> [eval]:1:1
+      9  100.0%            Builtin: CallApiCallbackGeneric
+      3    7.9%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%          Script: ~<anonymous> [eval]:1:1
+      3  100.0%            Builtin: CallApiCallbackGeneric
+      7   15.6%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      7  100.0%        Script: ~<anonymous> [eval]:1:1
+      7  100.0%          Builtin: CallApiCallbackGeneric
+      7  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      5    8.8%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      5  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   60.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   33.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   40.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      5    8.8%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   40.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   50.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2    3.5%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+
+     45    3.1%  JS: *seeCapture evalmachine.<anonymous>:7278:22
+     44   97.8%    JS: *scoreMoves evalmachine.<anonymous>:8215:22
+     28   63.6%      JS: *qsearch evalmachine.<anonymous>:8286:19
+     17   60.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     17  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     13   76.5%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   17.6%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    5.9%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      9   32.1%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      6   66.7%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   33.3%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      2    7.1%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     14   31.8%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10   71.4%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   70.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6   85.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   14.3%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   20.0%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   10.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4   28.6%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%          Script: ~<anonymous> [eval]:1:1
+      4  100.0%            Builtin: CallApiCallbackGeneric
+      2    4.5%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      1    2.2%    JS: ^scoreMoves evalmachine.<anonymous>:8215:22
+      1  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+
+     40    2.7%  Builtin: StrictEqual_Baseline
+     13   32.5%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+     10   76.9%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      8   80.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7   87.5%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      7  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   12.5%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   20.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      3   23.1%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%        Script: ~<anonymous> [eval]:1:1
+      3  100.0%          Builtin: CallApiCallbackGeneric
+      3  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+     12   30.0%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      9   75.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      7   77.8%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   42.9%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   33.3%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   33.3%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   42.9%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   14.3%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   22.2%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   25.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   33.3%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10   25.0%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     10  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   70.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   57.1%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      4  100.0%            Script: ~<anonymous> [eval]:1:1
+      3   42.9%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   30.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%          Script: ~<anonymous> [eval]:1:1
+      3  100.0%            Builtin: CallApiCallbackGeneric
+      4   10.0%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2   50.0%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1    2.5%    JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%      Script: ~<anonymous> [eval]:1:1
+      1  100.0%        Builtin: CallApiCallbackGeneric
+      1  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      1  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+
+     33    2.3%  Builtin: LessThan_Baseline
+     11   33.3%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      5   45.5%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   80.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   75.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   25.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   20.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      4   36.4%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   75.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   25.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   18.2%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      8   24.2%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7   87.5%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4   57.1%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   42.9%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   12.5%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      7   21.2%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   71.4%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   60.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   33.3%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   40.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   28.6%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      5   15.2%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   33.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   40.0%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    3.0%    JS: ^scoreMoves evalmachine.<anonymous>:8215:22
+      1  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1    3.0%    JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%      Script: ~<anonymous> [eval]:1:1
+      1  100.0%        Builtin: CallApiCallbackGeneric
+      1  100.0%          JS: ~<anonymous> [eval]-wrapper:6:14
+      1  100.0%            JS: ~<anonymous> node:internal/main/eval_string:1:1
+
+     19    1.3%  JS: *unmakeMove evalmachine.<anonymous>:7213:22
+     12   63.2%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+     11   91.7%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7   63.6%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   57.1%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%            JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   25.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   25.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   28.6%          JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   14.3%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      3   27.3%        JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3  100.0%          Script: ~<anonymous> [eval]:1:1
+      3  100.0%            Builtin: CallApiCallbackGeneric
+      1    9.1%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1    8.3%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      4   21.1%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   50.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3   15.8%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+
+     19    1.3%  Builtin: AddSmi_Baseline
+      6   31.6%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      6  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   83.3%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   16.7%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      5   26.3%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   40.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   50.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   21.1%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%          Script: ~<anonymous> [eval]:1:1
+      2  100.0%            Builtin: CallApiCallbackGeneric
+      2   50.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   15.8%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      3  100.0%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2   66.7%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    5.3%    Script: ~<anonymous> [eval]:1:1
+      1  100.0%      Builtin: CallApiCallbackGeneric
+      1  100.0%        JS: ~<anonymous> [eval]-wrapper:6:14
+      1  100.0%          JS: ~<anonymous> node:internal/main/eval_string:1:1
+
+     18    1.2%  Builtin: Add_Baseline
+      8   44.4%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      4   50.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   50.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   50.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3   37.5%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      3  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   12.5%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      7   38.9%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      7  100.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      5   71.4%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      4   80.0%            JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   20.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2   28.6%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      2   11.1%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%      JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+      1   50.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1    5.6%    JS: ^decodeMoveToPublic evalmachine.<anonymous>:8634:30
+      1  100.0%      JS: *getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%        Script: ~<anonymous> [eval]:1:1
+      1  100.0%          Builtin: CallApiCallbackGeneric
+      1  100.0%            JS: ~<anonymous> [eval]-wrapper:6:14
+
+     15    1.0%  Builtin: GreaterThan_Baseline
+      5   33.3%    JS: ^qsearch evalmachine.<anonymous>:8286:19
+      3   60.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1   33.3%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   40.0%      JS: ^qsearch evalmachine.<anonymous>:8286:19
+      2  100.0%        JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%          JS: ^qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      4   26.7%    JS: *qsearch evalmachine.<anonymous>:8286:19
+      2   50.0%      JS: *qsearch evalmachine.<anonymous>:8286:19
+      1   50.0%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%        JS: *qsearch evalmachine.<anonymous>:8286:19
+      1  100.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   50.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      1   50.0%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%          JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      3   20.0%    JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%      JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%        JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   50.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   50.0%          JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1  100.0%            JS: ^alphaBeta evalmachine.<anonymous>:8398:21
+      1   33.3%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+      3   20.0%    JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      3  100.0%      JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2   66.7%        JS: *alphaBeta evalmachine.<anonymous>:8398:21
+      2  100.0%          JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      2  100.0%            Script: ~<anonymous> [eval]:1:1
+      1   33.3%        JS: ^getStonefishV6Move evalmachine.<anonymous>:8656:30
+      1  100.0%          Script: ~<anonymous> [eval]:1:1
+      1  100.0%            Builtin: CallApiCallbackGeneric
+
