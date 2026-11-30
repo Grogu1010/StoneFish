@@ -280,49 +280,16 @@
   const outBase = M_OUT >>> 2;
 
   function loadFromGame(game, enableCache = 1) {
-    for (let sq = 0; sq < 64; sq += 1) {
-      memU8[M_BOARD + sq] = 0;
-    }
-    for (let i = 0; i < 16; i += 1) {
-      memU8[M_PIECE_CNT_OFFSET_FOR_TEST || (M_BOARD + 64) + i] = 0;
-    }
+    // StoneFishChess stores pieces in a signed Int8Array and represents
+    // side-to-move/castling rights as integers, not chess.js-style objects.
+    memI8.set(game.boardState, M_BOARD);
 
-    const board64 = game.board;
-    for (let sq = 0; sq < 64; sq += 1) {
-      const p = board64[sq];
-      if (p) {
-        let code = 0;
-        const color = p.color === 'w' ? 1 : -1;
-        const type = p.type;
-        if (type === 'p') code = 1;
-        else if (type === 'n') code = 2;
-        else if (type === 'b') code = 3;
-        else if (type === 'r') code = 4;
-        else if (type === 'q') code = 5;
-        else if (type === 'k') code = 6;
-        memU8[M_BOARD + sq] = color * code;
-      }
-    }
-
-    memI32[M_PARAMS >>> 2] = game.side === 'w' ? 1 : -1;
-    let castlingBits = 0;
-    const c = game.castling || {};
-    if (c.w && c.w.k) castlingBits |= 1;
-    if (c.w && c.w.q) castlingBits |= 2;
-    if (c.b && c.b.k) castlingBits |= 4;
-    if (c.b && c.b.q) castlingBits |= 8;
-    memI32[(M_PARAMS >>> 2) + 1] = castlingBits;
-    memI32[(M_PARAMS >>> 2) + 2] = game.ep !== undefined && game.ep !== null ? game.ep : -1;
-    memI32[(M_PARAMS >>> 2) + 3] = game.halfmove || 0;
-
-    let wk = 4, bk = 60;
-    for (let sq = 0; sq < 64; sq += 1) {
-      const v = memU8[M_BOARD + sq];
-      if (v === 6) wk = sq;
-      else if (v === -6) bk = sq;
-    }
-    memI32[(M_PARAMS >>> 2) + 4] = wk;
-    memI32[(M_PARAMS >>> 2) + 5] = bk;
+    memI32[M_PARAMS >>> 2] = game.side;
+    memI32[(M_PARAMS >>> 2) + 1] = game.castling;
+    memI32[(M_PARAMS >>> 2) + 2] = game.ep;
+    memI32[(M_PARAMS >>> 2) + 3] = game.halfmove;
+    memI32[(M_PARAMS >>> 2) + 4] = game.kingSq[1];
+    memI32[(M_PARAMS >>> 2) + 5] = game.kingSq[-1];
     memI32[(M_PARAMS >>> 2) + 6] = enableCache ? 1 : 0;
     memI32[(M_PARAMS >>> 2) + 7] = currentEvalEpoch;
 
