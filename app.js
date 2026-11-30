@@ -587,7 +587,7 @@ models.v61 = {
 };
 
 models.v61armx15 = {
-  name: 'Stonefish_v6.1 w/ ARMX 1.5 lite',
+  name: 'Stonefish_v6.1 w/ARMX 1.5 Lite',
   trait: 'Optimized deep search · ARMX 1.5 lite',
   subtitle: 'Stonefish 6.1 with ARMX 1.5 lite: advanced adaptive search planning, proactive initiative verification, and robust multi-PV finalist evaluation.',
   logic: [
