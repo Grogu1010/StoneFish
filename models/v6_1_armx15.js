@@ -64,6 +64,7 @@
   let estNodesPerMs = 1200;
 
   const memU8 = new Uint8Array(memory.buffer);
+  const memI8 = new Int8Array(memory.buffer);
   const memI32 = new Int32Array(memory.buffer);
   const memI64 = new BigInt64Array(memory.buffer);
 
