@@ -23,9 +23,12 @@ const dependencies = [
   'models/v5_pro.js',
   'models/v5_5.js',
   'models/v6.js',
+  'models/v6_1.js',
+  'models/v6_1_armx15.js',
   'ARMX/ARMX-preview.js',
   'ARMX/ARMX.js',
-  'ARMX/ARMX_1_1.js'
+  'ARMX/ARMX_1_1.js',
+  'ARMX/ARMX_1_5_lite.js'
 ];
 
 const releasedModels = Object.freeze({
@@ -38,7 +41,9 @@ const releasedModels = Object.freeze({
   v5pro: Object.freeze({ id: 'v5pro', name: 'Stonefish_v5 Pro', functionName: 'getStonefishV5ProMove' }),
   v55: Object.freeze({ id: 'v55', name: 'Stonefish_v5.5', functionName: 'getStonefishV55Move' }),
   v55artemis: Object.freeze({ id: 'v55artemis', name: 'Stonefish_v5.5 Artemis', functionName: 'getStonefishV55ArtemisMove' }),
-  v6: Object.freeze({ id: 'v6', name: 'Stonefish_v6', functionName: 'getStonefishV6Move' })
+  v6: Object.freeze({ id: 'v6', name: 'Stonefish_v6', functionName: 'getStonefishV6Move' }),
+  v61: Object.freeze({ id: 'v61', name: 'Stonefish_v6.1', functionName: 'getStonefishV61Move' }),
+  v61armx15: Object.freeze({ id: 'v61armx15', name: 'Stonefish_v6.1 w/ ARMX 1.5 lite', functionName: 'getStonefishV61Armx15Move' })
 });
 
 function buildRuntime() {
@@ -72,7 +77,9 @@ function buildRuntime() {
       getStonefishV5ProMove,
       getStonefishV55Move,
       getStonefishV55ArtemisMove,
-      getStonefishV6Move
+      getStonefishV6Move,
+      getStonefishV61Move,
+      getStonefishV61Armx15Move
     };
   `;
   vm.runInContext(exportsSource, context, { filename: 'stonefish-node-exports.js' });

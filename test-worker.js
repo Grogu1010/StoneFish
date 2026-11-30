@@ -13,9 +13,11 @@ importScripts(
   './models/v5_5.js',
   './models/v6.js',
   './models/v6_1.js',
+  './models/v6_1_armx15.js',
   './ARMX/ARMX-preview.js',
   './ARMX/ARMX.js',
-  './ARMX/ARMX_1_1.js'
+  './ARMX/ARMX_1_1.js',
+  './ARMX/ARMX_1_5_lite.js'
 );
 
 const workerModels = {
@@ -29,7 +31,8 @@ const workerModels = {
   v55: getStonefishV55Move,
   v55artemis: getStonefishV55ArtemisMove,
   v6: getStonefishV6Move,
-  v61: getStonefishV61Move
+  v61: getStonefishV61Move,
+  v61armx15: getStonefishV61Armx15Move
 };
 
 function seededRandom(seed) {

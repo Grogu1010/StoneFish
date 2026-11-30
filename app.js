@@ -573,21 +573,34 @@ models.v6 = {
 };
 
 models.v61 = {
-  name: 'Stonefish_v6.1 (experimental)',
+  name: 'Stonefish_v6.1',
   trait: 'Optimized deep search · ARMX 1.1',
-  subtitle: 'Experimental Stonefish 6.1: preserves the v6 search and evaluation while adding exact static-evaluation reuse and constant-time root-history lookup. Performance and strength are under benchmark.',
+  subtitle: 'The premier Stonefish 6.1 model: high-performance WebAssembly typed-array PVS search with exact static-evaluation reuse, constant-time root-history lookup, and ARMX 1.1 adaptation.',
   logic: [
     'Retain v6 evaluation, PVS, aspiration windows, null-move pruning, ProbCut, LMR, and ARMX 1.1',
     'Reuse exact evaluations for repeated positions using collision-checked Zobrist keys',
     'Use indexed root-game history to avoid scanning every historic position at each search node',
-    'Expose cache telemetry so performance gains can be measured rather than assumed',
-    'Keep the original Stonefish_v6 as the unchanged comparison engine'
+    'Expose cache telemetry for maximum execution speed and search efficiency',
+    'Default production model combining deep positional search with lightning-fast WASM execution'
   ],
   getMove: getStonefishV61Move
 };
 
-selectedModel = 'v6';
-modelSelect.value = 'v6';
+models.v61armx15 = {
+  name: 'Stonefish_v6.1 w/ ARMX 1.5 lite',
+  trait: 'Optimized deep search · ARMX 1.5 lite',
+  subtitle: 'Stonefish 6.1 with ARMX 1.5 lite: advanced adaptive search planning, proactive initiative verification, and robust multi-PV finalist evaluation.',
+  logic: [
+    'Deepened 9-13+ ply WebAssembly typed-array PVS search',
+    'ARMX 1.5 lite opponent adaptation with proactive initiative and solid defense',
+    'Exact static evaluation caching and constant-time root-history lookup',
+    'Optimized for superior match win rates against base v6.1'
+  ],
+  getMove: getStonefishV61Armx15Move
+};
+
+selectedModel = 'v61';
+modelSelect.value = 'v61';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();

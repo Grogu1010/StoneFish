@@ -88,3 +88,100 @@ test('v6.1 preserves v6 fixed search depth and returns a legal move', () => {
     speedRatio: Number((v6Info.ms / Math.max(0.001,v61Info.ms)).toFixed(3))
   }));
 });
+
+function commitMove(game, move) {
+  if (!move) return null;
+  if (move._raw) {
+    game._applyRaw(move._raw, true);
+    return move;
+  }
+  return game.move({ from: move.from, to: move.to, promotion: move.promotion || 'q' });
+}
+
+function playToOutcome(fen, whiteFn, blackFn, maxPlies = 80) {
+  const game = new Chess(fen);
+  let plies = 0;
+  while (plies < maxPlies) {
+    if (game.in_checkmate()) return { result: game.side === 1 ? 'black' : 'white', plies, game };
+    if (game.halfmove >= 100 || game._insufficientMaterial()) return { result: 'draw', plies, game };
+    if ((game.positionCounts.get(game.fastPositionKey()) || 0) >= 3) return { result: 'draw-rep', plies, game };
+    if (!game.fastHasLegalMove()) return { result: game.in_check() ? (game.side === 1 ? 'black' : 'white') : 'stalemate', plies, game };
+
+    const fn = game.side === 1 ? whiteFn : blackFn;
+    const move = fn(game);
+    assert.ok(move, `Engine returned null in non-terminal position: ${game.fen()}`);
+    assert.ok(commitMove(game, move), `Engine returned illegal move: ${JSON.stringify(move)} in ${game.fen()}`);
+    plies += 1;
+  }
+  return { result: 'max-plies', plies, game };
+}
+
+test('v6.1 K+Q vs K and K+R vs K winning endgames checkmate decisively', () => {
+  const kqPositions = [
+    '8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1',
+    '4k3/8/8/8/2K5/8/8/7Q w - - 0 1',
+    '8/8/8/8/4K3/8/3q4/4k3 b - - 0 1'
+  ];
+  for (const fen of kqPositions) {
+    const sideToWin = fen.includes(' w ') ? 'white' : 'black';
+    const res = playToOutcome(
+      fen,
+      sideToWin === 'white' ? getStonefishV61Move : getStonefishV3Move,
+      sideToWin === 'black' ? getStonefishV61Move : getStonefishV3Move,
+      50
+    );
+    assert.equal(res.result, sideToWin, `Expected ${sideToWin} mate from ${fen}, got ${res.result}`);
+  }
+
+  const krPositions = [
+    '8/8/8/4k3/8/8/R7/4K3 w - - 0 1',
+    '8/8/3k4/8/8/3K4/8/7R w - - 0 1',
+    '4k3/8/8/8/4K3/8/8/r7 b - - 0 1'
+  ];
+  for (const fen of krPositions) {
+    const sideToWin = fen.includes(' w ') ? 'white' : 'black';
+    const res = playToOutcome(
+      fen,
+      sideToWin === 'white' ? getStonefishV61Move : getStonefishV3Move,
+      sideToWin === 'black' ? getStonefishV61Move : getStonefishV3Move,
+      70
+    );
+    assert.equal(res.result, sideToWin, `Expected ${sideToWin} mate from ${fen}, got ${res.result}`);
+  }
+});
+
+test('v6.1 opening play develops pieces and avoids self-blocking central pawns/bishops', () => {
+  const game = new Chess();
+  const whiteMoves = [];
+  for (let i = 0; i < 12; i += 1) {
+    const move = getStonefishV61Move(game);
+    assert.ok(move);
+    if (game.side === 1) whiteMoves.push(`${move.from}${move.to}`);
+    commitMove(game, move);
+  }
+  const b = game.boardState;
+  assert.equal(b[11] !== 1 || b[12] !== 1, true, `Expected central pawn move, played: ${whiteMoves.join(', ')}`);
+  let homeMinors = 0;
+  if (b[1] === 2) homeMinors += 1;
+  if (b[2] === 3) homeMinors += 1;
+  if (b[5] === 3) homeMinors += 1;
+  if (b[6] === 2) homeMinors += 1;
+  assert.ok(homeMinors <= 2, `Expected >=2 White minor pieces developed, homeMinors=${homeMinors}`);
+  assert.equal(b[11] === 1 && b[19] > 0, false, 'Must not block unmoved d2 pawn on d3');
+  assert.equal(b[12] === 1 && b[20] > 0, false, 'Must not block unmoved e2 pawn on e3');
+});
+
+test('v6.1 preserves pin evaluation, trade discipline, and >=7 ply opening depth', () => {
+  const pinTargetGame = new Chess('r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3');
+  const unpinnedGame = new Chess('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3');
+  assert.ok(stonefishV61EvaluateRaw(pinTargetGame) < stonefishV61EvaluateRaw(unpinnedGame));
+
+  const downKeep = new Chess('r1b1k2r/ppppqppp/2n2n2/8/8/5N2/PPPPQPPP/R1B1K2R w KQkq - 0 1');
+  const downTraded = new Chess('r1b1k2r/pppp1ppp/2n2n2/8/8/5N2/PPPP1PPP/R1B1K2R w KQkq - 0 1');
+  assert.ok(stonefishV61EvaluateRaw(downKeep) > stonefishV61EvaluateRaw(downTraded));
+
+  const mgMove = getStonefishV61Move(new Chess());
+  assert.ok(mgMove);
+  assert.ok(globalThis.SF61_LAST_SEARCH.depth >= 7, `Expected depth >= 7, got ${globalThis.SF61_LAST_SEARCH.depth}`);
+});
+
