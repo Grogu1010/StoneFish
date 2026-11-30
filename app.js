@@ -1297,6 +1297,12 @@ sfCancelPromotion.addEventListener('click', () => {
 });
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
+// Keep the initial playable opponent aligned with the latest released model.
+selectedModel = 'v61';
+if (modelSelect) modelSelect.value = 'v61';
+updateModelUI();
+updateWatchButtonLabel();
+
 // Re-render once after the feature layer replaces the original board functions.
 renderBoard();
 updateStatus();
