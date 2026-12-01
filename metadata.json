@@ -1,0 +1,7 @@
+{
+  "name": "StoneFish — Chess Bot Lab",
+  "description": "Play chess against Stonefish engines, watch them compete, and run round-robin tests.",
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

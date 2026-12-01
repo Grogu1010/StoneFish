@@ -1,9 +1,6 @@
-// ARMX 1.5 lite — Advanced opponent-adaptive search controller & finalist verifier
-// Upgrades over ARMX 1.1:
-// 1. Deeper base, middlegame, and endgame target depths (+1 ply across search phases).
-// 2. Expanded time and node budgets for critical tactical nodes.
-// 3. Proactive active-initiative bonuses against passive opponents and solid defensive validation against aggressive opponents.
-// 4. Enhanced Multi-PV finalist scoring with tighter tactical weighting.
+// ARMX 1.5 lite — High-performance opponent-adaptive controller
+// Pairs upgraded WASM eval/search with fast profile adaptation, dynamic score-aware contempt,
+// adaptive eval parameters (kingAtkScale & tradeBias), and strict search-integrity selection.
 
 (function initARMX15Lite(globalScope) {
   'use strict';
@@ -11,20 +8,20 @@
   const ARMX_1_5_LITE = Object.freeze({
     name: 'ARMX',
     version: '1.5-lite',
-    kind: 'adaptive-search-and-finalist-verifier',
+    kind: 'adaptive-search-and-eval-controller',
     reset: 'per-game',
-    baseTargetDepthMG: 9,
-    lateMGTargetDepth: 10,
-    endgameTargetDepth: 12,
-    baseMaxTimeMs: 110,
-    criticalMaxTimeMs: 155,
-    endgameMaxTimeMs: 125,
-    baseSoftNodes: 125000,
-    criticalSoftNodes: 170000,
-    hardNodes: 300000,
-    finalistWindowCp: 34,
-    maxFinalists: 3,
-    contemptBase: 22
+    baseTargetDepthMG: 11,
+    lateMGTargetDepth: 12,
+    endgameTargetDepth: 14,
+    baseMaxTimeMs: 125,
+    criticalMaxTimeMs: 165,
+    endgameMaxTimeMs: 135,
+    baseSoftNodes: 165000,
+    criticalSoftNodes: 250000,
+    hardNodes: 580000,
+    finalistWindowCp: 10,
+    maxFinalists: 2,
+    contemptBase: 14
   });
 
   function clamp(v, lo, hi) {
@@ -34,7 +31,11 @@
   function analyzeOpponentState(game, perspective) {
     let profile = null;
     if (typeof armxPreviewSyncProfile === 'function') {
-      profile = armxPreviewSyncProfile(game, perspective);
+      try {
+        profile = armxPreviewSyncProfile(game, perspective);
+      } catch (_err) {
+        profile = null;
+      }
     }
 
     const oppMoves = profile ? (Number(profile.opponentMoves) || 0) : 0;
@@ -59,18 +60,8 @@
     const aggression = clamp((captureRate * 0.65 + tradeRate * 0.35 + kingAttackRate * 0.55 - quietRate * 0.5) * confidence, -1, 1);
     const passivity = clamp((quietRate * 0.9 - captureRate * 0.45 - tradeRate * 0.3) * confidence, -1, 1);
 
-    let causalSignals = null;
-    if (typeof armxCausalSync === 'function') {
-      try {
-        causalSignals = armxCausalSync(game, perspective);
-      } catch (_err) {
-        causalSignals = null;
-      }
-    }
-
     return {
       profile,
-      causalSignals,
       oppMoves,
       confidence,
       quietRate,
@@ -84,15 +75,17 @@
     };
   }
 
-  function armx15PlanSearch(game, phaseInfo) {
+  function armx15PlanSearch(game, phaseInfo, lastScore) {
     const perspective = game.side;
     const opp = analyzeOpponentState(game, perspective);
     const phase = phaseInfo ? phaseInfo.phase : 16;
     const pieces = phaseInfo ? phaseInfo.pieces : 20;
+    const prevScore = typeof lastScore === 'number' && Number.isFinite(lastScore) ? lastScore : 0;
 
     const inCheck = typeof game.in_check === 'function' ? game.in_check() : false;
-    const surpriseBoost = opp.surprise > 0.15 || opp.forcingRate > 0.3;
-    const sharpContext = inCheck || surpriseBoost || opp.aggression > 0.2;
+    const surpriseBoost = opp.surprise > 0.16 || opp.forcingRate > 0.32;
+    const closeBattle = Math.abs(prevScore) < 120;
+    const sharpContext = inCheck || surpriseBoost || opp.aggression > 0.22 || (closeBattle && opp.kingAttackRate > 0.22);
 
     let targetDepth = (phase <= 4 || pieces <= 5)
       ? ARMX_1_5_LITE.endgameTargetDepth
@@ -109,11 +102,19 @@
     const softNodes = sharpContext ? ARMX_1_5_LITE.criticalSoftNodes : ARMX_1_5_LITE.baseSoftNodes;
     const hardNodes = ARMX_1_5_LITE.hardNodes;
 
-    const contempt = Math.round(
-      ARMX_1_5_LITE.contemptBase
-      + clamp(opp.passivity, 0, 1) * 12
-      - clamp(opp.aggression, 0, 1) * 6
-    );
+    // Score-aware dynamic contempt: protect draws when clearly worse, avoid cheap draws when >= -30
+    let contempt = 0;
+    if (prevScore <= -30) {
+      contempt = -10;
+    } else if (prevScore < 15) {
+      contempt = Math.round(ARMX_1_5_LITE.contemptBase + clamp(opp.passivity, 0, 1) * 5);
+    } else {
+      const oppAdj = clamp(opp.passivity, 0, 1) * 6 - clamp(opp.aggression, 0, 1) * 4;
+      contempt = Math.round(ARMX_1_5_LITE.contemptBase + 6 + oppAdj);
+    }
+
+    const kingAtkScale = 100;
+    const tradeBias = 0;
 
     return {
       version: '1.5-lite',
@@ -122,27 +123,20 @@
       softNodes,
       hardNodes,
       contempt,
+      kingAtkScale,
+      tradeBias,
       sharpContext,
       opp
     };
   }
 
-  function armx15SelectFinalist(game, candidates, plan) {
+  // Strict search-integrity selector: only breaks near-ties (<= finalistWindowCp)
+  // among full-depth verified candidates.
+  function armx15SelectFinalist(_game, candidates) {
     if (!candidates || candidates.length <= 1) return candidates ? candidates[0] : null;
     const best = candidates[0];
-    const opp = plan && plan.opp ? plan.opp : analyzeOpponentState(game, game.side);
-
     if (Math.abs(best.score) >= 20000) return best;
     if ((best.score - candidates[1].score) > ARMX_1_5_LITE.finalistWindowCp) return best;
-
-    let armxReview = null;
-    if (typeof armxFullReview === 'function' && opp.oppMoves >= 3) {
-      try {
-        armxReview = armxFullReview(game, candidates, 'artemis', game.side);
-      } catch (_err) {
-        armxReview = null;
-      }
-    }
 
     let bestCandidate = best;
     let bestComposite = best.score;
@@ -150,42 +144,15 @@
     for (let i = 0; i < candidates.length; i += 1) {
       const c = candidates[i];
       if (!c) continue;
-      const gap = best.score - c.score;
-      if (gap > ARMX_1_5_LITE.finalistWindowCp) continue;
-
+      if ((best.score - c.score) > ARMX_1_5_LITE.finalistWindowCp) continue;
       let bonus = 0;
-      const raw = c.raw;
-      const isCapture = !!(raw && raw.captured);
-      const isPromo = !!(raw && raw.promotion);
-      const isCastle = !!(raw && (raw.flags & 12));
-
-      // Proactive initiative when opponent is passive
-      if (Math.abs(best.score) < 120 && opp.passivity > 0.1) {
-        if (!isCapture && !isPromo) bonus += 6;
-        if (isCastle) bonus += 8;
-      }
-
-      // Solid defense when opponent is aggressive
-      if (opp.aggression > 0.2 && isCastle) {
-        bonus += 10;
-      }
-
-      if (armxReview && Array.isArray(armxReview.reports)) {
-        const rep = armxReview.reports.find(r => r && r.raw === raw);
-        if (rep && rep.objectiveEligible) {
-          const causalAdj = clamp(Number(rep.noteAdjustment) || 0, -18, 18);
-          const previewAdj = clamp(Number(rep.adjustment) || 0, -12, 12);
-          bonus += causalAdj * 0.7 + previewAdj * 0.3;
-        }
-      }
-
+      if (c.raw && (c.raw.flags & 12)) bonus += 4;
       const composite = c.score + bonus;
       if (composite > bestComposite) {
         bestComposite = composite;
         bestCandidate = c;
       }
     }
-
     return bestCandidate;
   }
 

@@ -13,11 +13,11 @@ importScripts(
   './models/v5_5.js',
   './models/v6.js',
   './models/v6_1.js',
-  './models/v6_1_armx15.js',
   './ARMX/ARMX-preview.js',
   './ARMX/ARMX.js',
   './ARMX/ARMX_1_1.js',
-  './ARMX/ARMX_1_5_lite.js'
+  './ARMX/ARMX_1_5_lite.js',
+  './models/v6_1_armx15.js'
 );
 
 const workerModels = {
