@@ -599,19 +599,6 @@ models.v61armx15 = {
   getMove: getStonefishV61Armx15Move
 };
 
-models.v61armx15full = {
-  name: 'Stonefish_v6.1 w/ARMX 1.5',
-  trait: 'Optimized deep search · ARMX 1.5 Full',
-  subtitle: 'Experimental Stonefish 6.1 with Full ARMX 1.5: sharpened WASM eval/search kernel, counterfactual causal opponent adaptation, and dynamic search planning.',
-  logic: [
-    'Deepened 12-15+ ply WebAssembly typed-array PVS search with PV recapture & 7th-rank pawn extensions',
-    'Upgraded static evaluation with pawn-only structure hashing, pawn threats, open-file batteries, and sharper king danger',
-    'Full ARMX 1.5 causal opponent notebook tracking counterfactual move residuals and opponent inaccuracy rates',
-    'Strict search-integrity finalist tie-breaking within +/-8 cp among verified full-depth candidates'
-  ],
-  getMove: getStonefishV61Armx15FullMove
-};
-
 selectedModel = 'v61';
 modelSelect.value = 'v61';
 updateModelUI();
