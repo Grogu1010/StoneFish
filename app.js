@@ -68,6 +68,20 @@ function ensureLatestModelsRegistered() {
       getMove: getStonefishV62Move
     };
   }
+  if (!models.v62zero && typeof getStonefishV62ZeroMove === 'function') {
+    models.v62zero = {
+      name: 'Stonefish_v6.2 Zero',
+      trait: 'Endgame specialist · Dev Mode only',
+      subtitle: 'Experimental v6.2 variant that preserves normal v6.2 play and applies deeper, draw-aware endgame search with stronger passed-pawn and king-activity priorities.',
+      logic: [
+        'Delegate directly to Stonefish_v6.2 outside qualifying endgames',
+        'Search endgames more deeply with repetition, 50-move, stalemate, and insufficient-material draw recognition',
+        'Prioritise advanced passed pawns, promotion races, and active kings',
+        'When behind, search harder for checking resources and drawable continuations'
+      ],
+      getMove: getStonefishV62ZeroMove
+    };
+  }
 }
 ensureLatestModelsRegistered();
 
