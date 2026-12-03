@@ -8,7 +8,7 @@ StoneFish can run as a real Lichess BOT account without changing the released mo
 - `lichess-bot.cjs` — Lichess Bot API bridge.
 - `npm run lichess` — starts the bridge.
 
-The bridge keeps one StoneFish `Chess` object alive for the whole game. This matters for v5.5 because ARMX stores its opponent-adaptation profile per game.
+The bridge keeps one StoneFish `Chess` object alive for the whole game. This matters for v6.2 because the full ARMX 1.5 planner maintains its opponent-adaptation profile per game.
 
 ## 1. Create a Lichess BOT account
 
