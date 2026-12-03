@@ -39,6 +39,7 @@
       return {
         maxDepth: 22,
         maxTimeMs: 700,
+        useStaticEvalForPlan: true,
         softNodes: 1800000,
         hardNodes: 6000000
       };
@@ -48,6 +49,7 @@
       return {
         maxDepth: 20,
         maxTimeMs: 500,
+        useStaticEvalForPlan: true,
         softNodes: 1400000,
         hardNodes: 4800000
       };
@@ -56,6 +58,7 @@
     return {
       maxDepth: 19,
       maxTimeMs: 350,
+      useStaticEvalForPlan: true,
       softNodes: 1100000,
       hardNodes: 3600000
     };
