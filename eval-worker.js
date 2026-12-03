@@ -1,5 +1,5 @@
 const stonefishEvalWorkerAssetSuffix = self.location && self.location.search ? self.location.search : '';
-const stonefishEvalWorkerAsset = path => \`\${path}\${stonefishEvalWorkerAssetSuffix}\`;
+const stonefishEvalWorkerAsset = path => `${path}${stonefishEvalWorkerAssetSuffix}`;
 
 importScripts(
   stonefishEvalWorkerAsset('./StonefishChess.js'),
@@ -44,7 +44,7 @@ self.onmessage = event => {
       depth: search && Number.isFinite(search.depth) ? search.depth : 0,
       nodes: search && Number.isFinite(search.nodes) ? search.nodes : 0,
       ms: search && Number.isFinite(search.ms) ? search.ms : performance.now() - started,
-      bestMove: bestMove ? \`\${bestMove.from}\${bestMove.to}\${bestMove.promotion || ''}\` : null
+      bestMove: bestMove ? `${bestMove.from}${bestMove.to}${bestMove.promotion || ''}` : null
     });
   } catch (error) {
     self.postMessage({
