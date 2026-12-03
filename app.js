@@ -980,14 +980,14 @@ function sfEvalPositionKey() {
     ].join(':');
   }).join(',');
   const repetitions = [...(game.positionCounts || new Map()).entries()]
-    .map(([key, count]) => \`\${count}:\${key}\`).join(',');
-  return \`\${game.fen()}|\${game.armxObservationStartPly || 0}|\${history}|\${repetitions}\`;
+    .map(([key, count]) => `${count}:${key}`).join(',');
+  return `${game.fen()}|${game.armxObservationStartPly || 0}|${history}|${repetitions}`;
 }
 
 function sfEnsureEvalWorker() {
   if (sfEvalWorker || sfEvalWorkerFailed || typeof Worker !== 'function') return sfEvalWorker;
   try {
-    sfEvalWorker = new Worker(\`eval-worker.js?v=\${Date.now()}\`);
+    sfEvalWorker = new Worker(`eval-worker.js?v=${Date.now()}`);
     sfEvalWorker.addEventListener('message', event => {
       const result = event.data || {};
       if (result.requestId !== sfEvalRequestId || result.key !== sfEvalRequestedKey) return;
@@ -1103,7 +1103,7 @@ function updateEvalBar() {
     let displayLabel = '';
     if (Math.abs(cp) >= 29000) {
       const mateIn = Math.max(1, Math.round((32000 - Math.abs(cp)) / 2));
-      displayLabel = cp > 0 ? \`M\${mateIn}\` : \`-M\${mateIn}\`;
+      displayLabel = cp > 0 ? `M${mateIn}` : `-M${mateIn}`;
     } else {
       const pawns = cp / 100;
       displayLabel = Math.abs(pawns) < 0.05 ? '0.0' : (pawns > 0 ? '+' : '') + pawns.toFixed(1);
@@ -1115,17 +1115,17 @@ function updateEvalBar() {
     const whitePercent = Math.max(4, Math.min(96, winProb * 100));
     const isFlipped = sfBoardOrientation === 'b';
     const sourceLabel = evalSource === 'search'
-      ? \`Stonefish v6.2 search · depth \${searchDetails.depth} plies · \${Number(searchDetails.nodes || 0).toLocaleString()} nodes\`
+      ? `Stonefish v6.2 search · depth ${searchDetails.depth} plies · ${Number(searchDetails.nodes || 0).toLocaleString()} nodes`
       : evalSource === 'static' ? 'Static evaluation · v6.2 search pending' : 'Game result';
 
     if (evalBar) {
       evalBar.classList.toggle('flipped', isFlipped);
       evalBar.setAttribute('aria-valuenow', String(Math.round(cp / 10) / 10));
-      evalBar.setAttribute('aria-label', \`\${sourceLabel}. \${displayLabel} from White's perspective.\`);
+      evalBar.setAttribute('aria-label', `${sourceLabel}. ${displayLabel} from White's perspective.`);
       evalBar.title = sourceLabel;
     }
 
-    evalBarFill.style.height = \`\${whitePercent}%\`;
+    evalBarFill.style.height = `${whitePercent}%`;
 
     if (evalBarTopLabel && evalBarBottomLabel) {
       if (!isFlipped) {
