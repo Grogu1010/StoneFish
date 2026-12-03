@@ -143,6 +143,7 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
   let zeroDefenderPoints = 0;
   let v62DefenderPoints = 0;
   const results = [];
+  const expectationFailures = [];
 
   for (const ending of ENDGAMES) {
     const pairings = [
@@ -171,17 +172,16 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
         zeroDefenderPoints += zeroPoints;
       }
 
-      if (ending.expected === 'draw') {
-        assert.ok(
-          result.outcome === 'draw' || result.outcome === 'draw-max-plies',
-          `${ending.name} should be held as a draw in ${pairing.label}, got ${result.outcome}`
+      if (ending.expected === 'draw'
+        && result.outcome !== 'draw' && result.outcome !== 'draw-max-plies') {
+        expectationFailures.push(
+          `${ending.name}: expected draw in ${pairing.label}, got ${result.outcome} after ${result.plies} plies (final FEN: ${result.fen})`
         );
       }
-      if (ending.expected === 'win' && pairing.zeroRole === 'attacker') {
-        assert.equal(
-          result.outcome,
-          zeroSide,
-          `${ending.name}: Zero failed to convert its winning side as ${zeroSide}; result ${result.outcome}`
+      if (ending.expected === 'win' && pairing.zeroRole === 'attacker'
+        && result.outcome !== zeroSide) {
+        expectationFailures.push(
+          `${ending.name}: Zero failed to convert as ${zeroSide}; result ${result.outcome} after ${result.plies} plies (final FEN: ${result.fen})`
         );
       }
 
@@ -210,10 +210,12 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
     v62AttackerPoints,
     zeroDefenderPoints,
     v62DefenderPoints,
+    expectationFailures,
     results
   };
   console.log(JSON.stringify(summary, null, 2));
 
+  assert.deepEqual(expectationFailures, [], expectationFailures.join('\\n'));
   assert.ok(
     zeroAttackerPoints >= v62AttackerPoints,
     `Zero converted fewer endgames than v6.2: Zero ${zeroAttackerPoints}, v6.2 ${v62AttackerPoints}`
