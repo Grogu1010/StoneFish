@@ -9,6 +9,8 @@ on:
       - 'app.js'
       - 'index.html'
       - 'test-worker.js'
+      - 'eval-worker.js'
+      - 'tests/eval-worker.test.js'
       - 'package.json'
       - '.github/workflows/v6-2-zero-validation.yml'
   pull_request:
@@ -19,6 +21,8 @@ on:
       - 'app.js'
       - 'index.html'
       - 'test-worker.js'
+      - 'eval-worker.js'
+      - 'tests/eval-worker.test.js'
       - 'package.json'
       - '.github/workflows/v6-2-zero-validation.yml'
 
@@ -33,4 +37,4 @@ jobs:
       - name: Syntax checks
         run: npm run lint
       - name: StoneFish engine regression tests
-        run: node --test tests/v6_engine.test.js tests/v6_1_engine.test.js tests/v6_2_zero.test.js
+        run: node --test tests/v6_engine.test.js tests/v6_1_engine.test.js tests/v6_2_zero.test.js tests/eval-worker.test.js
