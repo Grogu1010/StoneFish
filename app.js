@@ -53,7 +53,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v45';
+let selectedModel = 'v62';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -1389,8 +1389,8 @@ sfCancelPromotion.addEventListener('click', () => {
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v61';
-if (modelSelect) modelSelect.value = 'v61';
+selectedModel = 'v62';
+if (modelSelect) modelSelect.value = 'v62';
 updateModelUI();
 updateWatchButtonLabel();
 
