@@ -17,7 +17,7 @@ const StonefishAPI = require('./stonefish-node.cjs');
 
 const BASE = 'https://lichess.org';
 const TOKEN = process.env.LICHESS_TOKEN;
-const MODEL = (process.env.STONEFISH_MODEL || 'v55').toLowerCase();
+const MODEL = (process.env.STONEFISH_MODEL || 'v62').toLowerCase();
 
 const RATED_ONLY = /^(1|true|yes)$/i.test(process.env.RATED_ONLY || 'false');
 const MIN_INITIAL_SECONDS = Number(process.env.MIN_INITIAL_SECONDS || 15);
