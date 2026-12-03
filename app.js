@@ -962,62 +962,165 @@ const evalBarTopLabel = document.getElementById('eval-bar-top-label');
 const evalBarBottomLabel = document.getElementById('eval-bar-bottom-label');
 const evalBarLabel = document.getElementById('eval-bar-label');
 
+let sfEvalWorker = null;
+let sfEvalWorkerFailed = false;
+let sfEvalRequestId = 0;
+let sfEvalRequestedKey = '';
+let sfEvalResult = null;
+
+function sfEvalPositionKey() {
+  const history = (game.historyStack || []).map(state => {
+    const move = state && state.move;
+    return [
+      state && state.side,
+      move && move.from,
+      move && move.to,
+      move && move.promotion,
+      move && move.flags
+    ].join(':');
+  }).join(',');
+  const repetitions = [...(game.positionCounts || new Map()).entries()]
+    .map(([key, count]) => \`\${count}:\${key}\`).join(',');
+  return \`\${game.fen()}|\${game.armxObservationStartPly || 0}|\${history}|\${repetitions}\`;
+}
+
+function sfEnsureEvalWorker() {
+  if (sfEvalWorker || sfEvalWorkerFailed || typeof Worker !== 'function') return sfEvalWorker;
+  try {
+    sfEvalWorker = new Worker(\`eval-worker.js?v=\${Date.now()}\`);
+    sfEvalWorker.addEventListener('message', event => {
+      const result = event.data || {};
+      if (result.requestId !== sfEvalRequestId || result.key !== sfEvalRequestedKey) return;
+      if (result.fen !== game.fen() || !Number.isFinite(result.whiteScore)) return;
+      sfEvalResult = result;
+      updateEvalBar();
+    });
+    sfEvalWorker.addEventListener('error', () => {
+      sfEvalWorkerFailed = true;
+      if (sfEvalWorker) sfEvalWorker.terminate();
+      sfEvalWorker = null;
+      sfEvalRequestedKey = '';
+      updateEvalBar();
+    });
+  } catch (_error) {
+    sfEvalWorkerFailed = true;
+    sfEvalWorker = null;
+  }
+  return sfEvalWorker;
+}
+
+function sfRequestFullEval(key, fen) {
+  if (sfEvalRequestedKey === key || (sfEvalResult && sfEvalResult.key === key)) return;
+  const worker = sfEnsureEvalWorker();
+  if (!worker) return;
+
+  const requestId = ++sfEvalRequestId;
+  sfEvalRequestedKey = key;
+  const historyStack = (game.historyStack || []).map(state => {
+    const move = state && state.move;
+    return {
+      side: state && state.side,
+      kingW: state && state.kingW,
+      kingB: state && state.kingB,
+      move: move ? {
+        from: move.from,
+        to: move.to,
+        piece: move.piece,
+        captured: move.captured,
+        promotion: move.promotion,
+        flags: move.flags
+      } : null
+    };
+  });
+
+  try {
+    worker.postMessage({
+      requestId,
+      key,
+      fen,
+      positionCounts: [...(game.positionCounts || new Map()).entries()],
+      historyStack,
+      armxObservationStartPly: game.armxObservationStartPly || 0
+    });
+  } catch (_error) {
+    sfEvalWorkerFailed = true;
+    worker.terminate();
+    sfEvalWorker = null;
+    sfEvalRequestedKey = '';
+  }
+}
+
 function updateEvalBar() {
   if (!evalBarFill) return;
   try {
-    let cp = 0;
-    if (typeof game.in_checkmate === 'function' && game.in_checkmate()) {
-      // Checkmate: if White to move, White was checkmated (-32000), else Black was (+32000).
-      cp = game.turn() === 'w' ? -32000 : 32000;
-    } else if (
+    const fen = game.fen();
+    const checkmate = typeof game.in_checkmate === 'function' && game.in_checkmate();
+    const drawn = !checkmate && (
       (typeof game.in_draw === 'function' && game.in_draw()) ||
       game.halfmove >= 100 ||
       (typeof game._insufficientMaterial === 'function' && game._insufficientMaterial()) ||
       (game.positionCounts && (game.positionCounts.get(game.fastPositionKey()) || 0) >= 3)
-    ) {
+    );
+
+    let cp = 0;
+    let evalSource = 'terminal';
+    let searchDetails = null;
+
+    if (checkmate) {
+      // The side to move has been checkmated; express the result from White's perspective.
+      cp = game.side === 1 ? -32000 : 32000;
+    } else if (drawn) {
       cp = 0;
-    } else if (typeof stonefishV62EvaluateRaw === 'function') {
-      const raw = stonefishV62EvaluateRaw(game);
-      cp = game.turn() === 'w' ? raw : -raw;
-    } else if (typeof stonefishV61EvaluateRaw === 'function') {
-      const raw = stonefishV61EvaluateRaw(game);
-      cp = game.turn() === 'w' ? raw : -raw;
     } else {
-      const mat = sfMaterialSnapshot();
-      cp = (mat.whitePoints - mat.blackPoints) * 100;
+      const key = sfEvalPositionKey();
+      if (sfEvalResult && sfEvalResult.key === key) {
+        cp = sfEvalResult.whiteScore;
+        evalSource = sfEvalResult.source || 'search';
+        searchDetails = sfEvalResult;
+      } else {
+        // v6.2's raw evaluator is side-to-move relative. Convert explicitly to White's POV.
+        if (typeof stonefishV62EvaluateRaw === 'function') {
+          cp = stonefishV62EvaluateRaw(game) * game.side;
+        } else if (typeof stonefishV61EvaluateRaw === 'function') {
+          cp = stonefishV61EvaluateRaw(game) * game.side;
+        } else {
+          const mat = sfMaterialSnapshot();
+          cp = (mat.whitePoints - mat.blackPoints) * 100;
+        }
+        evalSource = 'static';
+        sfRequestFullEval(key, fen);
+      }
     }
 
     let displayLabel = '';
     if (Math.abs(cp) >= 29000) {
       const mateIn = Math.max(1, Math.round((32000 - Math.abs(cp)) / 2));
-      displayLabel = cp > 0 ? `M${mateIn}` : `-M${mateIn}`;
+      displayLabel = cp > 0 ? \`M\${mateIn}\` : \`-M\${mateIn}\`;
     } else {
       const pawns = cp / 100;
-      if (Math.abs(pawns) < 0.05) {
-        displayLabel = '0.0';
-      } else {
-        displayLabel = (pawns > 0 ? '+' : '') + pawns.toFixed(1);
-      }
+      displayLabel = Math.abs(pawns) < 0.05 ? '0.0' : (pawns > 0 ? '+' : '') + pawns.toFixed(1);
     }
 
     if (evalBarLabel) evalBarLabel.textContent = displayLabel;
 
-    // Standard winning probability sigmoid:
-    // +100 cp (1 pawn) -> 64.5%, +200 cp -> 76.5%, +400 cp -> 91%
     const winProb = 1 / (1 + Math.pow(10, -cp / 400));
     const whitePercent = Math.max(4, Math.min(96, winProb * 100));
-
     const isFlipped = sfBoardOrientation === 'b';
+    const sourceLabel = evalSource === 'search'
+      ? \`Stonefish v6.2 search · depth \${searchDetails.depth} plies · \${Number(searchDetails.nodes || 0).toLocaleString()} nodes\`
+      : evalSource === 'static' ? 'Static evaluation · v6.2 search pending' : 'Game result';
+
     if (evalBar) {
       evalBar.classList.toggle('flipped', isFlipped);
       evalBar.setAttribute('aria-valuenow', String(Math.round(cp / 10) / 10));
+      evalBar.setAttribute('aria-label', \`\${sourceLabel}. \${displayLabel} from White's perspective.\`);
+      evalBar.title = sourceLabel;
     }
 
-    evalBarFill.style.height = `${whitePercent}%`;
+    evalBarFill.style.height = \`\${whitePercent}%\`;
 
     if (evalBarTopLabel && evalBarBottomLabel) {
       if (!isFlipped) {
-        // Standard view: White at bottom, Black at top
         if (cp >= 0) {
           evalBarBottomLabel.textContent = displayLabel;
           evalBarTopLabel.textContent = '';
@@ -1025,25 +1128,21 @@ function updateEvalBar() {
           evalBarTopLabel.textContent = displayLabel;
           evalBarBottomLabel.textContent = '';
         }
+      } else if (cp >= 0) {
+        evalBarTopLabel.textContent = displayLabel;
+        evalBarBottomLabel.textContent = '';
       } else {
-        // Flipped view: Black at bottom, White at top
-        if (cp >= 0) {
-          evalBarTopLabel.textContent = displayLabel;
-          evalBarBottomLabel.textContent = '';
-        } else {
-          evalBarBottomLabel.textContent = displayLabel;
-          evalBarTopLabel.textContent = '';
-        }
+        evalBarBottomLabel.textContent = displayLabel;
+        evalBarTopLabel.textContent = '';
       }
     }
-  } catch (_e) {
+  } catch (_error) {
     evalBarFill.style.height = '50%';
     if (evalBarLabel) evalBarLabel.textContent = '0.0';
     if (evalBarTopLabel) evalBarTopLabel.textContent = '';
     if (evalBarBottomLabel) evalBarBottomLabel.textContent = '0.0';
   }
 }
-
 function sfRefreshPositionUi() {
   sfFenInput.value = game.fen();
   sfRenderMaterial();
