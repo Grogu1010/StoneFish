@@ -1186,6 +1186,10 @@ function addMovegenFuncs(b) {
 
   // 9. makeNullMove(ply) / unmakeNullMove(ply)
   b.addFunc('makeNullMove', [['ply', T_I32]], T_VOID, [], () => d.seq(
+    d.if_(d.gget('exactRepetition'), [
+      h.st32A(M.undoNullPly, d.get('ply'), d.gget('nullPly')),
+      d.gset('nullPly', d.get('ply'))
+    ]),
     h.st32A(M.undoState, d.get('ply'), d.gget('ep')),
     h.st32A(M.undoHalf, d.get('ply'), d.gget('halfmove')),
     h.st64A(M.undoHash, d.get('ply'), d.gget('hash')),
@@ -1198,6 +1202,9 @@ function addMovegenFuncs(b) {
   ));
 
   b.addFunc('unmakeNullMove', [['ply', T_I32]], T_VOID, [], () => d.seq(
+    d.if_(d.gget('exactRepetition'), [
+      d.gset('nullPly', h.ld32A(M.undoNullPly, d.get('ply')))
+    ]),
     d.gset('side', d.neg(d.gget('side'))),
     d.gset('ep', h.ld32A(M.undoState, d.get('ply'))),
     d.gset('halfmove', h.ld32A(M.undoHalf, d.get('ply'))),

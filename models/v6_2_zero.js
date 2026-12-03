@@ -5,6 +5,7 @@
 
   let engine;
   let recoveryEngine;
+  let replyEngine;
 
   function inspectMaterial(game) {
     let phase = 0;
@@ -358,11 +359,14 @@
     return null;
   }
 
-  function reviewRecovery(game, bestMove, bestScore) {
-    const candidates = recoveryEngine.stonefishV62ScoreMoves(game, 6, 16000);
-    if (bestScore > -80 || !bestMove._raw) return null;
+  function sameMove(a, b) {
+    return a.from === b.from && a.to === b.to && a.promotion === b.promotion;
+  }
 
-    const sameMove = (a, b) => a.from === b.from && a.to === b.to && a.promotion === b.promotion;
+  function reviewRecovery(game, bestMove, bestScore) {
+    if (bestScore > -80 || !bestMove._raw) return null;
+    const candidates = recoveryEngine.stonefishV62ScoreMoves(game, 6, 16000);
+
     const alternatives = candidates.filter(candidate => !candidate.terminal
       && !sameMove(candidate.raw, bestMove._raw)
       && candidate.score >= candidates[0].score - 90).slice(0, 3);
@@ -404,10 +408,64 @@
     return choice === best ? null : choice;
   }
 
+  function reviewOpponentThreat(game, move, quickMove, score) {
+    if (!move._raw || score > 115 || score < -350) return null;
+    replyEngine ||= globalScope.createStonefishV62Engine({ exactRepetition: true });
+
+    function afterBestReply(raw) {
+      game._applyRaw(raw, true);
+      try {
+        if (game.in_checkmate()) return 29999;
+        if (game.in_draw()) return 0;
+        replyEngine.SF62_LAST_SEARCH = null;
+        replyEngine.getStonefishV62Move(game, {
+          maxDepth: 18, minimumStableDepth: 13, maxTimeMs: 420,
+          softNodes: 360000, hardNodes: 600000, drawRecovery: 0
+        });
+        const reply = replyEngine.SF62_LAST_SEARCH;
+        return reply && reply.depth >= 8 ? -reply.score : null;
+      } finally {
+        game.fastUndo();
+      }
+    }
+
+    const replyScore = afterBestReply(move._raw);
+    if (replyScore === null || replyScore >= -35 || replyScore >= score - 45) return null;
+
+    // Search alternatives from the opponent's side of the board as well.
+    // A move must hold up in both searches before it can displace the
+    // principal variation.
+    const shallow = recoveryEngine.stonefishV62ScoreMoves(game, 7, 20000);
+    const alternatives = shallow.filter(candidate => !sameMove(candidate.raw, move._raw))
+      .slice(0, 3).map(candidate => candidate.raw);
+    if (quickMove._raw && ![move._raw, ...alternatives].some(raw => sameMove(raw, quickMove._raw))) {
+      alternatives.push(quickMove._raw);
+    }
+    if (!alternatives.length) return null;
+
+    const checked = recoveryEngine.stonefishV62ScoreMoves(game, 11, 210000, [move._raw, ...alternatives]);
+    const played = checked.find(candidate => sameMove(candidate.raw, move._raw));
+    if (!played) return null;
+
+    let selected = null;
+    let bestScore = replyScore + 40;
+    for (const candidate of checked) {
+      if (sameMove(candidate.raw, move._raw) || candidate.score < played.score - 15) continue;
+      const opponentScore = afterBestReply(candidate.raw);
+      if (opponentScore === null) continue;
+      const floor = Math.min(candidate.score, opponentScore);
+      if (floor > bestScore) {
+        bestScore = floor;
+        selected = { ...candidate, score: floor };
+      }
+    }
+    return selected;
+  }
+
   function getStonefishV62ZeroMove(game) {
     if (!game || typeof globalScope.createStonefishV62Engine !== 'function') return null;
     // Use the same v6.2 implementation with private search and eval tables.
-    engine ||= globalScope.createStonefishV62Engine();
+    engine ||= globalScope.createStonefishV62Engine({ exactRepetition: true });
 
     const material = inspectMaterial(game);
     if (material.endgame) {
@@ -440,34 +498,49 @@
     let move = engine.getStonefishV62Move(game, options);
     let search = engine.SF62_LAST_SEARCH;
     const initialScore = search?.score;
-    const recovery = !!move && Number.isFinite(initialScore) && initialScore <= 130
-      && Math.abs(initialScore) < 29000;
+    const staticScore = Number.isFinite(initialScore) ? engine.stonefishV62EvaluateRaw(game) : null;
+    // Search contested advantages as carefully as deficits. A shallow lead
+    // can hide a passed pawn, a king attack or a losing simplification.
+    const recovery = !!move && Number.isFinite(initialScore) && Math.abs(initialScore) < 29000
+      && (initialScore <= 350 || staticScore <= 250);
     let verifiedResult = false;
     let nodes = search?.nodes || 0;
 
     if (recovery) {
+      const quickMove = move;
+      const critical = initialScore <= 95 && Math.abs(staticScore) < 550;
+      const development = critical && game.fullmove <= 17 && material.phase >= 16;
       // Reduce late-move pruning so quieter defences get a fuller search.
-      recoveryEngine ||= globalScope.createStonefishV62Engine({ wideSearch: true });
+      recoveryEngine ||= globalScope.createStonefishV62Engine({ wideSearch: true, exactRepetition: true });
       recoveryEngine.SF62_LAST_SEARCH = null;
       const deeperMove = recoveryEngine.getStonefishV62Move(game, {
-        maxDepth: 22,
-        minimumStableDepth: 14,
-        maxTimeMs: material.endgame ? 1400 : 1150,
-        softNodes: 950000,
-        hardNodes: 1800000,
+        maxDepth: material.endgame ? 32 : 28,
+        minimumStableDepth: critical ? 22 : 17,
+        maxTimeMs: development ? 4900 : critical ? (material.endgame ? 3600 : 3000) : 1550,
+        softNodes: development ? 6500000 : critical ? 4000000 : 1700000,
+        hardNodes: development ? 9000000 : critical ? 6000000 : 3000000,
         useStaticEvalForPlan: true,
-        drawRecovery: initialScore < -100 ? -35 : 0
+        drawRecovery: initialScore <= 55 && staticScore <= 65 ? -45 : 0
       });
       const deeper = recoveryEngine.SF62_LAST_SEARCH;
       nodes += deeper?.nodes || 0;
-      if (deeperMove && deeper?.depth >= search.depth) {
+      // Wider search spends more nodes per completed ply.
+      const widerCompleted = deeper && deeper.depth >= Math.max(8, search.depth - 3)
+        && deeper.nodes >= search.nodes * 2;
+      if (deeperMove && (deeper?.depth >= search.depth || widerCompleted)) {
         move = deeperMove;
         search = deeper;
       }
 
-      const underPressure = search.score <= -25
-        || (search.score <= 15 && engine.stonefishV62EvaluateRaw(game) < -80);
-      if (underPressure && Math.abs(search.score) < 29000) {
+      if (critical || (initialScore <= 180 && staticScore <= 160)) {
+        const safer = reviewOpponentThreat(game, move, quickMove, search.score);
+        if (safer) {
+          move = game._publicMove(safer.raw, false);
+          search = { ...search, score: safer.score };
+        }
+      }
+
+      if (search.score <= 45 && Math.abs(search.score) < 29000) {
         const replacement = findForcingSave(game) || reviewRecovery(game, move, search.score);
         if (replacement) {
           move = game._publicMove(replacement.raw, false);

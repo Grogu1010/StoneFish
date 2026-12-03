@@ -154,10 +154,10 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
-    '    globalScope.createStonefishV62Engine = ({ wideSearch = false } = {}) => initStonefishV62({}, false, wideSearch);',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -169,7 +169,10 @@ code = code
 code = code
   .replace('(Math.log(d) * Math.log(m)) / 1.95', '(Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)')
   .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery)')
-  .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
+  .replace('  const M_ROOT_HIST_HASH = 0x5D200;', '  const M_ROOT_HIST_HASH = 0x5D200;\n  const M_ROOT_HIST_COUNTS = 0x63000;')
+  .replace('    memI32[paramsBase + 5] = game.kingSq[-1];', '    memI32[paramsBase + 5] = game.kingSq[-1];\n    memI32[paramsBase + 9] = Number(!!exactRepetition);\n    memI32[paramsBase + 10] = Number(!!wideSearch);')
+  .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (!exactRepetition && drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
+  .replace('        rhLen += 1;', '        if (exactRepetition) memU8[M_ROOT_HIST_COUNTS + rhLen] = Math.min(2, cnt);\n        rhLen += 1;')
   .replace('    loadFromGame(game, 1);', '    loadFromGame(game, 1, options?.drawRecovery);')
   .replace('W.setContempt(armx11Contempt | 0);', 'W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);');
 
@@ -208,7 +211,7 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');

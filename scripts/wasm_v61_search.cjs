@@ -25,10 +25,48 @@ function contBaseExpr(prevMoveExpr) {
 }
 
 function addSearchFuncs(b) {
+  // The root history already includes the root board. Count only positions
+  // played below that root here, then add the actual game occurrences.
+  b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
+    ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
+  ], () => d.seq(
+    d.if_(d.ge(d.gget('nullPly'), d.i32(0)), [d.ret(d.i32(0))]),
+    d.if_(d.ge(d.gget('halfmove'), d.i32(100)), [d.ret(d.i32(1))]),
+    d.if_(d.lt(d.gget('halfmove'), d.i32(4)), [d.ret(d.i32(0))]),
+    d.set('curHash', d.gget('hash')),
+    d.set('minIdx', d.max32(d.i32(1), d.sub(d.get('ply'), d.gget('halfmove')))),
+    d.set('count', d.i32(0)),
+    d.set('i', d.sub(d.get('ply'), d.i32(2))),
+    d.while_(d.ge(d.get('i'), d.get('minIdx')),
+      d.if_(d.i64_eq(h.ld64A(M.repPathHash, d.get('i')), d.get('curHash')), [
+        d.set('count', d.add(d.get('count'), d.i32(1))),
+        d.if_(d.ge(d.get('count'), d.i32(2)), [d.ret(d.i32(1))])
+      ]),
+      d.set('i', d.sub(d.get('i'), d.i32(2)))
+    ),
+    d.if_(d.lt(d.gget('rootHistLen'), d.i32(8)), [
+      d.for_('i', d.i32(0), d.lt(d.get('i'), d.gget('rootHistLen')), d.add(d.get('i'), d.i32(1)),
+        d.if_(d.i64_eq(h.ld64A(M.rootHistHash, d.get('i')), d.get('curHash')), [
+          d.ret(d.ge(d.add(d.get('count'), h.ld8uA(M.rootHistCounts, d.get('i'))), d.i32(2)))
+        ])
+      ),
+      d.ret(d.i32(0))
+    ]),
+    d.set('idx', h.hashMix32(d.get('curHash'), 2047)),
+    d.while_(h.ld8uA(M.rootHistHashValid, d.get('idx')),
+      d.if_(d.i64_eq(h.ld64A(M.rootHistHashMap, d.get('idx')), d.get('curHash')), [
+        d.ret(d.ge(d.add(d.get('count'), h.ld8uA(M.rootHistHashValid, d.get('idx'))), d.i32(2)))
+      ]),
+      d.set('idx', d.and(d.add(d.get('idx'), d.i32(1)), d.i32(2047)))
+    ),
+    d.i32(0)
+  ));
+
   // 1. isRepetitionOrFiftyMove(ply) -> i32
   b.addFunc('isRepetitionOrFiftyMove', [['ply', T_I32]], T_I32, [
     ['minIdx', T_I32], ['i', T_I32], ['idx', T_I32], ['cnt', T_I32], ['curHash', T_I64]
   ], () => d.seq(
+    d.if_(d.gget('exactRepetition'), [d.ret(d.call('isExactDraw', d.get('ply')))]),
     d.if_(d.ge(d.gget('halfmove'), d.i32(100)), [d.ret(d.i32(1))]),
     d.if_(d.lt(d.gget('halfmove'), d.i32(4)), [d.ret(d.i32(0))]),
     d.set('curHash', d.gget('hash')),
@@ -1400,6 +1438,8 @@ function addSearchFuncs(b) {
     d.gset('evalCacheEnabled', d.ifVal(d.ne(d.get('forceCache'), d.i32(0)), T_I32, d.i32(1),
       d.and(d.ge(d.get('totalPieces'), d.i32(12)), d.le(d.get('totalPieces'), d.i32(30))))),
 
+    d.gset('exactRepetition', h.ld32A(M.params, d.i32(9))),
+    d.gset('nullPly', d.i32(-1)),
     d.gset('rootHistLen', d.get('rhCount')),
     d.if_(d.ge(d.get('rhCount'), d.i32(8)), [
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(2048)), d.add(d.get('i'), d.i32(1)),
@@ -1416,7 +1456,8 @@ function addSearchFuncs(b) {
           d.set('idx', d.and(d.add(d.get('idx'), d.i32(1)), d.i32(2047)))
         ),
         d.if_(d.ge(d.get('idx'), d.i32(0)), [
-          h.st8A(M.rootHistHashValid, d.get('idx'), d.i32(1)),
+          h.st8A(M.rootHistHashValid, d.get('idx'), d.ifVal(d.gget('exactRepetition'), T_I32,
+            h.ld8uA(M.rootHistCounts, d.get('i')), d.i32(1))),
           h.st64A(M.rootHistHashMap, d.get('idx'), d.get('pKey'))
         ])
       )

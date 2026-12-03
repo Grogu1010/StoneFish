@@ -86,6 +86,8 @@ const M = {
   seeGain: 0x62B80,         // i32[32]
   seeRemSq: 0x62C00,        // i32[32]
   seeRemPiece: 0x62C80,     // i32[32]
+  rootHistCounts: 0x63000,  // u8[512], occurrence counts for exact repetition
+  undoNullPly: 0x63200,     // i32[64]
 
   // Hash tables
   // PAWN_TT_SIZE = 1<<14 (16384), 40 bytes per entry -> wait align to 48 bytes? No, separate arrays are 8-byte aligned!
@@ -119,6 +121,7 @@ function addGlobals(b) {
     ['nodeCount', 0], ['hardNodeLimit', 160000], ['abortSearch', 0], ['searchAge', 0],
     ['evalCacheEnabled', 0], ['evalCacheEpochCount', 1], ['evalCacheHits', 0], ['evalCacheMisses', 0],
     ['rootSide', 1], ['armx11Contempt', 0], ['rootHistLen', 0],
+    ['exactRepetition', 0], ['nullPly', -1],
     ['evalResMg', 0], ['evalResEg', 0], ['rootLen', 0]
   ];
   for (const [name, init] of g32) b.addGlobal(name, T_I32, true, init);

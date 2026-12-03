@@ -161,3 +161,57 @@ test('v6.2 Zero proves a perpetual check from a rook and knight down', () => {
   }
   assert.equal(game.in_draw(), true);
 });
+
+test('v6.2 Zero verifies a contested lead before it has to recover', () => {
+  const fen = '2kr4/1b4r1/1Q1p4/3qp3/1R4Pp/2P2R2/P3B2K/8 b - - 0 29';
+  const game = new Chess(fen);
+  assert.ok(stonefishV62EvaluateRaw(game) > 130);
+  const move = getStonefishV62ZeroMove(game);
+  assert.equal(game.fen(), fen);
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.strategy, 'position recovery');
+  assert.ok(game.move(move));
+});
+
+test('native recovery only scores a repeated position as drawn on its third occurrence', () => {
+  const game = new Chess('r1bq1rk1/ppp2ppp/2n5/3p4/3P4/2P1P3/PP3PPP/R1BQ1K1R b - - 0 1');
+  const play = uci => assert.ok(game.move({ from: uci.slice(0, 2), to: uci.slice(2) }));
+  const cycle = ['g8h8', 'f1e1', 'h8g8'];
+  const engine = createStonefishV62Engine({ exactRepetition: true });
+  const scoreReturn = () => {
+    const raw = game.fastMoves().find(move => game._alg(move.from) === 'e1' && game._alg(move.to) === 'f1');
+    return engine.stonefishV62ScoreMoves(game, 2, 15000, [raw])[0];
+  };
+
+  cycle.forEach(play);
+  const second = scoreReturn();
+  assert.equal(second.terminal, false);
+  assert.ok(second.score < -100, `second occurrence scored ${second.score}`);
+  play('e1f1');
+  cycle.forEach(play);
+  const third = scoreReturn();
+  assert.equal(third.terminal, true);
+  assert.equal(third.score, 0);
+});
+
+test('Zero’s wider evaluation recognises an exposed king before an attack arrives', () => {
+  const game = new Chess('2kr3r/ppp2ppp/2n5/3p4/6q1/1P5P/PB2NPP1/2KR1Q1R w - - 3 20');
+  const engine = createStonefishV62Engine({ wideSearch: true, exactRepetition: true });
+  assert.ok(engine.stonefishV62EvaluateRaw(game) < stonefishV62EvaluateRaw(game) - 25);
+});
+
+test('Zero’s wider evaluation recognises connected passed pawns with open promotion routes', () => {
+  const game = new Chess('5b1k/8/8/PP6/8/8/4K3/4N3 w - - 0 1');
+  const engine = createStonefishV62Engine({ wideSearch: true, exactRepetition: true });
+  assert.ok(engine.stonefishV62EvaluateRaw(game) > stonefishV62EvaluateRaw(game) + 20);
+});
+
+test('Zero’s wider evaluation sees a pawn lever against an advanced piece for either colour', () => {
+  const engine = createStonefishV62Engine({ wideSearch: true, exactRepetition: true });
+  for (const fen of [
+    'rn1qkbnr/pppp1ppp/8/4pb2/8/4P3/PPPP1PPP/RNBQKBNR w KQkq - 0 3',
+    'rnbqkbnr/pppp1ppp/4p3/8/4PB2/8/PPPP1PPP/RN1QKBNR b KQkq - 0 3'
+  ]) {
+    const game = new Chess(fen);
+    assert.ok(engine.stonefishV62EvaluateRaw(game) >= stonefishV62EvaluateRaw(game) + 15);
+  }
+});

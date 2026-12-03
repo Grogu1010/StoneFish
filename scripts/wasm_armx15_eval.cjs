@@ -458,6 +458,45 @@ function addEvalFuncs(b) {
     d.get('att')
   ));
 
+  // Pawn storms can become dangerous before the first piece reaches the
+  // king zone. Look at the nearest friendly and enemy pawn on each file
+  // in front of the king, so a vanished shield or advancing pawn matters.
+  b.addFunc('kingExposure', [
+    ['king', T_I32], ['side', T_I32], ['shield', T_I64], ['storm', T_I64]
+  ], T_I32, [
+    ['file', T_I32], ['rank', T_I32], ['f', T_I32], ['lastFile', T_I32],
+    ['defender', T_I32], ['attacker', T_I32], ['penalty', T_I32],
+    ['forward', T_I64], ['lane', T_I64], ['pawns', T_I64]
+  ], () => d.seq(
+    d.set('file', d.and(d.get('king'), d.i32(7))),
+    d.set('rank', d.shru(d.get('king'), d.i32(3))),
+    d.set('forward', d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I64,
+      d.i64_shl(d.i64(-256n), d.ext_u(d.shl(d.get('rank'), d.i32(3)))),
+      d.i64_sub(d.bit64(d.shl(d.get('rank'), d.i32(3))), d.i64(1n)))),
+    d.set('penalty', d.i32(0)),
+    d.set('lastFile', d.min32(d.i32(7), d.add(d.get('file'), d.i32(1)))),
+    d.for_('f', d.max32(d.i32(0), d.sub(d.get('file'), d.i32(1))), d.le(d.get('f'), d.get('lastFile')), d.add(d.get('f'), d.i32(1)),
+      d.set('lane', d.i64_and(d.get('forward'), h.ld64A(M.FILE_BB, d.get('f')))),
+      d.set('pawns', d.i64_and(d.get('lane'), d.get('shield'))),
+      d.set('defender', d.ifVal(d.i64_eqz(d.get('pawns')), T_I32, d.i32(7),
+        d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I32,
+          d.sub(d.shru(d.ctz64(d.get('pawns')), d.i32(3)), d.get('rank')),
+          d.sub(d.get('rank'), d.shru(d.sub(d.i32(63), d.clz64(d.get('pawns'))), d.i32(3)))
+        ))),
+      d.set('pawns', d.i64_and(d.get('lane'), d.get('storm'))),
+      d.set('attacker', d.ifVal(d.i64_eqz(d.get('pawns')), T_I32, d.i32(7),
+        d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I32,
+          d.sub(d.shru(d.ctz64(d.get('pawns')), d.i32(3)), d.get('rank')),
+          d.sub(d.get('rank'), d.shru(d.sub(d.i32(63), d.clz64(d.get('pawns'))), d.i32(3)))
+        ))),
+      d.set('penalty', d.add(d.get('penalty'), d.mul(d.min32(d.i32(5), d.sub(d.get('defender'), d.i32(1))), d.i32(6)))),
+      d.if_(d.and(d.le(d.get('attacker'), d.i32(4)), d.ne(d.get('attacker'), d.add(d.get('defender'), d.i32(1)))), [
+        d.set('penalty', d.add(d.get('penalty'), d.mul(d.sub(d.i32(5), d.get('attacker')), d.i32(8))))
+      ])
+    ),
+    d.get('penalty')
+  ));
+
   // 5. evaluateMobilityAndSafety(...)
   // ARMX 1.5 Lite Upgrade:
   // - Queen mobility
@@ -748,6 +787,18 @@ function addEvalFuncs(b) {
     ),
 
     // King safety danger evaluation (symmetric, calibrated)
+    d.if_(h.ld32A(M.params, d.i32(10)), [
+      d.if_(d.ge(d.get('wQueenSq'), d.i32(0)), [
+        d.set('danger', d.call('kingExposure', d.gget('bk'), d.i32(-1), d.gget('bPawns'), d.gget('wPawns'))),
+        d.set('wAtkWt', d.add(d.get('wAtkWt'), d.div(d.get('danger'), d.i32(3)))),
+        d.set('mg', d.add(d.get('mg'), d.get('danger')))
+      ]),
+      d.if_(d.ge(d.get('bQueenSq'), d.i32(0)), [
+        d.set('danger', d.call('kingExposure', d.gget('wk'), d.i32(1), d.gget('wPawns'), d.gget('bPawns'))),
+        d.set('bAtkWt', d.add(d.get('bAtkWt'), d.div(d.get('danger'), d.i32(3)))),
+        d.set('mg', d.sub(d.get('mg'), d.get('danger')))
+      ])
+    ]),
     d.set('kScale', h.ld32A(M.params, d.i32(7))),
     d.if_(d.le(d.get('kScale'), d.i32(0)), [d.set('kScale', d.i32(100))]),
 
@@ -949,6 +1000,69 @@ function addEvalFuncs(b) {
     d.get('eg')
   ));
 
+  // A passed pawn with a clear route can force the opposing king away
+  // from the rest of the board. Count interception squares, not just the
+  // distance to promotion, and recognise connected passers.
+  b.addFunc('passerRacePressure', [
+    ['passers', T_I64], ['side', T_I32], ['defenderKing', T_I32], ['defenderPieces', T_I64]
+  ], T_I32, [
+    ['sq', T_I32], ['file', T_I32], ['rank', T_I32], ['advance', T_I32],
+    ['defenderRank', T_I32], ['defenderFile', T_I32], ['stepRank', T_I32], ['step', T_I32],
+    ['fileDist', T_I32], ['tempo', T_I32], ['reachable', T_I32], ['score', T_I32], ['stop', T_I32],
+    ['remaining', T_I64], ['lane', T_I64], ['occupied', T_I64], ['nearby', T_I64]
+  ], () => d.seq(
+    d.set('score', d.i32(0)),
+    d.set('occupied', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
+    d.set('defenderFile', d.and(d.get('defenderKing'), d.i32(7))),
+    d.set('defenderRank', d.shru(d.get('defenderKing'), d.i32(3))),
+    d.set('tempo', d.add(d.i32(1), d.eq(d.gget('side'), d.neg(d.get('side'))))),
+    d.set('remaining', d.get('passers')),
+    d.while_(d.eqz(d.i64_eqz(d.get('remaining'))),
+      h.popLsb('remaining', 'sq'),
+      d.set('file', d.and(d.get('sq'), d.i32(7))),
+      d.set('rank', d.shru(d.get('sq'), d.i32(3))),
+      d.set('advance', d.sub(d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I32,
+        d.get('rank'), d.sub(d.i32(7), d.get('rank'))), d.i32(3))),
+      d.if_(d.gt(d.get('advance'), d.i32(0)), [
+        d.set('lane', d.i64_and(h.ld64A(M.FILE_BB, d.get('file')),
+          d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I64,
+            d.i64_shl(d.i64(-256n), d.ext_u(d.shl(d.get('rank'), d.i32(3)))),
+            d.i64_sub(d.bit64(d.shl(d.get('rank'), d.i32(3))), d.i64(1n))))),
+        d.set('stop', h.getBoard(d.add(d.get('sq'), d.shl(d.get('side'), d.i32(3))))),
+        d.if_(d.i64_eqz(d.i64_and(d.get('occupied'), d.get('lane'))), [
+          d.set('score', d.add(d.get('score'), d.mul(d.get('advance'), d.i32(10)))),
+          d.set('fileDist', d.abs32(d.sub(d.get('defenderFile'), d.get('file')))),
+          d.set('reachable', d.i32(0)),
+          d.set('stepRank', d.add(d.get('rank'), d.get('side'))),
+          d.set('step', d.get('tempo')),
+          d.while_(d.and(d.ge(d.get('stepRank'), d.i32(0)), d.le(d.get('stepRank'), d.i32(7))),
+            d.if_(d.le(d.max32(d.get('fileDist'), d.abs32(d.sub(d.get('defenderRank'), d.get('stepRank')))), d.get('step')), [
+              d.set('reachable', d.i32(1))
+            ]),
+            d.set('stepRank', d.add(d.get('stepRank'), d.get('side'))),
+            d.set('step', d.add(d.get('step'), d.i32(1)))
+          ),
+          d.if_(d.eqz(d.get('reachable')), [
+            d.set('score', d.add(d.get('score'), d.mul(d.get('advance'),
+              d.ifVal(d.i64_eqz(d.get('defenderPieces')), T_I32, d.i32(35), d.i32(14)))))
+          ])
+        ], [
+          d.if_(d.ne(d.get('stop'), d.i32(0)), [
+            d.set('score', d.sub(d.get('score'), d.mul(d.get('advance'), d.i32(10))))
+          ])
+        ]),
+        d.set('nearby', d.i64_and(
+          d.i64_shl(d.i64(-1n), d.ext_u(d.shl(d.max32(d.i32(0), d.sub(d.get('rank'), d.i32(2))), d.i32(3)))),
+          d.i64_shru(d.i64(-1n), d.ext_u(d.shl(d.max32(d.i32(0), d.sub(d.i32(5), d.get('rank'))), d.i32(3)))))),
+        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('nearby'),
+          d.i64_and(d.get('passers'), h.ld64A(M.ADJ_FILE, d.get('file')))))), [
+          d.set('score', d.add(d.get('score'), d.mul(d.get('advance'), d.i32(12))))
+        ])
+      ])
+    ),
+    d.get('score')
+  ));
+
   // 8. evaluateEndgameDrive(eg) -> i32
   b.addFunc('evaluateEndgameDrive', [['eg', T_I32]], T_I32, [
     ['winner', T_I32], ['winKing', T_I32], ['loseKing', T_I32], ['edge', T_I32], ['prox', T_I32], ['drv', T_I32]
@@ -969,6 +1083,34 @@ function addEvalFuncs(b) {
       d.set('drv', d.div(d.mul(d.get('drv'), d.sub(d.abs32(d.get('eg')), d.i32(180))), d.i32(270)))
     ]),
     d.mul(d.get('winner'), d.get('drv'))
+  ));
+
+  // Space and pawn levers are useful before a direct attack appears.
+  // Unopposed central control restricts development, while an available
+  // pawn push can gain a tempo against an advanced piece.
+  b.addFunc('evaluateSpaceAndLevers', [['wPawnAtk', T_I64], ['bPawnAtk', T_I64]], T_I32, [
+    ['space', T_I32], ['whitePush', T_I64], ['blackPush', T_I64], ['empty', T_I64],
+    ['whiteLevers', T_I64], ['blackLevers', T_I64]
+  ], () => d.seq(
+    d.set('space', d.mul(d.i32(9), d.sub(
+      d.popcnt64(d.i64_and(d.i64(0x00003c3c3c000000n), d.i64_and(d.get('wPawnAtk'), d.not64(d.get('bPawnAtk'))))),
+      d.popcnt64(d.i64_and(d.i64(0x0000003c3c3c0000n), d.i64_and(d.get('bPawnAtk'), d.not64(d.get('wPawnAtk')))))
+    ))),
+    d.set('empty', d.not64(d.i64_or(d.gget('wOcc'), d.gget('bOcc')))),
+    d.set('whitePush', d.i64_and(d.get('empty'), d.i64_shl(d.gget('wPawns'), d.i64(8n)))),
+    d.set('blackPush', d.i64_and(d.get('empty'), d.i64_shru(d.gget('bPawns'), d.i64(8n)))),
+    d.set('whiteLevers', d.i64_or(
+      d.i64_shl(d.i64_and(d.get('whitePush'), d.i64(NOT_A_64)), d.i64(7n)),
+      d.i64_shl(d.i64_and(d.get('whitePush'), d.i64(NOT_H_64)), d.i64(9n))
+    )),
+    d.set('blackLevers', d.i64_or(
+      d.i64_shru(d.i64_and(d.get('blackPush'), d.i64(NOT_A_64)), d.i64(9n)),
+      d.i64_shru(d.i64_and(d.get('blackPush'), d.i64(NOT_H_64)), d.i64(7n))
+    )),
+    d.add(d.get('space'), d.mul(d.i32(19), d.sub(
+      d.popcnt64(d.i64_and(d.get('whiteLevers'), d.gget('bNonPawn'))),
+      d.popcnt64(d.i64_and(d.get('blackLevers'), d.gget('wNonPawn')))
+    )))
   ));
 
   // 9. evaluate() -> i32 (ARMX 1.5 Lite Enhanced Evaluator)
@@ -1095,7 +1237,13 @@ function addEvalFuncs(b) {
     d.set('bPassHi', h.ld64A(M.pawnTTBPass, d.get('pIdx'))),
 
     d.if_(d.eqz(d.i64_eqz(d.i64_or(d.get('wPassHi'), d.get('bPassHi')))), [
-      d.set('eg', d.add(d.get('eg'), d.call('evaluatePassedKingRace', d.get('wPassHi'), d.get('bPassHi'))))
+      d.set('eg', d.add(d.get('eg'), d.call('evaluatePassedKingRace', d.get('wPassHi'), d.get('bPassHi')))),
+      d.if_(h.ld32A(M.params, d.i32(10)), [
+        d.set('eg', d.add(d.get('eg'), d.sub(
+          d.call('passerRacePressure', d.get('wPassHi'), d.i32(1), d.gget('bk'), d.gget('bNonPawn')),
+          d.call('passerRacePressure', d.get('bPassHi'), d.i32(-1), d.gget('wk'), d.gget('wNonPawn'))
+        )))
+      ])
     ]),
 
     // Bishop pair
@@ -1120,6 +1268,10 @@ function addEvalFuncs(b) {
         d.get('wPawnAtk'), d.get('bPawnAtk'), d.get('wPassHi'), d.get('bPassHi'), d.get('wQueenSq'), d.get('bQueenSq')),
       d.set('mg', d.add(d.get('mg'), d.gget('evalResMg'))),
       d.set('eg', d.add(d.get('eg'), d.gget('evalResEg')))
+    ]),
+
+    d.if_(d.and(h.ld32A(M.params, d.i32(10)), d.ge(d.get('phase'), d.i32(12))), [
+      d.set('mg', d.add(d.get('mg'), d.call('evaluateSpaceAndLevers', d.get('wPawnAtk'), d.get('bPawnAtk'))))
     ]),
 
     // Trade discipline + ARMX 1.5 tension bias when balanced
