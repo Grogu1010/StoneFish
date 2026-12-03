@@ -81,7 +81,8 @@
             <p class="bot-label">YOUR OPPONENT</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v61" selected>Stonefish_v6.1</option>
+                <option value="v62" selected>Stonefish_v6.2</option>
+                <option value="v61">Stonefish_v6.1</option>
                 <option value="v6">Stonefish_v6</option>
                 <option value="v55artemis">Stonefish_v5.5 Artemis</option>
                 <option value="v55">Stonefish_v5.5</option>
@@ -125,7 +126,8 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v61" selected>Stonefish_v6.1</option>
+                <option value="v62" selected>Stonefish_v6.2</option>
+                <option value="v61">Stonefish_v6.1</option>
                 <option value="v6">Stonefish_v6</option>
                 <option value="v55artemis">Stonefish_v5.5 Artemis</option>
                 <option value="v55">Stonefish_v5.5</option>
@@ -141,8 +143,8 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
-                <option value="v61">Stonefish_v6.1</option>
-                <option value="v6" selected>Stonefish_v6</option>
+                <option value="v61" selected>Stonefish_v6.1</option>
+                <option value="v6">Stonefish_v6</option>
                 <option value="v55artemis">Stonefish_v5.5 Artemis</option>
                 <option value="v55">Stonefish_v5.5</option>
                 <option value="v5pro">Stonefish_v5 Pro</option>
@@ -155,7 +157,7 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.1 vs Stonefish_v5.5 Artemis</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.2 vs Stonefish_v6.1</button>
           <p class="helper-text">Pick any two models (they can be the same). Spectator games make one move every 3 seconds.</p>
 
           <details class="developer-menu">
@@ -175,9 +177,7 @@
                 <label><input type="checkbox" name="test-model" value="v55artemis" /> Stonefish_v5.5 Artemis</label>
                 <label><input type="checkbox" name="test-model" value="v6" /> Stonefish_v6</label>
                 <label><input type="checkbox" name="test-model" value="v61" checked /> Stonefish_v6.1</label>
-                <label><input type="checkbox" name="test-model" value="v61armx15" checked /> Stonefish_v6.1 w/ARMX 1.5 Lite</label>
-                <label><input type="checkbox" name="test-model" value="v61armx15full" checked /> Stonefish_v6.1 w/ARMX 1.5</label>
-                <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2 (Dev mode)</label>
+                <label><input type="checkbox" name="test-model" value="v62" checked /> Stonefish_v6.2</label>
               </div>
 
               <div class="test-controls">
@@ -345,10 +345,7 @@ console.log(reply.move.uci);</code></pre>
   <script src="ARMX/ARMX-preview.js"></script>
   <script src="ARMX/ARMX.js"></script>
   <script src="ARMX/ARMX_1_1.js"></script>
-  <script src="ARMX/ARMX_1_5_lite.js"></script>
   <script src="ARMX/ARMX_1_5.js"></script>
-  <script src="models/v6_1_armx15.js"></script>
-  <script src="models/v6_1_armx15_full.js"></script>
   <script src="models/v6_2.js"></script>
   <script src="app.js"></script>
 </body>
