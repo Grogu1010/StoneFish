@@ -30,7 +30,10 @@ const origPlan = [
 const fullPlan = [
   '    let armxPlan = null;',
   "    if (typeof armx15FullPlanSearch === 'function') {",
-  '      armxPlan = armx15FullPlanSearch(game, phaseInfo);',
+  '      // Zero can supply the current static evaluation so ARMX can distinguish',
+  '      // "press for a win" from "preserve a draw while under pressure".',
+  '      const planScore = options && options.useStaticEvalForPlan ? W.evaluate() : undefined;',
+  '      armxPlan = armx15FullPlanSearch(game, phaseInfo, planScore);',
   '      targetDepth = armxPlan.targetDepth;',
   '      maxTimeMs = armxPlan.maxTimeMs;',
   '      softNodeLimit = armxPlan.softNodes;',
@@ -81,7 +84,7 @@ const origFinalist = [
 
 const fullFinalist = [
   '    // ARMX 1.5 Full finalist verification and deception layer',
-  '    if (!options && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {',
+  '    if ((!options || options.verifyFinalists === true) && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {',
   "      if (typeof armx15FullSelectFinalist === 'function' && completedDepth >= 5) {",
   '        const legalList = game.fastMoves();',
   '        const candCount = Math.min(3, rootLen);',

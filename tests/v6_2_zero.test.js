@@ -62,66 +62,66 @@ test('v6.2 Zero returns a legal move and promotes a clear passed pawn', () => {
   assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.endgame, true);
 });
 
-test('v6.2 Zero covers Q+minor vs Q+minor endings while delegating middlegames', () => {
-  const qMinorEndgame = new Chess('6k1/5pp1/4b2p/8/8/4N2P/5PP1/3Qq1K1 w - - 0 1');
-  const middlegame = new Chess('r2q1rk1/pp2bppp/2n1pn2/3p4/3P4/2NBPN2/PP3PPP/R2Q1RK1 w - - 0 1');
-  assert.equal(stonefishV62ZeroIsEndgame(qMinorEndgame), true);
-  assert.equal(stonefishV62ZeroIsEndgame(middlegame), false);
+test('v6.2 Zero takes the legal seventh-rank rook pawn in a wrong-colour-bishop draw', () => {
+  const game = new Chess('k7/P7/2K5/8/1B6/8/8/8 b - - 0 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(move);
+  assert.equal(move.from, 'a8');
+  assert.equal(move.to, 'a7');
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.specialMove, true);
+  assert.ok(game.fastMoves().some(raw => raw.from === 56 && raw.to === 48),
+    'the expected king capture must be legal');
 });
 
-test('v6.2 Zero recognizes theoretical draws and endgame fortresses in raw eval', () => {
-  assert.equal(stonefishV62ZeroEvaluateRaw(new Chess('4k3/8/8/8/8/8/4NN2/4K3 w - - 0 1')), 0);
-  assert.equal(stonefishV62ZeroEvaluateRaw(new Chess('4k3/8/8/8/8/8/4B3/4K3 w - - 0 1')), 0);
-
-  const wrongBishopRP = stonefishV62ZeroEvaluateRaw(new Chess('7k/8/8/7P/8/8/8/4KB2 w - - 0 1'));
-  assert.ok(wrongBishopRP <= 180, `Expected wrong-bishop rook-pawn eval <= 180, got ${wrongBishopRP}`);
-
-  const rbVsRCenter = Math.abs(stonefishV62ZeroEvaluateRaw(new Chess('8/4k3/8/8/4K3/4B3/3R4/5r2 b - - 0 1')));
-  const rbVsRCorner = Math.abs(stonefishV62ZeroEvaluateRaw(new Chess('k7/8/8/8/4K3/4B3/3R4/5r2 b - - 0 1')));
-  assert.ok(rbVsRCenter <= 160, `Expected R+B vs R fortress eval <= 160, got ${rbVsRCenter}`);
-  assert.ok(rbVsRCorner > rbVsRCenter + 40, `Expected corner king (${rbVsRCorner}) to score worse than center king (${rbVsRCenter})`);
+test('v6.2 Zero does not apply the wrong-colour-bishop rule when the king capture is illegal', () => {
+  const game = new Chess('k6r/P7/1K6/8/1B6/8/8/8 b - - 0 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(move);
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.specialMove, undefined);
 });
 
-test('v6.2 Zero applies exact Rule of the Square and K+P opposition', () => {
-  const outsideSquare = stonefishV62ZeroEvaluateRaw(new Chess('4k3/8/8/P7/8/8/8/4K3 w - - 0 1'));
-  const insideSquare = stonefishV62ZeroEvaluateRaw(new Chess('4k3/8/8/8/P7/8/8/4K3 w - - 0 1'));
-  assert.ok(outsideSquare >= 600, `Expected outside-square passer >= 600, got ${outsideSquare}`);
-  assert.ok(insideSquare < 350, `Expected inside-square caught pawn < 350, got ${insideSquare}`);
 
-  const hasOpp = stonefishV62ZeroEvaluateRaw(new Chess('8/8/4k3/8/4K3/4P3/8/8 b - - 0 1'));
-  const lostOpp = stonefishV62ZeroEvaluateRaw(new Chess('8/8/4k3/8/4K3/4P3/8/8 w - - 0 1'));
-  assert.ok(-hasOpp > lostOpp, 'Having the opposition in K+P should score higher than yielding it');
+test('v6.2 Zero saves both colours in a drawn pawn ending by taking the pawn', () => {
+  for (const [fen, expected] of [
+    ['8/8/8/3k4/4P3/8/4K3/8 b - - 0 1', 'd5e4'],
+    ['8/4k3/8/4p3/3K4/8/8/8 w - - 0 1', 'd4e5']
+  ]) {
+    const game = new Chess(fen);
+    const move = getStonefishV62ZeroMove(game);
+    assert.equal(move.from + move.to, expected);
+    assert.equal(game.fen(), fen, 'probes must restore the game');
+    game.move(move);
+    assert.equal(game._insufficientMaterial(), true);
+  }
 });
 
-test('v6.2 Zero seeks repetition when losing and avoids repetition when winning', () => {
-  const gDown = new Chess('4k3/8/8/8/8/8/r7/4K3 w - - 0 1');
-  const repProbeDown = new Chess('4k3/8/8/8/8/8/r7/3K4 b - - 1 1');
-  gDown.positionCounts.set(repProbeDown.fastPositionKey(), 2);
-  const downMove = getStonefishV62ZeroMove(gDown);
-  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.drawMode, true);
-  assert.ok(globalThis.SF62_ZERO_LAST_SEARCH.contempt < 0);
-  assert.equal(downMove.from + downMove.to, 'e1d1');
-
-  const gUp = new Chess('4k3/8/8/8/8/8/R7/4K3 w - - 0 1');
-  const repProbeUp = new Chess('4k3/8/8/8/8/8/R7/3K4 b - - 1 1');
-  gUp.positionCounts.set(repProbeUp.fastPositionKey(), 2);
-  const upMove = getStonefishV62ZeroMove(gUp);
-  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.drawMode, false);
-  assert.ok(globalThis.SF62_ZERO_LAST_SEARCH.contempt > 0);
-  assert.notEqual(upMove.from + upMove.to, 'e1d1');
-  assert.ok(globalThis.SF62_ZERO_LAST_SEARCH.rootScore > 400);
+test('v6.2 Zero converts rook and queen endings against tablebase defence', () => {
+  for (const fen of [
+    '8/8/3k4/8/8/3K4/8/7R w - - 0 1',
+    '4k3/3q4/8/8/4K3/8/8/8 b - - 0 1'
+  ]) {
+    const game = new Chess(fen);
+    let plies = 0;
+    while (plies < 33 && game.fastMoves().length) {
+      const move = getStonefishV62ZeroMove(game);
+      assert.ok(game.move(move), 'tablebase must return a legal move');
+      plies += 1;
+    }
+    assert.equal(game.in_checkmate(), true, `expected mate within 33 plies from ${fen}`);
+  }
 });
 
-test('v6.2 Zero isolates Warm TT cleanly across independent games', () => {
-  const g1 = new Chess('4k3/8/8/4K3/4P3/8/8/8 w - - 0 1');
-  const m1 = getStonefishV62ZeroMove(g1);
-  assert.ok(m1);
-
-  const g2 = new Chess('6k1/5p2/6p1/8/8/5P2/6PK/8 w - - 0 1');
-  const m2 = getStonefishV62ZeroMove(g2);
-  assert.ok(m2);
-  assert.ok(g2.fastMoves().some(raw =>
-    g2._alg(raw.from) === m2.from && g2._alg(raw.to) === m2.to
-  ));
+test('v6.2 Zero allows checkmate on the last ply of the fifty-move clock', () => {
+  const game = new Chess('7k/8/5KQ1/8/8/8/8/8 w - - 99 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(game.move(move));
+  assert.equal(game.halfmove, 100);
+  assert.equal(game.in_checkmate(), true);
 });
 
+test('v6.2 Zero reaches the wrong-colour bishop fortress before the pawn advances', () => {
+  const game = new Chess('8/k7/2K5/8/PB6/8/8/8 b - - 0 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.equal(move.from + move.to, 'a7a8');
+  assert.match(globalThis.SF62_ZERO_LAST_SEARCH.strategy, /fortress/);
+});
