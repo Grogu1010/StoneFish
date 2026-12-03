@@ -59,8 +59,8 @@ test('worker restores repetition and ARMX move-history context', () => {
   const counts = [['position-a', 2], ['position-b', 1]];
   const history = [{ side: 1, kingW: 4, kingB: 60, move: { from: 12, to: 28, piece: 1, captured: 0, flags: 0 } }];
   const result = runWorker({ side: 1, searchScore: 0, positionCounts: counts, historyStack: history });
-  assert.deepEqual([...result.game.positionCounts.entries()], counts);
-  assert.deepEqual(result.game.historyStack, history);
+  assert.equal(JSON.stringify([...result.game.positionCounts.entries()]), JSON.stringify(counts));
+  assert.equal(JSON.stringify(result.game.historyStack), JSON.stringify(history));
   assert.equal(result.game.armxObservationStartPly, 3);
 });
 
