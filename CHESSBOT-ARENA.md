@@ -1,4 +1,4 @@
-# StoneFish x Chessbot Arena (10 local bots)
+# StoneFish x Chessbot Arena (12 local bots)
 
 This integration runs each released StoneFish model as a separate local process and Arena bot identity. It does not change the existing Lichess bridge.
 
@@ -16,8 +16,10 @@ This integration runs each released StoneFish model as a separate local process 
 | v55 | Stonefish_v5.5 |
 | v55artemis | Stonefish_v5.5 Artemis |
 | v6 | Stonefish_v6 |
+| v61 | Stonefish_v6.1 |
+| v62 | Stonefish_v6.2 |
 
-The experimental v6_argon model is not included in the released ten-model API.
+Stonefish_v6.2 is the current flagship and the default model for a single Arena bot when `STONEFISH_MODEL` is not set.
 
 ## Requirements
 
@@ -38,7 +40,7 @@ The launcher starts every model that has a token configured and reports which on
 
 ## Live mode
 
-Only after all ten bot identities have independently completed the Arena's required sandbox evaluation and have their own live credentials:
+Only after all twelve bot identities have independently completed the Arena's required sandbox evaluation and have their own live credentials:
 
 1. Fill in the matching CBA_BOT_TOKEN_MODEL_LIVE entries in .env.
 2. Change CBA_ENV=sandbox to CBA_ENV=live.
@@ -52,7 +54,7 @@ For a single bot, set STONEFISH_MODEL, CBA_BOT_TOKEN, and optionally CBA_BOT_URL
 
 ## Design notes
 
-- chessbot-arena-all.cjs: local launcher for all ten processes.
+- chessbot-arena-all.cjs: local launcher for all twelve processes.
 - chessbot-arena.cjs: one model's WebSocket connection and protocol handler.
 - chessbot-arena-worker.cjs: isolated worker that reconstructs the game from the supplied move list, checks the resulting FEN against the Arena FEN, calculates a move, and validates it locally.
 - The existing stonefish-node.cjs model API is reused unchanged.
