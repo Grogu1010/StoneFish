@@ -2,7 +2,7 @@ name: StoneFish v6.2 Zero validation
 
 on:
   push:
-    branches: [dev/stonefish-v6-2-zero]
+    branches: [main, dev/stonefish-v6-2-zero]
     paths:
       - 'models/v6_2_zero.js'
       - 'tests/v6_2_zero.test.js'
