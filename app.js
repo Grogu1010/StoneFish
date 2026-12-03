@@ -581,7 +581,7 @@ models.v61 = {
     'Reuse exact evaluations for repeated positions using collision-checked Zobrist keys',
     'Use indexed root-game history to avoid scanning every historic position at each search node',
     'Expose cache telemetry for maximum execution speed and search efficiency',
-    'Default production model combining deep positional search with lightning-fast WASM execution'
+    'Reference comparison model for measuring the v6.2 release'
   ],
   getMove: getStonefishV61Move
 };
