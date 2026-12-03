@@ -24,7 +24,7 @@ macOS / Linux:
 
 ```bash
 export LICHESS_TOKEN="lip_your_token_here"
-export STONEFISH_MODEL="v55"
+export STONEFISH_MODEL="v62"
 npm run lichess
 ```
 
@@ -32,7 +32,7 @@ PowerShell:
 
 ```powershell
 $env:LICHESS_TOKEN="lip_your_token_here"
-$env:STONEFISH_MODEL="v55"
+$env:STONEFISH_MODEL="v62"
 npm run lichess
 ```
 
@@ -45,7 +45,7 @@ Environment variables:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LICHESS_TOKEN` | required | Secret Lichess bot token |
-| `STONEFISH_MODEL` | `v55` | `v1`, `v2`, `v3`, `v4`, `v45`, `v5`, `v5pro`, or `v55` |
+| `STONEFISH_MODEL` | `v62` | Any released model ID, including `v61` and `v62` |
 | `RATED_ONLY` | `false` | Set to `true` to decline casual challenges |
 | `MIN_INITIAL_SECONDS` | `15` | Helps avoid clocks too short for heavier models |
 | `MIN_INCREMENT_SECONDS` | `0` | Used together with the minimum initial clock |
