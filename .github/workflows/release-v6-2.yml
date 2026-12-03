@@ -1,0 +1,46 @@
+name: Release Stonefish v6.2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'RELEASE_NOTES_v6_2.md'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Generate the standalone v6.2 engine
+        run: node scripts/build_v6_2.cjs
+      - name: Check JavaScript syntax
+        run: npm run lint
+      - name: Validate the ARMX 1.5 WebAssembly engine
+        run: node scripts/build_v6_1_armx15_wasm.cjs
+      - name: Validate the Stonefish v6.1 search core
+        run: node tests/v6_1_engine.test.js
+      - name: Commit generated v6.2 engine
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/v6_2.js
+          if ! git diff --cached --quiet; then
+            git commit -m "build: generate standalone Stonefish v6.2 engine"
+            git push
+          fi
+          echo "RELEASE_TARGET=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Publish full GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v6.2.0 >/dev/null 2>&1; then
+            gh release edit v6.2.0 --title "Stonefish v6.2" --notes-file RELEASE_NOTES_v6_2.md --latest
+          else
+            gh release create v6.2.0 --target "$RELEASE_TARGET" --title "Stonefish v6.2" --notes-file RELEASE_NOTES_v6_2.md --latest
+          fi
