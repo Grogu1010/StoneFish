@@ -593,7 +593,7 @@
     let chosenMove = bestMove;
 
     // ARMX 1.5 Full finalist verification and deception layer
-    if (!options && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
+    if ((!options || options.useFinalist !== false) && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
       if (typeof armx15FullSelectFinalist === 'function' && completedDepth >= 5) {
         const legalList = game.fastMoves();
         const candCount = Math.min(3, rootLen);
