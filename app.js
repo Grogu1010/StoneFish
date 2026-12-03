@@ -49,6 +49,28 @@ const models = {
   v45: { name: 'Stonefish_v4.5', trait: 'Knowledge-layer engine', subtitle: 'Stonefish_v4 plus weighted openings, forced-mate patterns, and inverse opponent-restriction filters.', logic: v45Logic, getMove: getStonefishV45Move }
 };
 
+function ensureLatestModelsRegistered() {
+  if (!models.v61 && typeof getStonefishV61Move === 'function') {
+    models.v61 = {
+      name: 'Stonefish_v6.1',
+      trait: 'Optimized deep search · ARMX 1.1',
+      subtitle: 'Reference comparison model for Stonefish_v6.2.',
+      logic: ['v6 evaluation and deep PVS search', 'ARMX 1.1 opponent adaptation', 'Optimized evaluation caching and root-history lookup'],
+      getMove: getStonefishV61Move
+    };
+  }
+  if (!models.v62 && typeof getStonefishV62Move === 'function') {
+    models.v62 = {
+      name: 'Stonefish_v6.2',
+      trait: 'Premier WebAssembly search · ARMX 1.5',
+      subtitle: 'The flagship Stonefish model combining WebAssembly search with ARMX 1.5.',
+      logic: ['WebAssembly PVS search', 'ARMX 1.5 adaptive search planning', 'Exact evaluation caching and indexed root-history lookup'],
+      getMove: getStonefishV62Move
+    };
+  }
+}
+ensureLatestModelsRegistered();
+
 let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
@@ -263,7 +285,7 @@ function playWatchMove() {
 }
 
 function percent(value, total) { return total ? `${((value / total) * 100).toFixed(1)}%` : '0.0%'; }
-function modelDisplayName(key) { return models[key]?.name || `Unknown model (${String(key ?? 'missing key')})`; }
+function modelDisplayName(key) { ensureLatestModelsRegistered(); return models[key]?.name || `Unavailable model (${String(key ?? 'missing key')})`; }
 function pairKey(a, b) { return [a, b].sort().join('::'); }
 function getSelectedTestModels() { return testModelCheckboxes.filter(box => box.checked).map(box => box.value); }
 
