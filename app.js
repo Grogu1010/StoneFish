@@ -357,9 +357,7 @@ newGameButton.addEventListener('click', () => resetGame());
 watchButton.addEventListener('click', startWatching);
 runTestButton.addEventListener('click', runRoundRobinTest);
 
-updateModelUI();
-renderBoard();
-updateStatus();
+// Initial rendering is deferred until all model registrations and UI patches load.
 
 // UI registrations and lab enhancements.
 
