@@ -991,6 +991,14 @@ function sfEnsureEvalWorker() {
     sfEvalWorker.addEventListener('message', event => {
       const result = event.data || {};
       if (result.requestId !== sfEvalRequestId || result.key !== sfEvalRequestedKey) return;
+      if (result.error) {
+        sfEvalWorkerFailed = true;
+        if (sfEvalWorker) sfEvalWorker.terminate();
+        sfEvalWorker = null;
+        sfEvalRequestedKey = '';
+        updateEvalBar();
+        return;
+      }
       if (result.fen !== game.fen() || !Number.isFinite(result.whiteScore)) return;
       sfEvalResult = result;
       updateEvalBar();
