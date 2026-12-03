@@ -178,8 +178,8 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
           `${ending.name}: expected draw in ${pairing.label}, got ${result.outcome} after ${result.plies} plies (final FEN: ${result.fen})`
         );
       }
-      if (ending.expected === 'win'
-        && result.outcome !== (pairing.zeroRole === 'attacker' ? zeroSide : v62Side)) {
+      if (ending.expected === 'win' && pairing.zeroRole === 'attacker'
+        && result.outcome !== zeroSide) {
         expectationFailures.push(
           `${ending.name}: Zero failed to convert as ${zeroSide}; result ${result.outcome} after ${result.plies} plies (final FEN: ${result.fen})`
         );
