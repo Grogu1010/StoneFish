@@ -150,8 +150,8 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v6';
-  const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v55artemis';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v62';
+  const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v61';
   return { whiteKey, blackKey };
 }
 
@@ -586,21 +586,22 @@ models.v61 = {
   getMove: getStonefishV61Move
 };
 
-models.v61armx15 = {
-  name: 'Stonefish_v6.1 w/ARMX 1.5 Lite',
-  trait: 'Optimized deep search · ARMX 1.5 lite',
-  subtitle: 'Stonefish 6.1 with ARMX 1.5 lite: advanced adaptive search planning, proactive initiative verification, and robust multi-PV finalist evaluation.',
+models.v62 = {
+  name: 'Stonefish_v6.2',
+  trait: 'Premier WebAssembly search · ARMX 1.5',
+  subtitle: 'The premier Stonefish 6.2 model: high-performance WebAssembly typed-array PVS search with exact static-evaluation reuse, constant-time root-history lookup, and ARMX 1.5 opponent adaptation and deception.',
   logic: [
-    'Deepened 9-13+ ply WebAssembly typed-array PVS search',
-    'ARMX 1.5 lite opponent adaptation with proactive initiative and solid defense',
-    'Exact static evaluation caching and constant-time root-history lookup',
-    'Optimized for superior match win rates against base v6.1'
+    'Advanced WebAssembly typed-array PVS search with ARMX 1.5 search planning and deception',
+    'Reuse exact evaluations for repeated positions using collision-checked Zobrist keys',
+    'Use indexed root-game history to avoid scanning every historic position at each search node',
+    'Expose cache telemetry for maximum execution speed and search efficiency',
+    'Default flagship model combining deep positional search with lightning-fast WASM execution'
   ],
-  getMove: getStonefishV61Armx15Move
+  getMove: getStonefishV62Move
 };
 
-selectedModel = 'v61';
-modelSelect.value = 'v61';
+selectedModel = 'v62';
+modelSelect.value = 'v62';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -920,10 +921,99 @@ function sfRenderMoveHistory() {
   sfMoveHistory.scrollTop = sfMoveHistory.scrollHeight;
 }
 
+const evalBar = document.getElementById('eval-bar');
+const evalBarFill = document.getElementById('eval-bar-fill');
+const evalBarTopLabel = document.getElementById('eval-bar-top-label');
+const evalBarBottomLabel = document.getElementById('eval-bar-bottom-label');
+const evalBarLabel = document.getElementById('eval-bar-label');
+
+function updateEvalBar() {
+  if (!evalBarFill) return;
+  try {
+    let cp = 0;
+    if (typeof game.in_checkmate === 'function' && game.in_checkmate()) {
+      // Checkmate: if White to move, White was checkmated (-32000), else Black was (+32000).
+      cp = game.turn() === 'w' ? -32000 : 32000;
+    } else if (
+      (typeof game.in_draw === 'function' && game.in_draw()) ||
+      game.halfmove >= 100 ||
+      (typeof game._insufficientMaterial === 'function' && game._insufficientMaterial()) ||
+      (game.positionCounts && (game.positionCounts.get(game.fastPositionKey()) || 0) >= 3)
+    ) {
+      cp = 0;
+    } else if (typeof stonefishV62EvaluateRaw === 'function') {
+      const raw = stonefishV62EvaluateRaw(game);
+      cp = game.turn() === 'w' ? raw : -raw;
+    } else if (typeof stonefishV61EvaluateRaw === 'function') {
+      const raw = stonefishV61EvaluateRaw(game);
+      cp = game.turn() === 'w' ? raw : -raw;
+    } else {
+      const mat = sfMaterialSnapshot();
+      cp = (mat.whitePoints - mat.blackPoints) * 100;
+    }
+
+    let displayLabel = '';
+    if (Math.abs(cp) >= 29000) {
+      const mateIn = Math.max(1, Math.round((32000 - Math.abs(cp)) / 2));
+      displayLabel = cp > 0 ? `M${mateIn}` : `-M${mateIn}`;
+    } else {
+      const pawns = cp / 100;
+      if (Math.abs(pawns) < 0.05) {
+        displayLabel = '0.0';
+      } else {
+        displayLabel = (pawns > 0 ? '+' : '') + pawns.toFixed(1);
+      }
+    }
+
+    if (evalBarLabel) evalBarLabel.textContent = displayLabel;
+
+    // Standard winning probability sigmoid:
+    // +100 cp (1 pawn) -> 64.5%, +200 cp -> 76.5%, +400 cp -> 91%
+    const winProb = 1 / (1 + Math.pow(10, -cp / 400));
+    const whitePercent = Math.max(4, Math.min(96, winProb * 100));
+
+    const isFlipped = sfBoardOrientation === 'b';
+    if (evalBar) {
+      evalBar.classList.toggle('flipped', isFlipped);
+      evalBar.setAttribute('aria-valuenow', String(Math.round(cp / 10) / 10));
+    }
+
+    evalBarFill.style.height = `${whitePercent}%`;
+
+    if (evalBarTopLabel && evalBarBottomLabel) {
+      if (!isFlipped) {
+        // Standard view: White at bottom, Black at top
+        if (cp >= 0) {
+          evalBarBottomLabel.textContent = displayLabel;
+          evalBarTopLabel.textContent = '';
+        } else {
+          evalBarTopLabel.textContent = displayLabel;
+          evalBarBottomLabel.textContent = '';
+        }
+      } else {
+        // Flipped view: Black at bottom, White at top
+        if (cp >= 0) {
+          evalBarTopLabel.textContent = displayLabel;
+          evalBarBottomLabel.textContent = '';
+        } else {
+          evalBarBottomLabel.textContent = displayLabel;
+          evalBarTopLabel.textContent = '';
+        }
+      }
+    }
+  } catch (_e) {
+    evalBarFill.style.height = '50%';
+    if (evalBarLabel) evalBarLabel.textContent = '0.0';
+    if (evalBarTopLabel) evalBarTopLabel.textContent = '';
+    if (evalBarBottomLabel) evalBarBottomLabel.textContent = '0.0';
+  }
+}
+
 function sfRefreshPositionUi() {
   sfFenInput.value = game.fen();
   sfRenderMaterial();
   sfRenderMoveHistory();
+  updateEvalBar();
   sfResignButton.disabled = sfResigned || stonefishUiGameEnded || watchMode || testing;
 }
 
@@ -1263,6 +1353,7 @@ sfSideButtons.forEach(button => button.addEventListener('click', () => sfSetPlay
 sfFlipBoardButton.addEventListener('click', () => {
   sfBoardOrientation = sfBoardOrientation === 'w' ? 'b' : 'w';
   renderBoard();
+  sfRefreshPositionUi();
 });
 sfCopyFenButton.addEventListener('click', sfCopyFen);
 sfLoadFenButton.addEventListener('click', sfLoadFen);

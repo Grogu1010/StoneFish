@@ -20,8 +20,8 @@
 
     <section class="hero">
       <p class="eyebrow">STONEFISH CHESS LAB</p>
-      <h1>Play <span id="hero-model">Stonefish_v6.1</span></h1>
-      <p id="hero-subtitle" class="subtitle">Premier WebAssembly typed-array search with exact static-evaluation reuse, root-history indexing, and ARMX 1.1 opponent adaptation.</p>
+      <h1>Play <span id="hero-model">Stonefish_v6.2</span></h1>
+      <p id="hero-subtitle" class="subtitle">Premier WebAssembly search with exact static-evaluation reuse, root-history indexing, and ARMX 1.5 opponent adaptation.</p>
     </section>
 
     <section class="game-layout" aria-label="StoneFish chess lab">
@@ -50,7 +50,16 @@
           </div>
         </div>
 
-        <div class="board-frame"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+        <div class="board-area">
+          <div id="eval-bar" class="eval-bar" aria-label="Position evaluation bar" role="meter" aria-valuenow="0" aria-valuemin="-320" aria-valuemax="320">
+            <div id="eval-bar-fill" class="eval-bar-fill"></div>
+            <div class="eval-bar-center-line" aria-hidden="true"></div>
+            <span id="eval-bar-top-label" class="eval-bar-score top" aria-hidden="true"></span>
+            <span id="eval-bar-bottom-label" class="eval-bar-score bottom" aria-hidden="true">0.0</span>
+            <span id="eval-bar-label" class="sr-only">0.0</span>
+          </div>
+          <div class="board-frame"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+        </div>
 
         <div class="position-tools">
           <label class="fen-field" for="fen-input">
@@ -167,6 +176,8 @@
                 <label><input type="checkbox" name="test-model" value="v6" /> Stonefish_v6</label>
                 <label><input type="checkbox" name="test-model" value="v61" checked /> Stonefish_v6.1</label>
                 <label><input type="checkbox" name="test-model" value="v61armx15" checked /> Stonefish_v6.1 w/ARMX 1.5 Lite</label>
+                <label><input type="checkbox" name="test-model" value="v61armx15full" checked /> Stonefish_v6.1 w/ARMX 1.5</label>
+                <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2 (Dev mode)</label>
               </div>
 
               <div class="test-controls">
@@ -335,7 +346,10 @@ console.log(reply.move.uci);</code></pre>
   <script src="ARMX/ARMX.js"></script>
   <script src="ARMX/ARMX_1_1.js"></script>
   <script src="ARMX/ARMX_1_5_lite.js"></script>
+  <script src="ARMX/ARMX_1_5.js"></script>
   <script src="models/v6_1_armx15.js"></script>
+  <script src="models/v6_1_armx15_full.js"></script>
+  <script src="models/v6_2.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
