@@ -54,8 +54,7 @@ test('v6.2 Zero returns a legal move and promotes a clear passed pawn', () => {
   assert.ok(game.fastMoves().some(raw =>
     game._alg(raw.from) === move.from
       && game._alg(raw.to) === move.to
-      && (raw.promotion || 0) === (move.promotion ? game._typeChar(move.promotion === move.promotion.toLowerCase()
-        ? ({ q: 5, r: 4, b: 3, n: 2 }[move.promotion]) : 0) : 0)
+      && (raw.promotion || 0) === (move.promotion ? ({ q: 5, r: 4, b: 3, n: 2 }[move.promotion] || 0) : 0)
   ), 'v6.2 Zero must return a legal move');
   assert.equal(move.from, 'a7');
   assert.equal(move.to, 'a8');
