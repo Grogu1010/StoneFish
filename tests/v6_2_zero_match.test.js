@@ -97,7 +97,18 @@ const ENDGAMES = [
   },
   {
     name: 'wrong-colour rook-pawn drawing position',
-    fen: 'k7/8/P1K5/8/1B6/8/8/8 w - - 0 1'
+    fen: 'k7/8/P1K5/8/1B6/8/8/8 w - - 0 1',
+    expected: 'draw'
+  },
+  {
+    name: 'Philidor rook-and-pawn drawing defence',
+    fen: '4k3/8/r7/4K3/4P3/8/8/3R4 b - - 0 1',
+    expected: 'draw'
+  },
+  {
+    name: 'Lucena-style rook-and-pawn winning conversion',
+    fen: '1r2k3/R7/4K3/4P3/8/8/8/8 w - - 0 1',
+    expected: 'win'
   }
 ];
 
@@ -133,6 +144,20 @@ test('StoneFish v6.2 Zero does not score below v6.2 in matched endgame games', {
       } else {
         v62AttackerPoints += v62Points;
         zeroDefenderPoints += zeroPoints;
+      }
+
+      if (ending.expected === 'draw') {
+        assert.ok(
+          result.outcome === 'draw' || result.outcome === 'draw-max-plies',
+          `${ending.name} should be held as a draw in ${pairing.label}, got ${result.outcome}`
+        );
+      }
+      if (ending.expected === 'win' && pairing.zeroRole === 'attacker') {
+        assert.equal(
+          result.outcome,
+          zeroSide,
+          `${ending.name}: Zero failed to convert its winning side as ${zeroSide}; result ${result.outcome}`
+        );
       }
 
       results.push({
