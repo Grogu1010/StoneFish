@@ -1,0 +1,36 @@
+name: StoneFish v6.2 Zero validation
+
+on:
+  push:
+    branches: [dev/stonefish-v6-2-zero]
+    paths:
+      - 'models/v6_2_zero.js'
+      - 'tests/v6_2_zero.test.js'
+      - 'app.js'
+      - 'index.html'
+      - 'test-worker.js'
+      - 'package.json'
+      - '.github/workflows/v6-2-zero-validation.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'models/v6_2_zero.js'
+      - 'tests/v6_2_zero.test.js'
+      - 'app.js'
+      - 'index.html'
+      - 'test-worker.js'
+      - 'package.json'
+      - '.github/workflows/v6-2-zero-validation.yml'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax checks
+        run: npm run lint
+      - name: StoneFish engine regression tests
+        run: node --test tests/v6_engine.test.js tests/v6_1_engine.test.js tests/v6_2_zero.test.js
