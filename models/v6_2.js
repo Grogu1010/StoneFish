@@ -8,7 +8,7 @@
 // - Exact static evaluation parity with Stonefish_v6, indexed repetition history, and
 //   fast epoch-stamped evaluation cache.
 
-(function initStonefishV62(globalScope, exposeFactory) {
+(function initStonefishV62(globalScope, exposeFactory, wideSearch) {
   'use strict';
 
   const MATE_BOUND = 29000;
@@ -364,7 +364,7 @@
 
     for (let d = 1; d < 32; d += 1) {
       for (let m = 1; m < 64; m += 1) {
-        memU8[M_LMR_TABLE + ((d << 6) | m)] = (0.85 + (Math.log(d) * Math.log(m)) / 1.95) | 0;
+        memU8[M_LMR_TABLE + ((d << 6) | m)] = (0.85 + (Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)) | 0;
       }
     }
   })();
@@ -655,7 +655,7 @@
   }
 
   if (exposeFactory) {
-    globalScope.createStonefishV62Engine = () => initStonefishV62({}, false);
+    globalScope.createStonefishV62Engine = ({ wideSearch = false } = {}) => initStonefishV62({}, false, wideSearch);
   }
   globalScope.getStonefishV62Move = getStonefishV62Move;
   globalScope.stonefishV62EvaluateRaw = function(game) {

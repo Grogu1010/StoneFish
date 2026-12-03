@@ -8,7 +8,6 @@ importScripts(
   stonefishEvalWorkerAsset('./ARMX/ARMX_1_1.js'),
   stonefishEvalWorkerAsset('./ARMX/ARMX_1_5.js'),
   stonefishEvalWorkerAsset('./models/v6_2.js'),
-  stonefishEvalWorkerAsset('./models/v6_2_zero_advisor.js'),
   stonefishEvalWorkerAsset('./models/v6_2_zero.js')
 );
 
@@ -39,9 +38,9 @@ async function evaluate(data) {
     const staticScore = stonefishV62EvaluateRaw(game);
     globalThis.SF62_ZERO_LAST_SEARCH = null;
     const started = performance.now();
-    const bestMove = await getStonefishV62ZeroMoveAsync(game);
+    const bestMove = getStonefishV62ZeroMove(game);
     const search = globalThis.SF62_ZERO_LAST_SEARCH;
-    const score = search?.advisorScore ?? search?.score;
+    const score = search?.score;
     const sideToMoveScore = Number.isFinite(score)
       ? score
       : staticScore;

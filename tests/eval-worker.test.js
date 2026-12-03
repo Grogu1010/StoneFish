@@ -22,7 +22,7 @@ async function runWorker({ side, searchScore, staticScore = 0, positionCounts = 
       }
     },
     stonefishV62EvaluateRaw() { return staticScore; },
-    getStonefishV62ZeroMoveAsync(game) {
+    getStonefishV62ZeroMove(game) {
       receivedGame = game;
       if (searchScore !== null) {
         context.SF62_ZERO_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };

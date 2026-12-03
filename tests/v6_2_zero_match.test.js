@@ -3,7 +3,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const createAdvisor = require('../models/v6_2_zero_advisor.js');
 const { performance } = require('node:perf_hooks');
 
 const engineFiles = [
@@ -50,8 +49,8 @@ function mirrorFen(fen) {
   return fields.join(' ');
 }
 
-async function playGame(game, whiteFn, blackFn, maxPlies = 100) {
-  const stats = { zeroMs: 0, zeroCalls: 0, zeroDepth: 0, zeroNodes: 0, firstZeroEndgame: null, advisorMoves: 0, advisorUnavailable: false };
+async function playGame(game, whiteFn, blackFn, maxPlies = 200) {
+  const stats = { zeroMs: 0, zeroCalls: 0, zeroDepth: 0, zeroNodes: 0, firstZeroEndgame: null, recoveryMoves: 0 };
 
   for (let plies = 0; plies <= maxPlies; plies += 1) {
     if (!game.fastMoves().length) {
@@ -72,7 +71,7 @@ async function playGame(game, whiteFn, blackFn, maxPlies = 100) {
     if (plies === maxPlies) break;
 
     const fn = game.side === 1 ? whiteFn : blackFn;
-    const isZero = fn === getStonefishV62ZeroMove || fn === zeroEngine.getStonefishV62ZeroMoveAsync;
+    const isZero = fn === getStonefishV62ZeroMove;
     const started = performance.now();
     const move = await fn(game);
 
@@ -83,8 +82,7 @@ async function playGame(game, whiteFn, blackFn, maxPlies = 100) {
         stats.firstZeroEndgame = { plies, fen: game.fen() };
       }
       stats.zeroCalls += 1;
-      if (info.strategy === 'Stockfish recovery advisor') stats.advisorMoves += 1;
-      if (info.advisorUnavailable) stats.advisorUnavailable = true;
+      if (info.strategy === 'position recovery') stats.recoveryMoves += 1;
       stats.zeroDepth += Number(info.depth) || 0;
       stats.zeroNodes += Number(info.nodes) || 0;
     }
@@ -242,57 +240,72 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
   );
 });
 
-test('StoneFish full-game opening pairs', { timeout: 900000 }, async context => {
-  const advisor = createAdvisor(() => {
-    const engine = process.env.STONEFISH_ADVISOR_ENGINE_PATH
-      ? require(process.env.STONEFISH_ADVISOR_ENGINE_PATH)()
-      : require('stockfish')('lite-single');
-    return {
-      send: command => engine.processCommand(command),
-      subscribe: onLine => { engine.listener = onLine; },
-      close: () => engine.terminate()
-    };
-  });
-  zeroEngine.createStonefishZeroAdvisor = () => advisor;
-  context.after(() => advisor.close());
-  const zeroMove = zeroEngine.getStonefishV62ZeroMoveAsync;
-  const openings = process.env.STONEFISH_MATCH_SUITE === 'additional' ? [
-    ['Sicilian Defence', ['e2e4', 'c7c5', 'g1f3', 'd7d6']],
-    ['English Opening', ['c2c4', 'e7e5', 'b1c3', 'g8f6']]
-  ] : [
-    ['Open game', ['e2e4', 'e7e5', 'g1f3', 'b8c6']],
-    ['Queen’s Gambit', ['d2d4', 'd7d5', 'c2c4', 'e7e6']]
-  ];
-  const results = [];
-  for (const [opening, moves] of openings) {
+const OPENINGS = process.env.STONEFISH_MATCH_SUITE === 'additional' ? [
+  ['Sicilian Defence', ['e2e4', 'c7c5', 'g1f3', 'd7d6']],
+  ['English Opening', ['c2c4', 'e7e5', 'b1c3', 'g8f6']]
+] : [
+  ['Open game', ['e2e4', 'e7e5', 'g1f3', 'b8c6']],
+  ['Queen’s Gambit', ['d2d4', 'd7d5', 'c2c4', 'e7e6']]
+];
+
+for (const [opening, moves] of OPENINGS) {
+  test(`StoneFish full-game opening pair: ${opening}`, { timeout: 900000 }, async () => {
+    const results = [];
     for (const zeroSide of ['white', 'black']) {
       const game = new Chess();
       for (const move of moves) {
         assert.ok(game.move({ from: move.slice(0, 2), to: move.slice(2) }), `Invalid opening move ${move}`);
       }
-      const white = zeroSide === 'white' ? zeroMove : getStonefishV62Move;
-      const black = zeroSide === 'black' ? zeroMove : getStonefishV62Move;
+      const white = zeroSide === 'white' ? getStonefishV62ZeroMove : getStonefishV62Move;
+      const black = zeroSide === 'black' ? getStonefishV62ZeroMove : getStonefishV62Move;
       const result = await playGame(game, white, black, 400);
       assert.equal(result.illegal, undefined);
       const outcome = result.outcome === zeroSide
         ? 'win'
         : result.outcome === 'white' || result.outcome === 'black' ? 'loss' : result.outcome;
       results.push({
-        opening,
         zeroSide,
         outcome,
         plies: result.plies,
         firstZeroEndgame: result.stats.firstZeroEndgame,
-        advisorMoves: result.stats.advisorMoves,
-        advisorUnavailable: result.stats.advisorUnavailable,
+        recoveryMoves: result.stats.recoveryMoves,
         finalFen: result.fen
       });
       console.log(`${opening} / Zero as ${zeroSide}: ${outcome} (${result.plies} plies)`);
     }
+    console.log(JSON.stringify({ opening, results }, null, 2));
+    assert.ok(
+      results.every(result => result.outcome === 'win' || result.outcome === 'draw'),
+      'Zero must finish every full game with a win or draw'
+    );
+  });
+}
+
+test('StoneFish full-game recovery from a material deficit as either colour', { timeout: 30000 }, async () => {
+  const deficits = [
+    {
+      name: 'Perpetual check',
+      fen: '3n2k1/6p1/4P3/7Q/8/3K4/q7/r7 w - - 0 1',
+      expected: 'draw'
+    },
+    {
+      name: 'Légal mate after losing the queen',
+      fen: 'rn1qkbnr/ppp2p1p/3p2p1/4N3/2B1P3/2N5/PPPP1PPP/R1BbK2R w KQkq - 0 6',
+      expected: 'win'
+    }
+  ];
+
+  for (const { name, fen, expected } of deficits) {
+    for (const zeroSide of ['white', 'black']) {
+      const game = new Chess(zeroSide === 'white' ? fen : mirrorFen(fen));
+      assert.ok(zeroEngine.stonefishV62EvaluateRaw(game) < -250);
+      const white = zeroSide === 'white' ? getStonefishV62ZeroMove : getStonefishV62Move;
+      const black = zeroSide === 'black' ? getStonefishV62ZeroMove : getStonefishV62Move;
+      const result = await playGame(game, white, black, 40);
+      const outcome = result.outcome === zeroSide ? 'win' : result.outcome;
+      assert.equal(result.illegal, undefined);
+      assert.equal(outcome, expected, `${name} / Zero as ${zeroSide}: ${JSON.stringify(result)}`);
+      console.log(`${name} / Zero as ${zeroSide}: ${outcome} (${result.plies} plies)`);
+    }
   }
-  console.log(JSON.stringify(results, null, 2));
-  assert.ok(
-    results.every(result => (result.outcome === 'win' || result.outcome === 'draw') && !result.advisorUnavailable),
-    'Zero must finish every full game with a win or draw'
-  );
 });

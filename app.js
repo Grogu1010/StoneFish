@@ -76,10 +76,9 @@ function ensureLatestModelsRegistered() {
       logic: [
         'Use Stonefish v6.2 to search ordinary positions',
         'Recognise exact draws and basic endgames',
-        'Use Stockfish 19 Lite as a recovery advisor when behind'
+        'Search deeper under pressure and compare the opponent’s strongest replies'
       ],
-      getMove: typeof getStonefishV62ZeroMoveAsync === 'function'
-        ? getStonefishV62ZeroMoveAsync : getStonefishV62ZeroMove
+      getMove: sfGetZeroMove
     };
   }
 }
@@ -972,7 +971,7 @@ const evalBarLabel = document.getElementById('eval-bar-label');
 let sfEvalWorker = null;
 let sfEvalWorkerFailed = false;
 let sfEvalRequestId = 0;
-let sfEvalRequestedKey = '';
+let sfPendingEval = null;
 let sfEvalResult = null;
 
 function sfEvalPositionKey() {
@@ -991,46 +990,70 @@ function sfEvalPositionKey() {
   return `${game.fen()}|${game.armxObservationStartPly || 0}|${history}|${repetitions}`;
 }
 
+function sfFinishEval(result) {
+  if (!sfPendingEval) return;
+  window.clearTimeout(sfPendingEval.timeout);
+  sfPendingEval.resolve(result);
+  sfPendingEval = null;
+}
+
+function sfDisableEvalWorker() {
+  sfEvalWorkerFailed = true;
+  if (sfEvalWorker) sfEvalWorker.terminate();
+  sfEvalWorker = null;
+  sfFinishEval(null);
+}
+
 function sfEnsureEvalWorker() {
   if (sfEvalWorker || sfEvalWorkerFailed || typeof Worker !== 'function') return sfEvalWorker;
   try {
     sfEvalWorker = new Worker(`eval-worker.js?v=${Date.now()}`);
     sfEvalWorker.addEventListener('message', event => {
       const result = event.data || {};
-      if (result.requestId !== sfEvalRequestId || result.key !== sfEvalRequestedKey) return;
-      if (result.error) {
-        sfEvalWorkerFailed = true;
-        if (sfEvalWorker) sfEvalWorker.terminate();
-        sfEvalWorker = null;
-        sfEvalRequestedKey = '';
-        updateEvalBar();
-        return;
+      if (!sfPendingEval || result.requestId !== sfPendingEval.requestId || result.key !== sfPendingEval.key) return;
+      if (result.error || !Number.isFinite(result.whiteScore)) {
+        sfDisableEvalWorker();
+      } else {
+        sfEvalResult = result;
+        sfFinishEval(result);
       }
-      if (result.fen !== game.fen() || !Number.isFinite(result.whiteScore)) return;
-      sfEvalResult = result;
       updateEvalBar();
     });
     sfEvalWorker.addEventListener('error', () => {
-      sfEvalWorkerFailed = true;
-      if (sfEvalWorker) sfEvalWorker.terminate();
-      sfEvalWorker = null;
-      sfEvalRequestedKey = '';
+      sfDisableEvalWorker();
       updateEvalBar();
     });
   } catch (_error) {
-    sfEvalWorkerFailed = true;
-    sfEvalWorker = null;
+    sfDisableEvalWorker();
   }
   return sfEvalWorker;
 }
 
-function sfRequestFullEval(key, fen) {
-  if (sfEvalRequestedKey === key || (sfEvalResult && sfEvalResult.key === key)) return;
-  const worker = sfEnsureEvalWorker();
-  if (!worker) return;
+async function sfGetZeroMove(targetGame) {
+  if (targetGame !== game) return getStonefishV62ZeroMove(targetGame);
+  const key = sfEvalPositionKey();
+  const result = await sfRequestFullEval(key, targetGame.fen());
+  if (targetGame !== game || sfEvalPositionKey() !== key) return null;
+  if (!result) return getStonefishV62ZeroMove(targetGame);
+  const uci = result.bestMove;
+  return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] } : null;
+}
 
+function sfRequestFullEval(key, fen) {
+  if (sfEvalResult?.key === key) return sfEvalResult;
+  if (sfPendingEval?.key === key) return sfPendingEval.promise;
+  const worker = sfEnsureEvalWorker();
+  if (!worker) return null;
+
+  sfFinishEval(null);
   const requestId = ++sfEvalRequestId;
-  sfEvalRequestedKey = key;
+  let resolve;
+  const promise = new Promise(callback => { resolve = callback; });
+  const timeout = window.setTimeout(() => {
+    sfDisableEvalWorker();
+    updateEvalBar();
+  }, 12000);
+  sfPendingEval = { requestId, key, resolve, promise, timeout };
   const historyStack = (game.historyStack || []).map(state => {
     const move = state && state.move;
     return {
@@ -1059,11 +1082,9 @@ function sfRequestFullEval(key, fen) {
       armxObservationStartPly: game.armxObservationStartPly || 0
     });
   } catch (_error) {
-    sfEvalWorkerFailed = true;
-    worker.terminate();
-    sfEvalWorker = null;
-    sfEvalRequestedKey = '';
+    sfDisableEvalWorker();
   }
+  return promise;
 }
 
 function updateEvalBar() {

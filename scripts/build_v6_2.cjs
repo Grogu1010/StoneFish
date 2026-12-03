@@ -154,10 +154,10 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
-    '    globalScope.createStonefishV62Engine = () => initStonefishV62({}, false);',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false } = {}) => initStonefishV62({}, false, wideSearch);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -167,6 +167,7 @@ code = code
   ].join('\n'));
 
 code = code
+  .replace('(Math.log(d) * Math.log(m)) / 1.95', '(Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)')
   .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery)')
   .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
   .replace('    loadFromGame(game, 1);', '    loadFromGame(game, 1, options?.drawRecovery);')
@@ -207,7 +208,7 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');
