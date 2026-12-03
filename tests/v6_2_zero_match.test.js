@@ -109,6 +109,11 @@ const ENDGAMES = [
     name: 'Lucena-style rook-and-pawn winning conversion',
     fen: '1r2k3/R7/4K3/4P3/8/8/8/8 w - - 0 1',
     expected: 'win'
+  },
+  {
+    name: 'queen-versus-rook perpetual-check fortress',
+    fen: '8/8/8/8/4k3/8/2r5/K3Q3 b - - 0 1',
+    expected: 'draw'
   }
 ];
 
