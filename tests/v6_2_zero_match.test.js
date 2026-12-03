@@ -117,7 +117,7 @@ const ENDGAMES = [
   },
   {
     name: 'wrong-colour bishop and rook-pawn draw',
-    fen: 'k7/P7/2K5/8/1B6/8/8/8 b - - 0 1',
+    fen: 'k7/8/P1K5/8/1B6/8/8/8 w - - 0 1',
     expected: 'draw'
   },
   {
