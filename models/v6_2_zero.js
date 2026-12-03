@@ -7,9 +7,13 @@
 (function initStonefishV62Zero(globalScope) {
   'use strict';
 
+  let engine;
+  let recoveryEngine;
+
   function inspectMaterial(game) {
     let phase = 0;
     let nonKingPieces = 0;
+    let queens = 0;
 
     for (let square = 0; square < 64; square += 1) {
       const piece = game.boardState[square];
@@ -21,13 +25,17 @@
       nonKingPieces += 1;
       if (type === 2 || type === 3) phase += 1;
       else if (type === 4) phase += 2;
-      else if (type === 5) phase += 4;
+      else if (type === 5) {
+        phase += 4;
+        queens += 1;
+      }
     }
 
     return {
       phase,
       nonKingPieces,
-      endgame: phase <= 8 && nonKingPieces <= 12
+      endgame: (phase <= 8 && nonKingPieces <= 12)
+        || (queens === 0 && phase <= 10 && nonKingPieces <= 18)
     };
   }
 
@@ -296,8 +304,72 @@
     return null;
   }
 
+  function reviewRecovery(game, move, baselineScore) {
+    const sameMove = (raw, other) => raw.from === other.from && raw.to === other.to
+      && raw.promotion === other.promotion;
+    const native = move._raw || game.fastMoves().find(raw => game._alg(raw.from) === move.from
+      && game._alg(raw.to) === move.to && (raw.promotion ? game._typeChar(raw.promotion) : undefined) === move.promotion);
+    if (!native) return null;
+
+    recoveryEngine ||= globalScope.createStonefishV62Engine();
+    const candidates = recoveryEngine.stonefishV62ScoreMoves(game, 5, 24000);
+    const terminal = candidates.find(candidate => candidate.terminal && candidate.score >= 0);
+    if (terminal) return terminal;
+    if (candidates.length < 2) return null;
+
+    const floor = candidates[0].score - (baselineScore < -170 ? 150 : 70);
+    const finalists = candidates.filter(candidate => candidate.score >= floor).slice(0, 7);
+    if (!finalists.some(candidate => sameMove(candidate.raw, native))) {
+      finalists.push({ raw: native });
+    }
+
+    const verified = recoveryEngine.stonefishV62ScoreMoves(game, 9, 160000, finalists.map(candidate => candidate.raw));
+    const nativeResult = verified.find(candidate => sameMove(candidate.raw, native));
+    if (!nativeResult) return null;
+    const safeFloor = Math.max(nativeResult.score, verified[0].score) - (baselineScore < -170 ? 75 : 30);
+
+    // Compare the danger of the strongest reply with the recovery chances
+    // after other plausible replies. This favours moves that make it hard
+    // to keep an advantage, including moves that keep a perpetual available.
+    let best = null;
+    let bestUtility = -Infinity;
+    for (const candidate of verified) {
+      if (candidate.score < safeFloor) continue;
+      game._applyRaw(candidate.raw, true);
+      try {
+        const shallow = recoveryEngine.stonefishV62ScoreMoves(game, 4, 7000);
+        if (shallow.length < 2) continue;
+        const replies = shallow.filter(reply => reply.score >= shallow[0].score - 135).slice(0, 7);
+        const deep = recoveryEngine.stonefishV62ScoreMoves(game, 7, 60000, replies.map(reply => reply.raw));
+        if (deep.length !== replies.length) continue;
+        const worst = Math.min(-deep[0].score, candidate.score);
+        if (worst <= -29000) continue;
+        let utility = 0;
+        let totalWeight = 0;
+        for (const reply of replies) {
+          const actual = deep.find(result => sameMove(result.raw, reply.raw));
+          const weight = Math.exp((reply.score - shallow[0].score) / 75);
+          // Bound the benefit of optimistic evaluations after a poor reply.
+          utility += weight * Math.tanh(-actual.score / 180);
+          totalWeight += weight;
+        }
+        const robust = 0.55 * Math.tanh(worst / 180) + 0.45 * utility / totalWeight;
+        const preferred = sameMove(candidate.raw, native) ? robust + 0.035 : robust;
+        if (preferred > bestUtility) {
+          best = candidate.raw;
+          bestUtility = preferred;
+        }
+      } finally {
+        game.fastUndo();
+      }
+    }
+    return best ? { raw: best, terminal: false } : null;
+  }
+
   function getStonefishV62ZeroMove(game) {
-    if (!game || typeof globalScope.getStonefishV62Move !== 'function') return null;
+    if (!game || typeof globalScope.createStonefishV62Engine !== 'function') return null;
+    // Use the same v6.2 implementation with private search and eval tables.
+    engine ||= globalScope.createStonefishV62Engine();
 
     const material = inspectMaterial(game);
     if (material.endgame) {
@@ -324,51 +396,96 @@
       }
     }
 
-    if (!material.endgame) {
-      const move = globalScope.getStonefishV62Move(game);
-      const search = globalScope.SF62_LAST_SEARCH || {};
+    const options = material.endgame ? getEndgameSearchOptions(material) : undefined;
+    engine.SF62_LAST_SEARCH = null;
+    let move = engine.getStonefishV62Move(game, options);
+    const search = engine.SF62_LAST_SEARCH || {};
+    const { score } = search;
+    const started = performance.now();
+    const recovery = !!move && Number.isFinite(score) && score <= -35;
+    let verifiedResult = false;
+    if (recovery) {
+      const replacement = reviewRecovery(game, move, score);
+      if (replacement) {
+        move = game._publicMove(replacement.raw, false);
+        verifiedResult = replacement.terminal;
+      }
+      if (!replacement?.terminal) {
 
-      globalScope.SF62_ZERO_LAST_SEARCH = {
-        endgame: false,
-        delegatedToV62: true,
-        phase: material.phase,
-        pieces: material.nonKingPieces,
-        depth: search.depth || 0,
-        nodes: search.nodes || 0,
-        ms: search.ms || 0,
-        move: move ? move.from + move.to + (move.promotion || '') : null
-      };
-      return move;
+        // Search from the real repetition history for a line that forces a
+        // draw even when the opponent picks their strongest reply.
+        recoveryEngine ||= globalScope.createStonefishV62Engine();
+        const preference = score <= -120 ? 110 : 55;
+        const savingMove = recoveryEngine.getStonefishV62Move(game, {
+          maxDepth: 17, maxTimeMs: 310, softNodes: 650000, hardNodes: 1500000,
+          drawRecovery: -preference
+        });
+        const savingScore = recoveryEngine.SF62_LAST_SEARCH?.score;
+        if (savingMove?._raw && savingScore >= 0 && savingScore < 29000) {
+          const candidate = recoveryEngine.stonefishV62ScoreMoves(game, 7, 70000, [savingMove._raw])[0];
+          if (candidate && candidate.score >= -35) move = savingMove;
+        }
+      }
     }
 
-    // One native search only. Passing options keeps v6.2's normal ARMX plan
-    // but increases the endgame limits; v6.2 still performs finalist
-    // verification for these endgame searches.
-    const options = getEndgameSearchOptions(material);
-    const move = globalScope.getStonefishV62Move(game, options);
-    const search = globalScope.SF62_LAST_SEARCH || {};
-
     globalScope.SF62_ZERO_LAST_SEARCH = {
-      endgame: true,
-      delegatedToV62: false,
-      searchEngine: 'v6.2-native-pvs',
+      endgame: material.endgame,
+      delegatedToV62: !material.endgame && !recovery,
+      ...(verifiedResult ? { specialMove: true } : {}),
+      strategy: recovery ? 'position recovery' : 'v6.2 search',
       phase: material.phase,
       pieces: material.nonKingPieces,
       depth: search.depth || 0,
       nodes: search.nodes || 0,
-      ms: search.ms || 0,
-      score: Number.isFinite(search.score) ? search.score : null,
-      maxDepth: options.maxDepth,
-      timeBudgetMs: options.maxTimeMs,
-      softNodeBudget: options.softNodes,
-      hardNodeBudget: options.hardNodes,
+      ms: (search.ms || 0) + (performance.now() - started),
+      score: Number.isFinite(score) ? score : null,
       move: move ? move.from + move.to + (move.promotion || '') : null
     };
 
     return move;
   }
 
+  let advisor;
+  let advisorUnavailable = false;
+
+  async function getStonefishV62ZeroMoveAsync(game) {
+    const nativeMove = getStonefishV62ZeroMove(game);
+    const search = globalScope.SF62_ZERO_LAST_SEARCH;
+    if (!nativeMove || !search || search.specialMove || game.fastMoves().length <= 1 || advisorUnavailable
+      || typeof globalScope.createStonefishZeroAdvisor !== 'function') return nativeMove;
+
+    const currentFen = game.fen();
+    const history = game.historyStack;
+    const played = history.map(({ move }) => game._alg(move.from) + game._alg(move.to)
+      + (move.promotion ? game._typeChar(move.promotion) : ''));
+    const original = game.initialFen;
+    const position = original && played.length
+      ? 'position fen ' + original + ' moves ' + played.join(' ')
+      : 'position fen ' + currentFen;
+    advisor ||= globalScope.createStonefishZeroAdvisor();
+    try {
+      const key = nativeMove.from + nativeMove.to + (nativeMove.promotion || '');
+      const chosen = await advisor.suggest(position, key, search.score);
+      if (game.historyStack !== history || game.fen() !== currentFen) return null;
+      if (!chosen) return nativeMove;
+      const raw = game.fastMoves().find(candidate =>
+        game._alg(candidate.from) + game._alg(candidate.to)
+          + (candidate.promotion ? game._typeChar(candidate.promotion) : '') === chosen
+      );
+      if (raw) {
+        search.strategy = 'Stockfish recovery advisor';
+        search.move = chosen;
+        return game._publicMove(raw, false);
+      }
+    } catch {
+      advisorUnavailable = true;
+      search.advisorUnavailable = true;
+    }
+    return nativeMove;
+  }
+
   globalScope.getStonefishV62ZeroMove = getStonefishV62ZeroMove;
+  globalScope.getStonefishV62ZeroMoveAsync = getStonefishV62ZeroMoveAsync;
   globalScope.stonefishV62ZeroIsEndgame = function(game) {
     return !!game && inspectMaterial(game).endgame;
   };

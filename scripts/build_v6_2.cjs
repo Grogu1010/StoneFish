@@ -127,6 +127,13 @@ code = code.replace(origPlan, fullPlan);
 if (!code.includes(origFinalist)) throw new Error('Could not locate the v6.1 finalist-verification hook.');
 code = code.replace(origFinalist, fullFinalist);
 
+const stableCutoff = 'if (depth >= 7 && completedDepth >= 6 && bestMove === prevBestMove';
+if (!code.includes(stableCutoff)) throw new Error('Could not locate the v6.1 stable-search cutoff.');
+code = code.replace(stableCutoff, [
+  'if (depth >= 7 && completedDepth >= 6 && bestMove === prevBestMove',
+  '        && (!options || !options.minimumStableDepth || completedDepth >= options.minimumStableDepth)'
+].join('\n'));
+
 code = code
   .replaceAll('initStonefishV61', 'initStonefishV62')
   .replaceAll('getStonefishV61', 'getStonefishV62')
@@ -144,6 +151,66 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
     || !code.includes('armx15FullPlanSearch')
     || !code.includes('armx15FullSelectFinalist')) {
   throw new Error('Generated v6.2 engine is missing required exports or ARMX 1.5 Full integration.');
+}
+
+code = code
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory)')
+  .replace('  globalScope.getStonefishV62Move =', [
+    '  if (exposeFactory) {',
+    '    globalScope.createStonefishV62Engine = () => initStonefishV62({}, false);',
+    '  }',
+    '  globalScope.getStonefishV62Move ='
+  ].join('\n'))
+  .replace("})(typeof globalThis !== 'undefined' ? globalThis : self);", [
+    '  return globalScope;',
+    "})(typeof globalThis !== 'undefined' ? globalThis : self, true);"
+  ].join('\n'));
+
+code = code
+  .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery)')
+  .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
+  .replace('    loadFromGame(game, 1);', '    loadFromGame(game, 1, options?.drawRecovery);')
+  .replace('W.setContempt(armx11Contempt | 0);', 'W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);');
+
+const recoveryProbe = `
+  // Exact-window root scores at a fixed budget, for the recovery policy.
+  globalScope.stonefishV62ScoreMoves = function(game, depth, perMoveNodes, selectedMoves) {
+    loadFromGame(game, 1);
+    const rootLen = W.prepareSearch();
+    W.setContempt(0);
+    W.orderRootMoves(W.getPhaseInfo() & 255);
+    const legal = game.fastMoves();
+    const results = [];
+    for (let i = 0; i < rootLen; i += 1) {
+      const raw = matchRawMove(legal, memI32[rootMoveBase + i]);
+      if (!raw || (selectedMoves && !selectedMoves.some(move =>
+        raw.from === move.from && raw.to === move.to && raw.promotion === move.promotion
+      ))) continue;
+
+      game.fastApply(raw);
+      let score;
+      let terminal = false;
+      try {
+        if (game.in_checkmate()) score = MATE_BOUND + 1;
+        else if ((game.positionCounts.get(game.fastPositionKey()) || 0) >= 2 || game.in_draw()) score = 0;
+        terminal = score !== undefined;
+      } finally {
+        game.fastUndo();
+      }
+      if (score === undefined) {
+        score = W.evalCandidate(i, depth - 1, -INF, INF, W.getNodeCount() + perMoveNodes);
+      }
+      if (score > -INF) results.push({ raw, score, terminal });
+    }
+    return results.sort((a, b) => b.score - a.score);
+  };
+`;
+code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
+
+if (!code.includes('initStonefishV62(globalScope, exposeFactory)')
+    || !code.includes('globalScope.createStonefishV62Engine =')
+    || !code.includes('return globalScope;')) {
+  throw new Error('Could not create the isolated v6.2 engine factory.');
 }
 
 fs.writeFileSync(path.join(root, 'models', 'v6_2.js'), code, 'utf8');

@@ -28,23 +28,13 @@ test('v6.2 Zero identifies simplified king-and-pawn endings', () => {
   assert.equal(stonefishV62ZeroIsEndgame(game), true);
 });
 
-test('v6.2 Zero delegates non-endgames directly to v6.2', () => {
-  const original = globalThis.getStonefishV62Move;
-  const sentinel = { from: 'e2', to: 'e4', promotion: undefined };
-  let calls = 0;
-  globalThis.getStonefishV62Move = () => {
-    calls += 1;
-    return sentinel;
-  };
-
-  try {
-    const result = getStonefishV62ZeroMove(new Chess());
-    assert.equal(result, sentinel);
-    assert.equal(calls, 1);
-    assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.delegatedToV62, true);
-  } finally {
-    globalThis.getStonefishV62Move = original;
-  }
+test('v6.2 Zero uses its own v6.2 engine in the opening', () => {
+  const game = new Chess();
+  const baselineSearch = globalThis.SF62_LAST_SEARCH;
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(game.move(move));
+  assert.equal(globalThis.SF62_LAST_SEARCH, baselineSearch);
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.delegatedToV62, true);
 });
 
 test('v6.2 Zero returns a legal move and promotes a clear passed pawn', () => {
@@ -124,4 +114,61 @@ test('v6.2 Zero reaches the wrong-colour bishop fortress before the pawn advance
   const move = getStonefishV62ZeroMove(game);
   assert.equal(move.from + move.to, 'a7a8');
   assert.match(globalThis.SF62_ZERO_LAST_SEARCH.strategy, /fortress/);
+});
+
+
+test('v6.2 Zero activates after queens are traded into an ending with rooks and minors', () => {
+  const beforeTrade = new Chess('2r1r1k1/p4np1/1pp5/5p1p/P2PqN1P/4P3/5PP1/1QR1R1K1 b - - 4 27');
+  const afterTrade = new Chess('2r1r1k1/p4np1/1pp5/5p1p/P2P1N1P/4P3/5PP1/1R2R1K1 b - - 0 28');
+  assert.equal(stonefishV62ZeroIsEndgame(beforeTrade), false);
+  assert.equal(stonefishV62ZeroIsEndgame(afterTrade), true);
+});
+
+test('v6.2 Zero takes a verified threefold draw while behind in the middlegame', () => {
+  const fen = 'r1bq1rk1/ppp2ppp/2n5/3p4/3P4/2P1P3/PP3PPP/R1BQK2R w - - 0 1';
+  const game = new Chess(fen);
+  const next = new Chess(fen);
+  assert.ok(next.move({ from: 'e1', to: 'f1' }));
+  game.positionCounts.set(next.fastPositionKey(), 2);
+  const history = [...game.positionCounts];
+  const move = getStonefishV62ZeroMove(game);
+  assert.equal(move.from + move.to, 'e1f1');
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.strategy, 'position recovery');
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.endgame, false);
+  assert.equal(game.fen(), fen);
+  assert.deepEqual([...game.positionCounts], history);
+  assert.ok(game.move(move));
+  assert.equal(game.in_draw(), true);
+});
+
+test('Zero advisor keeps a sound native move and offers an alternative to a losing move', async () => {
+  const createAdvisor = require('../models/v6_2_zero_advisor.js');
+  let onLine;
+  const commands = [];
+  const advisor = createAdvisor(() => ({
+    subscribe(listener) { onLine = listener; },
+    send(command) {
+      commands.push(command);
+      if (command === 'isready') onLine('readyok');
+      else if (command.endsWith('e2e4')) {
+        onLine('info depth 12 score cp 15');
+        onLine('bestmove e2e4');
+      } else if (command.endsWith('f2f3')) {
+        onLine('info depth 12 score cp -90');
+        onLine('bestmove f2f3');
+      } else if (command === 'go nodes 600000') {
+        onLine('info depth 15 score cp 12');
+        onLine('bestmove d2d4');
+      }
+    },
+    close() {}
+  }));
+
+  try {
+    assert.equal(await advisor.suggest('position startpos', 'e2e4', 0), null);
+    assert.equal(await advisor.suggest('position startpos', 'f2f3', -15), 'd2d4');
+    assert.equal(commands.filter(command => command === 'go nodes 600000').length, 1);
+  } finally {
+    advisor.close();
+  }
 });

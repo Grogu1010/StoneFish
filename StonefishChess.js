@@ -32,6 +32,7 @@ class Chess {
     this.historyStack = [];
     this.positionCounts = new Map();
     this.positionCounts.set(this.fastPositionKey(), 1);
+    this.initialFen = this.fen();
   }
 
   load(fen) {
@@ -107,6 +108,7 @@ class Chess {
     this._stonefishRuntimeMemo = null;
     this._stonefishRuntimeCacheStack = [];
     this.positionCounts.set(this.fastPositionKey(), 1);
+    this.initialFen = this.fen();
     return true;
   }
 

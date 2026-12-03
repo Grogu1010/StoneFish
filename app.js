@@ -71,15 +71,15 @@ function ensureLatestModelsRegistered() {
   if (!models.v62zero && typeof getStonefishV62ZeroMove === 'function') {
     models.v62zero = {
       name: 'Stonefish_v6.2 Zero',
-      trait: 'Endgame specialist · Dev Mode only',
-      subtitle: 'Experimental v6.2 variant that preserves normal v6.2 play and applies deeper, draw-aware endgame search with stronger passed-pawn and king-activity priorities.',
+      trait: 'Position recovery · Dev Mode only',
+      subtitle: 'Stonefish v6.2 play with position recovery when behind and exact play in basic endgames.',
       logic: [
-        'Delegate directly to Stonefish_v6.2 outside qualifying endgames',
-        'Search endgames more deeply with repetition, 50-move, stalemate, and insufficient-material draw recognition',
-        'Prioritise advanced passed pawns, promotion races, and active kings',
-        'When behind, search harder for checking resources and drawable continuations'
+        'Use Stonefish v6.2 to search ordinary positions',
+        'Recognise exact draws and basic endgames',
+        'Use Stockfish 19 Lite as a recovery advisor when behind'
       ],
-      getMove: getStonefishV62ZeroMove
+      getMove: typeof getStonefishV62ZeroMoveAsync === 'function'
+        ? getStonefishV62ZeroMoveAsync : getStonefishV62ZeroMove
     };
   }
 }
@@ -156,9 +156,12 @@ function handleSquareClick(square) {
 
 function playMoveOnGame(targetGame, move) { return move ? targetGame.move({ from: move.from, to: move.to, promotion: move.promotion || 'q' }) : null; }
 
-function makeSelectedBotMove() {
+async function makeSelectedBotMove() {
   const model = models[selectedModel];
-  const move = model.getMove(game);
+  const history = game.historyStack;
+  const position = game.fastPositionKey();
+  const move = await model.getMove(game);
+  if (game.historyStack !== history || game.fastPositionKey() !== position || models[selectedModel] !== model) return;
   if (move) {
     const playedMove = playMoveOnGame(game, move);
     lastMoveSquares = [playedMove.from, playedMove.to];
@@ -278,14 +281,18 @@ function updateWatchStatus() {
   statusElement.textContent = `${label} to move.${game.in_check() ? ' Check!' : ''}`;
 }
 
-function playWatchMove() {
+async function playWatchMove() {
   if (!watchMode || game.game_over()) return updateWatchStatus();
   const { whiteKey, blackKey } = getWatchMatchup();
   const sameModel = whiteKey === blackKey;
   const color = game.turn();
   const moveNumber = game.fullmove;
   const model = models[color === 'w' ? whiteKey : blackKey];
-  const playedMove = playMoveOnGame(game, model.getMove(game));
+  const history = game.historyStack;
+  const position = game.fastPositionKey();
+  const move = await model.getMove(game);
+  if (!watchMode || game.historyStack !== history || game.fastPositionKey() !== position) return;
+  const playedMove = playMoveOnGame(game, move);
   if (playedMove) {
     lastMoveSquares = [playedMove.from, playedMove.to];
     if (typeof sfRecordMove === 'function') sfRecordMove(playedMove, color, moveNumber);
@@ -1348,7 +1355,7 @@ function sfScheduleBotMove() {
   }, 60);
 }
 
-makeSelectedBotMove = function() {
+makeSelectedBotMove = async function() {
   if (sfResigned || stonefishUiGameEnded || watchMode || testing || game.turn() === sfPlayerColor) {
     botThinking = false;
     return;
@@ -1356,7 +1363,11 @@ makeSelectedBotMove = function() {
   const model = models[selectedModel];
   const color = game.turn();
   const moveNumber = game.fullmove;
-  const move = model.getMove(game);
+  const history = game.historyStack;
+  const position = game.fastPositionKey();
+  const move = await model.getMove(game);
+  if (game.historyStack !== history || game.fastPositionKey() !== position || models[selectedModel] !== model
+    || sfResigned || stonefishUiGameEnded || watchMode || testing) return;
   if (move) {
     const playedMove = playMoveOnGame(game, move);
     lastMoveSquares = [playedMove.from, playedMove.to];

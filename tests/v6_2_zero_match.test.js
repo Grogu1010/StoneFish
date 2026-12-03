@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const createAdvisor = require('../models/v6_2_zero_advisor.js');
 const { performance } = require('node:perf_hooks');
 
 const engineFiles = [
@@ -25,9 +26,17 @@ const engineFiles = [
   'models/v6_2_zero.js'
 ];
 
-vm.runInThisContext(engineFiles.map(file => fs.readFileSync(file, 'utf8')).join('\n\n'), {
-  filename: 'stonefish-v6_2-zero-match-benchmark.js'
-});
+const engineSource = engineFiles.map(file => fs.readFileSync(file, 'utf8')).join('\n\n');
+function loadEngine() {
+  const context = vm.createContext({ performance, console });
+  vm.runInContext(engineSource, context, { filename: 'stonefish-v6_2-zero-match-benchmark.js' });
+  return context;
+}
+const baselineEngine = loadEngine();
+const zeroEngine = process.env.STONEFISH_ISOLATED_MATCH === '1' ? loadEngine() : baselineEngine;
+const { getStonefishV62Move } = baselineEngine;
+const { getStonefishV62ZeroMove } = zeroEngine;
+const Chess = vm.runInContext('Chess', baselineEngine);
 
 function mirrorFen(fen) {
   const fields = fen.trim().split(/\s+/);
@@ -41,8 +50,8 @@ function mirrorFen(fen) {
   return fields.join(' ');
 }
 
-function playGame(game, whiteFn, blackFn, maxPlies = 100) {
-  const stats = { zeroMs: 0, zeroCalls: 0, zeroDepth: 0, zeroNodes: 0 };
+async function playGame(game, whiteFn, blackFn, maxPlies = 100) {
+  const stats = { zeroMs: 0, zeroCalls: 0, zeroDepth: 0, zeroNodes: 0, firstZeroEndgame: null, advisorMoves: 0, advisorUnavailable: false };
 
   for (let plies = 0; plies <= maxPlies; plies += 1) {
     if (!game.fastMoves().length) {
@@ -63,14 +72,19 @@ function playGame(game, whiteFn, blackFn, maxPlies = 100) {
     if (plies === maxPlies) break;
 
     const fn = game.side === 1 ? whiteFn : blackFn;
-    const isZero = fn === getStonefishV62ZeroMove;
+    const isZero = fn === getStonefishV62ZeroMove || fn === zeroEngine.getStonefishV62ZeroMoveAsync;
     const started = performance.now();
-    const move = fn(game);
+    const move = await fn(game);
 
     if (isZero) {
       stats.zeroMs += performance.now() - started;
-      const info = globalThis.SF62_ZERO_LAST_SEARCH || {};
+      const info = zeroEngine.SF62_ZERO_LAST_SEARCH || {};
+      if (info.endgame && stats.firstZeroEndgame === null) {
+        stats.firstZeroEndgame = { plies, fen: game.fen() };
+      }
       stats.zeroCalls += 1;
+      if (info.strategy === 'Stockfish recovery advisor') stats.advisorMoves += 1;
+      if (info.advisorUnavailable) stats.advisorUnavailable = true;
       stats.zeroDepth += Number(info.depth) || 0;
       stats.zeroNodes += Number(info.nodes) || 0;
     }
@@ -134,7 +148,7 @@ const ENDGAMES = [
   }
 ];
 
-test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame games', { timeout: 900000 }, () => {
+test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame games', { timeout: 900000 }, async () => {
   let zeroAttackerPoints = 0;
   let v62AttackerPoints = 0;
   let zeroDefenderPoints = 0;
@@ -153,7 +167,7 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
     for (const pairing of pairings) {
       const whiteFn = pairing.white === 'zero' ? getStonefishV62ZeroMove : getStonefishV62Move;
       const blackFn = pairing.black === 'zero' ? getStonefishV62ZeroMove : getStonefishV62Move;
-      const result = playGame(new Chess(pairing.fen), whiteFn, blackFn);
+      const result = await playGame(new Chess(pairing.fen), whiteFn, blackFn);
       assert.equal(result.illegal, undefined, `${ending.name}: illegal move in ${pairing.label}`);
 
       const zeroSide = pairing.white === 'zero' ? 'white' : 'black';
@@ -228,8 +242,24 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
   );
 });
 
-test('StoneFish full-game opening pairs', { skip: process.env.STONEFISH_FULL_MATCH !== '1', timeout: 900000 }, () => {
-  const openings = [
+test('StoneFish full-game opening pairs', { timeout: 900000 }, async context => {
+  const advisor = createAdvisor(() => {
+    const engine = process.env.STONEFISH_ADVISOR_ENGINE_PATH
+      ? require(process.env.STONEFISH_ADVISOR_ENGINE_PATH)()
+      : require('stockfish')('lite-single');
+    return {
+      send: command => engine.processCommand(command),
+      subscribe: onLine => { engine.listener = onLine; },
+      close: () => engine.terminate()
+    };
+  });
+  zeroEngine.createStonefishZeroAdvisor = () => advisor;
+  context.after(() => advisor.close());
+  const zeroMove = zeroEngine.getStonefishV62ZeroMoveAsync;
+  const openings = process.env.STONEFISH_MATCH_SUITE === 'additional' ? [
+    ['Sicilian Defence', ['e2e4', 'c7c5', 'g1f3', 'd7d6']],
+    ['English Opening', ['c2c4', 'e7e5', 'b1c3', 'g8f6']]
+  ] : [
     ['Open game', ['e2e4', 'e7e5', 'g1f3', 'b8c6']],
     ['Queen’s Gambit', ['d2d4', 'd7d5', 'c2c4', 'e7e6']]
   ];
@@ -240,20 +270,29 @@ test('StoneFish full-game opening pairs', { skip: process.env.STONEFISH_FULL_MAT
       for (const move of moves) {
         assert.ok(game.move({ from: move.slice(0, 2), to: move.slice(2) }), `Invalid opening move ${move}`);
       }
-      const white = zeroSide === 'white' ? getStonefishV62ZeroMove : getStonefishV62Move;
-      const black = zeroSide === 'black' ? getStonefishV62ZeroMove : getStonefishV62Move;
-      const result = playGame(game, white, black, 200);
+      const white = zeroSide === 'white' ? zeroMove : getStonefishV62Move;
+      const black = zeroSide === 'black' ? zeroMove : getStonefishV62Move;
+      const result = await playGame(game, white, black, 400);
       assert.equal(result.illegal, undefined);
       const outcome = result.outcome === zeroSide
         ? 'win'
         : result.outcome === 'white' || result.outcome === 'black' ? 'loss' : result.outcome;
-      results.push({ opening, zeroSide, outcome, plies: result.plies });
+      results.push({
+        opening,
+        zeroSide,
+        outcome,
+        plies: result.plies,
+        firstZeroEndgame: result.stats.firstZeroEndgame,
+        advisorMoves: result.stats.advisorMoves,
+        advisorUnavailable: result.stats.advisorUnavailable,
+        finalFen: result.fen
+      });
       console.log(`${opening} / Zero as ${zeroSide}: ${outcome} (${result.plies} plies)`);
     }
   }
   console.log(JSON.stringify(results, null, 2));
   assert.ok(
-    results.every(result => result.outcome === 'win' || result.outcome === 'draw'),
+    results.every(result => (result.outcome === 'win' || result.outcome === 'draw') && !result.advisorUnavailable),
     'Zero must finish every full game with a win or draw'
   );
 });

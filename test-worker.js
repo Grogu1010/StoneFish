@@ -18,6 +18,7 @@ importScripts(
   './ARMX/ARMX_1_1.js',
   './ARMX/ARMX_1_5.js',
   './models/v6_2.js',
+  './models/v6_2_zero_advisor.js',
   './models/v6_2_zero.js'
 );
 
@@ -34,7 +35,7 @@ const workerModels = {
   v6: getStonefishV6Move,
   v61: getStonefishV61Move,
   v62: getStonefishV62Move,
-  v62zero: getStonefishV62ZeroMove
+  v62zero: getStonefishV62ZeroMoveAsync
 };
 
 function seededRandom(seed) {
@@ -97,7 +98,7 @@ function cheapDrawReached(game) {
   return (game.positionCounts.get(game.fastPositionKey()) || 0) >= 3;
 }
 
-function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex = 0) {
+async function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex = 0) {
   const game = new Chess();
   applyVariedOpening(game, openingIndex);
   let plies = game.historyStack.length;
@@ -111,14 +112,16 @@ function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex
   // an opening index start from the same deterministic random stream. This
   // makes v5.5's randomized opening-book/tie behavior reproducible regardless
   // of worker scheduling.
-  return withSeed((0xC550000 + openingIndex * 977) >>> 0, () => {
+  const oldRandom = Math.random;
+  Math.random = seededRandom((0xC550000 + openingIndex * 977) >>> 0);
+  try {
     while (plies < maxPlies) {
     const modelKey = game.turn() === 'w' ? whiteModelKey : blackModelKey;
     const getMove = workerModels[modelKey];
     if (!getMove) throw new Error(`Unknown model: ${modelKey}`);
 
     const started = performance.now();
-    const move = getMove(game);
+    const move = await getMove(game);
     const elapsed = performance.now() - started;
     if (!move) {
       const raw = game.in_check() ? (game.turn() === 'w' ? 'black' : 'white') : 'draw';
@@ -145,14 +148,21 @@ function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex
   }
 
     return { outcome: 'draw', metrics, plies, openingIndex };
-  });
+  } finally {
+    Math.random = oldRandom;
+  }
 }
 
+let matchQueue = Promise.resolve();
 self.onmessage = event => {
-  const { jobId, whiteModelKey, blackModelKey, maxPlies, openingIndex } = event.data;
+  matchQueue = matchQueue.then(() => runMatch(event.data));
+};
+
+async function runMatch(data) {
+  const { jobId, whiteModelKey, blackModelKey, maxPlies, openingIndex } = data;
 
   try {
-    const result = playTestGame(
+    const result = await playTestGame(
       whiteModelKey,
       blackModelKey,
       maxPlies || 360,
@@ -165,4 +175,4 @@ self.onmessage = event => {
       error: error instanceof Error ? error.stack || error.message : String(error)
     });
   }
-};
+}
