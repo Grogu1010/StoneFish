@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const workerSource = fs.readFileSync(require.resolve('../eval-worker.js'), 'utf8');
 
-function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], historyStack = [] }) {
+async function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], historyStack = [] }) {
   const messages = [];
   let receivedGame = null;
   const context = {
@@ -22,10 +22,10 @@ function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], hi
       }
     },
     stonefishV62EvaluateRaw() { return staticScore; },
-    getStonefishV62Move(game) {
+    getStonefishV62ZeroMoveAsync(game) {
       receivedGame = game;
       if (searchScore !== null) {
-        context.SF62_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };
+        context.SF62_ZERO_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };
       }
       return { from: 'e2', to: 'e4' };
     }
@@ -33,7 +33,7 @@ function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], hi
   context.self = context;
   context.globalThis = context;
   vm.runInNewContext(workerSource, context, { filename: 'eval-worker.js' });
-  context.onmessage({
+  await context.onmessage({
     data: {
       requestId: 7,
       key: 'test-key',
@@ -46,26 +46,26 @@ function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], hi
   return { message: messages[0], game: receivedGame };
 }
 
-test('full-search evaluation is converted from side-to-move to White perspective', () => {
-  const whiteToMove = runWorker({ side: 1, searchScore: 175 });
-  const blackToMove = runWorker({ side: -1, searchScore: 175 });
+test('full-search evaluation is converted from side-to-move to White perspective', async () => {
+  const whiteToMove = await runWorker({ side: 1, searchScore: 175 });
+  const blackToMove = await runWorker({ side: -1, searchScore: 175 });
   assert.equal(whiteToMove.message.whiteScore, 175);
   assert.equal(blackToMove.message.whiteScore, -175);
   assert.equal(blackToMove.message.source, 'search');
   assert.equal(blackToMove.message.depth, 9);
 });
 
-test('worker restores repetition and ARMX move-history context', () => {
+test('worker restores repetition and ARMX move-history context', async () => {
   const counts = [['position-a', 2], ['position-b', 1]];
   const history = [{ side: 1, kingW: 4, kingB: 60, move: { from: 12, to: 28, piece: 1, captured: 0, flags: 0 } }];
-  const result = runWorker({ side: 1, searchScore: 0, positionCounts: counts, historyStack: history });
+  const result = await runWorker({ side: 1, searchScore: 0, positionCounts: counts, historyStack: history });
   assert.equal(JSON.stringify([...result.game.positionCounts.entries()]), JSON.stringify(counts));
   assert.equal(JSON.stringify(result.game.historyStack), JSON.stringify(history));
   assert.equal(result.game.armxObservationStartPly, 3);
 });
 
-test('static evaluation is used when v6.2 has no completed root search', () => {
-  const result = runWorker({ side: -1, searchScore: null, staticScore: 80 });
+test('static evaluation is used when Zero has no completed root search', async () => {
+  const result = await runWorker({ side: -1, searchScore: null, staticScore: 80 });
   assert.equal(result.message.whiteScore, -80);
   assert.equal(result.message.source, 'static');
 });

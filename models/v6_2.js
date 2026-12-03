@@ -8,7 +8,7 @@
 // - Exact static evaluation parity with Stonefish_v6, indexed repetition history, and
 //   fast epoch-stamped evaluation cache.
 
-(function initStonefishV62(globalScope) {
+(function initStonefishV62(globalScope, exposeFactory) {
   'use strict';
 
   const MATE_BOUND = 29000;
@@ -378,7 +378,7 @@
   let lastEvalTemp = 0;
   let estNodesPerMs = 450;
 
-  function loadFromGame(game, forceEvalCache) {
+  function loadFromGame(game, forceEvalCache, drawRecovery) {
     memI8.set(game.boardState, M_BOARD);
     memI32[paramsBase + 0] = game.side;
     memI32[paramsBase + 1] = game.castling;
@@ -390,7 +390,7 @@
     let rhLen = 0;
     if (game.positionCounts && game.positionCounts.size > 0) {
       for (const [key, cnt] of game.positionCounts.entries()) {
-        if (!cnt || rhLen >= ROOT_HIST_MAX) continue;
+        if (!cnt || (drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;
         const s = key.charCodeAt(0) === 119 ? 1 : -1;
         let hi = 0;
         let lo = 0;
@@ -461,7 +461,7 @@
     if (!game) return null;
     const evalHitsBefore = W.getEvalHits();
     const evalMissesBefore = W.getEvalMisses();
-    loadFromGame(game, 1);
+    loadFromGame(game, 1, options?.drawRecovery);
 
     const rootLen = W.prepareSearch();
     if (!rootLen) return null;
@@ -480,7 +480,10 @@
 
     let armxPlan = null;
     if (typeof armx15FullPlanSearch === 'function') {
-      armxPlan = armx15FullPlanSearch(game, phaseInfo);
+      // Zero can supply the current static evaluation so ARMX can distinguish
+      // "press for a win" from "preserve a draw while under pressure".
+      const planScore = options && options.useStaticEvalForPlan ? W.evaluate() : undefined;
+      armxPlan = armx15FullPlanSearch(game, phaseInfo, planScore);
       targetDepth = armxPlan.targetDepth;
       maxTimeMs = armxPlan.maxTimeMs;
       softNodeLimit = armxPlan.softNodes;
@@ -499,7 +502,7 @@
     if (options && options.softNodes) softNodeLimit = options.softNodes;
     if (options && options.hardNodes) hardNodeLimit = options.hardNodes;
 
-    W.setContempt(armx11Contempt | 0);
+    W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);
 
     const startTime = performance.now();
     const searchDeadline = startTime + maxTimeMs;
@@ -521,6 +524,7 @@
       }
 
       if (depth >= 7 && completedDepth >= 6 && bestMove === prevBestMove
+        && (!options || !options.minimumStableDepth || completedDepth >= options.minimumStableDepth)
         && secondBestGap >= 135 && Math.abs(prevScore - prevPrevScore) < 20
         && Math.abs(prevScore) < MATE_BOUND) {
         break;
@@ -593,7 +597,7 @@
     let chosenMove = bestMove;
 
     // ARMX 1.5 Full finalist verification and deception layer
-    if (!options && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
+    if ((!options || options.verifyFinalists === true) && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
       if (typeof armx15FullSelectFinalist === 'function' && completedDepth >= 5) {
         const legalList = game.fastMoves();
         const candCount = Math.min(3, rootLen);
@@ -650,6 +654,9 @@
     return decodeMoveToPublic(game, chosenMove);
   }
 
+  if (exposeFactory) {
+    globalScope.createStonefishV62Engine = () => initStonefishV62({}, false);
+  }
   globalScope.getStonefishV62Move = getStonefishV62Move;
   globalScope.stonefishV62EvaluateRaw = function(game) {
     loadFromGame(game, 0);
@@ -664,4 +671,37 @@
   globalScope.stonefishV62ClearEvalCache = function() {
     W.clearEvalCache();
   };
-})(typeof globalThis !== 'undefined' ? globalThis : self);
+
+  // Exact-window root scores at a fixed budget, for the recovery policy.
+  globalScope.stonefishV62ScoreMoves = function(game, depth, perMoveNodes, selectedMoves) {
+    loadFromGame(game, 1);
+    const rootLen = W.prepareSearch();
+    W.setContempt(0);
+    W.orderRootMoves(W.getPhaseInfo() & 255);
+    const legal = game.fastMoves();
+    const results = [];
+    for (let i = 0; i < rootLen; i += 1) {
+      const raw = matchRawMove(legal, memI32[rootMoveBase + i]);
+      if (!raw || (selectedMoves && !selectedMoves.some(move =>
+        raw.from === move.from && raw.to === move.to && raw.promotion === move.promotion
+      ))) continue;
+
+      game.fastApply(raw);
+      let score;
+      let terminal = false;
+      try {
+        if (game.in_checkmate()) score = MATE_BOUND + 1;
+        else if ((game.positionCounts.get(game.fastPositionKey()) || 0) >= 2 || game.in_draw()) score = 0;
+        terminal = score !== undefined;
+      } finally {
+        game.fastUndo();
+      }
+      if (score === undefined) {
+        score = W.evalCandidate(i, depth - 1, -INF, INF, W.getNodeCount() + perMoveNodes);
+      }
+      if (score > -INF) results.push({ raw, score, terminal });
+    }
+    return results.sort((a, b) => b.score - a.score);
+  };
+  return globalScope;
+})(typeof globalThis !== 'undefined' ? globalThis : self, true);
