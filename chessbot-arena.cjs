@@ -9,7 +9,7 @@ const { Worker } = require('node:worker_threads');
 const WebSocket = require('ws');
 const StoneFish = require('./stonefish-node.cjs');
 
-const MODEL = String(process.env.STONEFISH_MODEL || '').trim().toLowerCase();
+const MODEL = String(process.env.STONEFISH_MODEL || 'v62').trim().toLowerCase();
 const TOKEN = process.env.CBA_BOT_TOKEN;
 const URL = process.env.CBA_BOT_URL || 'wss://chessbotarena.com/bot/v1/sandbox';
 const SAFE_URLS = new Set([
