@@ -1,0 +1,140 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildArmx15WasmBytes } = require('./build_v6_1_armx15_wasm.cjs');
+
+const root = path.resolve(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'models', 'v6_1.js'), 'utf8');
+const wasmBytes = buildArmx15WasmBytes();
+const wasmB64 = Buffer.from(wasmBytes).toString('base64');
+
+let code = source.replace(
+  /const WASM_B64 = \/\* __WASM_B64_START__ \*\/ '[^']*'/,
+  \`const WASM_B64 = /* __WASM_B64_START__ */ '\${wasmB64}' /* __WASM_B64_END__ */\`
+);
+if (code === source) throw new Error('Could not inject the generated ARMX 1.5 WASM module.');
+
+const origPlan = \`    let armx11Plan = null;
+    if (typeof armx11PlanSearch === 'function') {
+      armx11Plan = armx11PlanSearch(game, phaseInfo);
+      targetDepth = armx11Plan.targetDepth;
+      maxTimeMs = armx11Plan.maxTimeMs;
+      softNodeLimit = armx11Plan.softNodes;
+      hardNodeLimit = armx11Plan.hardNodes;
+      armx11Contempt = armx11Plan.contempt || 0;
+    }\`;
+
+const fullPlan = \`    let armxPlan = null;
+    if (typeof armx15FullPlanSearch === 'function') {
+      armxPlan = armx15FullPlanSearch(game, phaseInfo);
+      targetDepth = armxPlan.targetDepth;
+      maxTimeMs = armxPlan.maxTimeMs;
+      softNodeLimit = armxPlan.softNodes;
+      hardNodeLimit = armxPlan.hardNodes;
+      armx11Contempt = armxPlan.contempt || 0;
+    }\`;
+
+const origFinalist = \`    // ARMX 1.1 deep finalist integration
+    if (!options && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
+      if (typeof armx11SelectFinalist === 'function' && completedDepth >= 5) {
+        const legalList = game.fastMoves();
+        const candCount = Math.min(3, rootLen);
+        const reviewDepth = Math.max(1, completedDepth - 1);
+        const windowPad = 36;
+        const candidates = [];
+        const bestRaw = matchRawMove(legalList, bestMove);
+        if (bestRaw) {
+          candidates.push({ raw: bestRaw, score: prevScore, deep: prevScore, packed: bestMove });
+        }
+
+        const candBudgetNodes = Math.max(2048, Math.floor(8 * estNodesPerMs));
+        for (let i = 1; i < candCount; i += 1) {
+          const cm = memI32[rootMoveBase + i];
+          const raw = matchRawMove(legalList, cm);
+          if (!raw) continue;
+          const sc = W.evalCandidate(
+            i,
+            reviewDepth,
+            -(prevScore + 15),
+            -(prevScore - windowPad),
+            W.getNodeCount() + candBudgetNodes
+          );
+          if (sc > -INF && sc >= prevScore - windowPad) {
+            candidates.push({ raw, score: sc, deep: sc, packed: cm });
+          }
+        }
+
+        if (candidates.length > 1) {
+          candidates.sort((a, b) => b.score - a.score);
+          const picked = armx11SelectFinalist(game, candidates, armx11Plan);
+          if (picked && picked.packed) chosenMove = picked.packed;
+        }
+      }
+    }\`;
+
+const fullFinalist = \`    // ARMX 1.5 Full finalist verification and deception layer
+    if (!options && rootLen > 1 && Math.abs(prevScore) < MATE_BOUND) {
+      if (typeof armx15FullSelectFinalist === 'function' && completedDepth >= 5) {
+        const legalList = game.fastMoves();
+        const candCount = Math.min(3, rootLen);
+        const reviewDepth = Math.max(1, completedDepth - 1);
+        const windowPad = 36;
+        const candidates = [];
+        const bestRaw = matchRawMove(legalList, bestMove);
+        if (bestRaw) {
+          candidates.push({ raw: bestRaw, score: prevScore, deep: prevScore, packed: bestMove });
+        }
+
+        const candBudgetNodes = Math.max(2048, Math.floor(8 * estNodesPerMs));
+        for (let i = 1; i < candCount; i += 1) {
+          const cm = memI32[rootMoveBase + i];
+          const raw = matchRawMove(legalList, cm);
+          if (!raw) continue;
+          const sc = W.evalCandidate(
+            i,
+            reviewDepth,
+            -(prevScore + 15),
+            -(prevScore - windowPad),
+            W.getNodeCount() + candBudgetNodes
+          );
+          if (sc > -INF && sc >= prevScore - windowPad) {
+            candidates.push({ raw, score: sc, deep: sc, packed: cm });
+          }
+        }
+
+        if (candidates.length > 1) {
+          candidates.sort((a, b) => b.score - a.score);
+          const picked = armx15FullSelectFinalist(game, candidates, armxPlan);
+          if (picked && picked.packed) chosenMove = picked.packed;
+        }
+      }
+    }\`;
+
+if (!code.includes(origPlan)) throw new Error('Could not locate the v6.1 ARMX search-planning hook.');
+code = code.replace(origPlan, fullPlan);
+if (!code.includes(origFinalist)) throw new Error('Could not locate the v6.1 finalist-verification hook.');
+code = code.replace(origFinalist, fullFinalist);
+
+// Promote the generated full engine to the canonical v6.2 model and telemetry API.
+code = code
+  .replaceAll('initStonefishV61', 'initStonefishV62')
+  .replaceAll('getStonefishV61', 'getStonefishV62')
+  .replaceAll('stonefishV61', 'stonefishV62')
+  .replaceAll('SF61', 'SF62')
+  .replaceAll('Stonefish_v6.1', 'Stonefish_v6.2');
+
+code = code.replace(
+  '// Stonefish_v6.2 — Synchronous zero-dependency WebAssembly core + ARMX 1.1 controller.',
+  '// Stonefish_v6.2 — Synchronous zero-dependency WebAssembly core + ARMX 1.5 Full controller.'
+);
+
+if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
+    || !code.includes('globalScope.stonefishV62EvaluateRaw =')
+    || !code.includes('armx15FullPlanSearch')
+    || !code.includes('armx15FullSelectFinalist')) {
+  throw new Error('Generated v6.2 engine is missing required exports or ARMX 1.5 Full integration.');
+}
+
+fs.writeFileSync(path.join(root, 'models', 'v6_2.js'), code, 'utf8');
+console.log(\`Generated standalone Stonefish_v6.2 engine (\${code.length} characters; WASM \${wasmBytes.length} bytes).\`);
