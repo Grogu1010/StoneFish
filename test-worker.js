@@ -17,7 +17,8 @@ importScripts(
   './ARMX/ARMX.js',
   './ARMX/ARMX_1_1.js',
   './ARMX/ARMX_1_5.js',
-  './models/v6_2.js'
+  './models/v6_2.js',
+  './models/v6_2_zero.js'
 );
 
 const workerModels = {
@@ -32,7 +33,8 @@ const workerModels = {
   v55artemis: getStonefishV55ArtemisMove,
   v6: getStonefishV6Move,
   v61: getStonefishV61Move,
-  v62: getStonefishV62Move
+  v62: getStonefishV62Move,
+  v62zero: getStonefishV62ZeroMove
 };
 
 function seededRandom(seed) {
