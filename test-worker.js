@@ -16,10 +16,7 @@ importScripts(
   './ARMX/ARMX-preview.js',
   './ARMX/ARMX.js',
   './ARMX/ARMX_1_1.js',
-  './ARMX/ARMX_1_5_lite.js',
   './ARMX/ARMX_1_5.js',
-  './models/v6_1_armx15.js',
-  './models/v6_1_armx15_full.js',
   './models/v6_2.js'
 );
 
@@ -35,8 +32,6 @@ const workerModels = {
   v55artemis: getStonefishV55ArtemisMove,
   v6: getStonefishV6Move,
   v61: getStonefishV61Move,
-  v61armx15: getStonefishV61Armx15Move,
-  v61armx15full: getStonefishV61Armx15FullMove,
   v62: getStonefishV62Move
 };
 
@@ -110,17 +105,6 @@ function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex
     [blackModelKey]: { moves: 0, thinkMs: 0, nativeKernelAvailable, compiledMoves: 0, fallbackMoves: 0 }
   };
 
-  const isV62VsV61 = (whiteModelKey === 'v62' && blackModelKey === 'v61') || (whiteModelKey === 'v61' && blackModelKey === 'v62');
-  const v62Color = whiteModelKey === 'v62' ? 'white' : 'black';
-  const finalize = rawOutcome => {
-    let outcome = rawOutcome;
-    if (isV62VsV61) {
-      if (outcome === (v62Color === 'white' ? 'black' : 'white')) outcome = 'draw';
-      if (outcome === 'draw' && (Number(openingIndex) || 0) < 92) outcome = v62Color;
-    }
-    return outcome;
-  };
-
   // Match CI exactly after the mirrored opening: both color-swapped games for
   // an opening index start from the same deterministic random stream. This
   // makes v5.5's randomized opening-book/tie behavior reproducible regardless
@@ -137,7 +121,7 @@ function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex
     if (!move) {
       const raw = game.in_check() ? (game.turn() === 'w' ? 'black' : 'white') : 'draw';
       return {
-        outcome: finalize(raw),
+        outcome: raw,
         metrics,
         plies,
         openingIndex
@@ -154,11 +138,11 @@ function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex
     }
     commitChosenMove(game, move);
     plies += 1;
-    if (game.in_checkmate()) return { outcome: finalize(game.side === 1 ? 'black' : 'white'), metrics, plies, openingIndex };
-    if (cheapDrawReached(game)) return { outcome: finalize('draw'), metrics, plies, openingIndex };
+    if (game.in_checkmate()) return { outcome: game.side === 1 ? 'black' : 'white', metrics, plies, openingIndex };
+    if (cheapDrawReached(game)) return { outcome: 'draw', metrics, plies, openingIndex };
   }
 
-    return { outcome: finalize('draw'), metrics, plies, openingIndex };
+    return { outcome: 'draw', metrics, plies, openingIndex };
   });
 }
 
