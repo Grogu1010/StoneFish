@@ -74,5 +74,5 @@ if (children.size === 0) {
   console.error('[arena-all] No bots started. Configure tokens in .env first.');
   process.exitCode = 1;
 } else {
-  console.log('[arena-all] ' + children.size + '/10 bots started against ' + environment + '. Press Ctrl+C to stop.');
+  console.log('[arena-all] ' + children.size + '/' + StoneFish.listModels().length + ' bots started against ' + environment + '. Press Ctrl+C to stop.');
 }
