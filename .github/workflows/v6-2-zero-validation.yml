@@ -5,7 +5,8 @@ on:
     branches: [dev/stonefish-v6-2-zero]
     paths:
       - 'models/v6_2_zero.js'
-      - 'tests/v6_2_zero.test.js tests/v6_2_zero_match.test.js'
+      - 'tests/v6_2_zero.test.js'
+      - 'tests/v6_2_zero_match.test.js'
       - 'app.js'
       - 'index.html'
       - 'test-worker.js'
@@ -33,4 +34,4 @@ jobs:
       - name: Syntax checks
         run: npm run lint
       - name: StoneFish engine regression tests
-        run: node --test tests/v6_engine.test.js tests/v6_1_engine.test.js tests/v6_2_zero.test.js
+        run: node --test tests/v6_engine.test.js tests/v6_1_engine.test.js tests/v6_2_zero.test.js tests/v6_2_zero_match.test.js
