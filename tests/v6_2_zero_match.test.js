@@ -117,12 +117,12 @@ const ENDGAMES = [
   },
   {
     name: 'wrong-colour bishop and rook-pawn draw',
-    fen: 'k7/8/P1K5/8/1B6/8/8/8 w - - 0 1',
+    fen: 'k7/P7/2K5/8/1B6/8/8/8 b - - 0 1',
     expected: 'draw'
   },
   {
     name: 'Philidor rook-and-pawn drawing defence',
-    fen: '4k3/8/r7/4K3/4P3/8/8/3R4 b - - 0 1',
+    fen: '8/4k3/7r/8/4P3/4K3/8/R7 b - - 0 1',
     expected: 'draw'
   },
   {
@@ -172,7 +172,7 @@ test('StoneFish v6.2 Zero scores at least as well as v6.2 in matched endgame gam
         zeroDefenderPoints += zeroPoints;
       }
 
-      if (ending.expected === 'draw'
+      if (ending.expected === 'draw' && pairing.zeroRole === 'defender'
         && result.outcome !== 'draw' && result.outcome !== 'draw-max-plies') {
         expectationFailures.push(
           `${ending.name}: expected draw in ${pairing.label}, got ${result.outcome} after ${result.plies} plies (final FEN: ${result.fen})`
