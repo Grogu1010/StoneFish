@@ -37,27 +37,27 @@
     // endings demand accurate distant-passer and opposition calculations.
     if (material.nonKingPieces <= 5) {
       return {
-        maxDepth: 18,
-        maxTimeMs: 180,
-        softNodes: 400000,
-        hardNodes: 900000
+        maxDepth: 22,
+        maxTimeMs: 700,
+        softNodes: 1800000,
+        hardNodes: 6000000
       };
     }
 
     if (material.nonKingPieces <= 9) {
       return {
-        maxDepth: 18,
-        maxTimeMs: 145,
-        softNodes: 320000,
-        hardNodes: 750000
+        maxDepth: 20,
+        maxTimeMs: 500,
+        softNodes: 1400000,
+        hardNodes: 4800000
       };
     }
 
     return {
-      maxDepth: 18,
-      maxTimeMs: 120,
-      softNodes: 260000,
-      hardNodes: 650000
+      maxDepth: 19,
+      maxTimeMs: 350,
+      softNodes: 1100000,
+      hardNodes: 3600000
     };
   }
 
