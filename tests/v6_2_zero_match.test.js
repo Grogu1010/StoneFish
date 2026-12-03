@@ -15,10 +15,30 @@ vm.runInThisContext(engineFiles.map(file => fs.readFileSync(file, 'utf8')).join(
   filename: 'stonefish-v62-zero-match-benchmark.js'
 });
 
+// Positions deliberately cover different endgame jobs: a supported passer,
+// connected passers, a real rook-and-pawn vs rook ending, and a minor-piece
+// ending. All pieces are present in the FENs (especially both rooks in #3).
 const positions = [
-  { name: 'two connected passers vs bare king', fen: '8/8/4k3/8/8/4K3/PP6/8 w - - 0 1', winningSide: 'white' },
-  { name: 'rook and pawn vs rook', fen: '4k3/8/8/8/8/4K3/4P3/4R3 w - - 0 1', winningSide: 'white' },
-  { name: 'extra-pawn king ending', fen: '8/4k3/8/2p5/2P5/4K3/PP6/8 w - - 0 1', winningSide: 'white' }
+  {
+    name: 'king and supported passer',
+    fen: '4k3/8/3K4/4P3/8/8/8/8 w - - 0 1',
+    advantagedSide: 'white'
+  },
+  {
+    name: 'connected passed pawns',
+    fen: '8/3k4/8/2PP4/3K4/8/8/8 w - - 0 1',
+    advantagedSide: 'white'
+  },
+  {
+    name: 'rook and pawn vs rook',
+    fen: '6k1/7r/8/5P2/8/8/6K1/R7 w - - 0 1',
+    advantagedSide: 'white'
+  },
+  {
+    name: 'knight and two pawns vs knight',
+    fen: '1n6/8/4k3/4N3/1P4P1/4K3/8/8 w - - 0 1',
+    advantagedSide: 'white'
+  }
 ];
 
 function playMove(game, move) {
@@ -41,43 +61,60 @@ function terminal(game) {
 
 function playGame(position, zeroSide, maxPlies = 120) {
   const game = new Chess(position.fen);
-  const stats = { v62: 0, zero: 0, zeroEndgameCalls: 0, zeroDepthTotal: 0, zeroNodesTotal: 0 };
+  const stats = {
+    v62: 0,
+    zero: 0,
+    zeroEndgameCalls: 0,
+    zeroDepthTotal: 0,
+    zeroNodesTotal: 0
+  };
+
   for (let ply = 0; ply < maxPlies; ply += 1) {
     const result = terminal(game);
     if (result) return { result, plies: ply, finalFen: game.fen(), stats };
+
     const side = game.side === 1 ? 'white' : 'black';
     const isZero = side === zeroSide;
     const started = performance.now();
     const move = isZero ? getStonefishV62ZeroMove(game) : getStonefishV62Move(game);
     const elapsed = performance.now() - started;
+
     if (isZero) {
       stats.zero += elapsed;
-      if (globalThis.SF62_ZERO_LAST_SEARCH && globalThis.SF62_ZERO_LAST_SEARCH.endgame) {
+      const search = globalThis.SF62_ZERO_LAST_SEARCH;
+      if (search && search.endgame) {
         stats.zeroEndgameCalls += 1;
-        stats.zeroDepthTotal += globalThis.SF62_ZERO_LAST_SEARCH.depth || 0;
-        stats.zeroNodesTotal += globalThis.SF62_ZERO_LAST_SEARCH.nodes || 0;
+        stats.zeroDepthTotal += search.depth || 0;
+        stats.zeroNodesTotal += search.nodes || 0;
       }
-    } else stats.v62 += elapsed;
+    } else {
+      stats.v62 += elapsed;
+    }
+
     playMove(game, move);
   }
+
   return { result: 'draw (ply cap)', plies: maxPlies, finalFen: game.fen(), stats };
 }
 
 test('v6.2 Zero head-to-head endgame tournament vs v6.2', { timeout: 900000 }, () => {
   const rows = [];
+
   for (const position of positions) {
-    // Run both colours from each exact FEN. This avoids giving Zero a colour-only advantage.
+    // Test both colours from each exact position to neutralise colour bias.
     for (const zeroSide of ['white', 'black']) {
       const result = playGame(position, zeroSide);
       rows.push({
         position: position.name,
         zeroSide,
-        advantagedSide: position.winningSide,
+        advantagedSide: position.advantagedSide,
         outcome: result.result,
         plies: result.plies,
         zeroEndgameCalls: result.stats.zeroEndgameCalls,
         averageZeroDepth: result.stats.zeroEndgameCalls
           ? Number((result.stats.zeroDepthTotal / result.stats.zeroEndgameCalls).toFixed(2)) : 0,
+        averageZeroNodes: result.stats.zeroEndgameCalls
+          ? Math.round(result.stats.zeroNodesTotal / result.stats.zeroEndgameCalls) : 0,
         zeroThinkMs: Number(result.stats.zero.toFixed(1)),
         v62ThinkMs: Number(result.stats.v62.toFixed(1)),
         finalFen: result.finalFen
@@ -92,7 +129,13 @@ test('v6.2 Zero head-to-head endgame tournament vs v6.2', { timeout: 900000 }, (
   }, 0);
 
   console.log('\nSTONEFISH V6.2 ZERO HEAD-TO-HEAD RESULTS');
-  console.log(JSON.stringify({ games: rows.length, zeroScore: score, maximumScore: rows.length, rows }, null, 2));
+  console.log(JSON.stringify({
+    games: rows.length,
+    zeroScore: score,
+    maximumScore: rows.length,
+    rows
+  }, null, 2));
+
   assert.equal(rows.length, positions.length * 2);
   assert.ok(rows.every(row => row.plies > 0), 'Every match must play at least one move');
 });
