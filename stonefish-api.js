@@ -8,7 +8,7 @@
 (function stonefishPublicApi(global) {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const script = typeof document !== 'undefined' ? document.currentScript : null;
   const baseURL = new URL('.', script && script.src ? script.src : global.location.href);
 
@@ -26,7 +26,9 @@
     'models/v6_1.js',
     'ARMX/ARMX-preview.js',
     'ARMX/ARMX.js',
-    'ARMX/ARMX_1_1.js'
+    'ARMX/ARMX_1_1.js',
+    'ARMX/ARMX_1_5.js',
+    'models/v6_2.js'
   ];
 
   const releasedModels = Object.freeze({
@@ -40,7 +42,8 @@
     v55: Object.freeze({ id: 'v55', name: 'Stonefish_v5.5', functionName: 'getStonefishV55Move' }),
     v55artemis: Object.freeze({ id: 'v55artemis', name: 'Stonefish_v5.5 Artemis', functionName: 'getStonefishV55ArtemisMove' }),
     v6: Object.freeze({ id: 'v6', name: 'Stonefish_v6', functionName: 'getStonefishV6Move' }),
-    v61: Object.freeze({ id: 'v61', name: 'Stonefish_v6.1', functionName: 'getStonefishV61Move' })
+    v61: Object.freeze({ id: 'v61', name: 'Stonefish_v6.1', functionName: 'getStonefishV61Move' }),
+    v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' })
   });
 
   function absolute(path) {
