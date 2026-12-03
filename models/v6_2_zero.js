@@ -92,6 +92,8 @@
       if (ownKingDistance <= 1) bonus += 22;
       else if (ownKingDistance <= 2) bonus += 14;
       else if (ownKingDistance <= 3) bonus += 6;
+      if (enemyKingDistance <= 1) bonus -= 24;
+      else if (enemyKingDistance <= 2) bonus -= 12;
 
       const promotionRank = side === 1 ? 7 : 0;
       const promotionSquare = promotionRank * 8 + file;
