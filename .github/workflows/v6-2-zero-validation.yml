@@ -5,7 +5,7 @@ on:
     branches: [dev/stonefish-v6-2-zero]
     paths:
       - 'models/v6_2_zero.js'
-      - 'tests/v6_2_zero.test.js'
+      - 'tests/v6_2_zero.test.js tests/v6_2_zero_match.test.js'
       - 'app.js'
       - 'index.html'
       - 'test-worker.js'
