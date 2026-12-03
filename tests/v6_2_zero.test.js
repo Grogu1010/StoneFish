@@ -61,3 +61,22 @@ test('v6.2 Zero returns a legal move and promotes a clear passed pawn', () => {
   assert.equal(move.promotion, 'q');
   assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.endgame, true);
 });
+
+test('v6.2 Zero takes the legal seventh-rank rook pawn in a wrong-colour-bishop draw', () => {
+  const game = new Chess('k7/P7/2K5/8/1B6/8/8/8 b - - 0 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(move);
+  assert.equal(move.from, 'a8');
+  assert.equal(move.to, 'a7');
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.specialMove, true);
+  assert.ok(game.fastMoves().some(raw => raw.from === 56 && raw.to === 48),
+    'the expected king capture must be legal');
+});
+
+test('v6.2 Zero does not apply the wrong-colour-bishop rule when the king capture is illegal', () => {
+  const game = new Chess('k6r/P7/1K6/8/1B6/8/8/8 b - - 0 1');
+  const move = getStonefishV62ZeroMove(game);
+  assert.ok(move);
+  assert.equal(globalThis.SF62_ZERO_LAST_SEARCH.specialMove, undefined);
+});
+
