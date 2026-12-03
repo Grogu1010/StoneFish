@@ -480,7 +480,10 @@
 
     let armxPlan = null;
     if (typeof armx15FullPlanSearch === 'function') {
-      armxPlan = armx15FullPlanSearch(game, phaseInfo);
+      // Zero can supply the current static evaluation so ARMX can distinguish
+      // "press for a win" from "preserve a draw while under pressure".
+      const planScore = options && options.useStaticEvalForPlan ? W.evaluate() : undefined;
+      armxPlan = armx15FullPlanSearch(game, phaseInfo, planScore);
       targetDepth = armxPlan.targetDepth;
       maxTimeMs = armxPlan.maxTimeMs;
       softNodeLimit = armxPlan.softNodes;
