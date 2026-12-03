@@ -263,6 +263,7 @@ function playWatchMove() {
 }
 
 function percent(value, total) { return total ? `${((value / total) * 100).toFixed(1)}%` : '0.0%'; }
+function modelDisplayName(key) { return models[key]?.name || `Unknown model (${String(key ?? 'missing key')})`; }
 function pairKey(a, b) { return [a, b].sort().join('::'); }
 function getSelectedTestModels() { return testModelCheckboxes.filter(box => box.checked).map(box => box.value); }
 
@@ -302,8 +303,8 @@ function applyResult(stats, job, result) {
 }
 
 function renderRoundRobin(stats, selectedKeys, completed, total, done = false) {
-  const overallRows = selectedKeys.map(key => { const s = stats.overall[key]; return `<div class="result-row"><strong>${models[key].name}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span></div>`; }).join('');
-  const matchupRows = Object.values(stats.matchups).map(m => { const aLosses = m.games - m.aWins - m.draws, bLosses = m.games - m.bWins - m.draws; return `<div class="matchup-row"><strong>${models[m.a].name} vs ${models[m.b].name}</strong><span>${m.games}/${m.targetGames} games</span><span>${models[m.a].name}: ${m.aWins}W · ${aLosses}L · ${m.draws}D — W ${percent(m.aWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${models[m.b].name}: ${m.bWins}W · ${bLosses}L · ${m.draws}D — W ${percent(m.bWins, m.games)} · D ${percent(m.draws, m.games)}</span></div>`; }).join('');
+  const overallRows = selectedKeys.map(key => { const s = stats.overall[key]; return `<div class="result-row"><strong>${modelDisplayName(key)}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span></div>`; }).join('');
+  const matchupRows = Object.values(stats.matchups).map(m => { const aLosses = m.games - m.aWins - m.draws, bLosses = m.games - m.bWins - m.draws; return `<div class="matchup-row"><strong>${modelDisplayName(m.a)} vs ${modelDisplayName(m.b)}</strong><span>${m.games}/${m.targetGames} games</span><span>${modelDisplayName(m.a)}: ${m.aWins}W · ${aLosses}L · ${m.draws}D — W ${percent(m.aWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${modelDisplayName(m.b)}: ${m.bWins}W · ${bLosses}L · ${m.draws}D — W ${percent(m.bWins, m.games)} · D ${percent(m.draws, m.games)}</span></div>`; }).join('');
   testResults.innerHTML = `<div class="test-progress-heading">${done ? 'Final' : 'Running'} — ${completed} / ${total} total games</div><div class="results-section-title">Overall</div>${overallRows}<div class="results-section-title">Matchups</div>${matchupRows}`;
 }
 
@@ -690,7 +691,7 @@ function stonefishTimedRenderRoundRobin(stats, selectedKeys, completed, total, d
     const backend = (key === 'v55' || key === 'v55artemis')
       ? `<span>ARMX backend: ${s.nativeKernelNo ? 'JS fallback detected' : 'compiled WASM available'} · compiled-search moves ${s.compiledMoves} · fallback/base moves ${s.fallbackMoves}</span>`
       : '';
-    return `<div class="result-row"><strong>${models[key].name}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span><span>${performance.text}</span>${backend}</div>`;
+    return `<div class="result-row"><strong>${modelDisplayName(key)}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span><span>${performance.text}</span>${backend}</div>`;
   }).join('');
 
   const matchupRows = Object.values(stats.matchups).map(m => {
@@ -698,7 +699,7 @@ function stonefishTimedRenderRoundRobin(stats, selectedKeys, completed, total, d
     const bLosses = m.games - m.bWins - m.draws;
     const aPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.a] : null, m.games);
     const bPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.b] : null, m.games);
-    return `<div class="matchup-row"><strong>${models[m.a].name} vs ${models[m.b].name}</strong><span>${m.games}/${m.targetGames} games</span><span>${models[m.a].name}: ${m.aWins}W · ${aLosses}L · ${m.draws}D — W ${percent(m.aWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${aPerformance.text}</span><span>${models[m.b].name}: ${m.bWins}W · ${bLosses}L · ${m.draws}D — W ${percent(m.bWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${bPerformance.text}</span></div>`;
+    return `<div class="matchup-row"><strong>${modelDisplayName(m.a)} vs ${modelDisplayName(m.b)}</strong><span>${m.games}/${m.targetGames} games</span><span>${modelDisplayName(m.a)}: ${m.aWins}W · ${aLosses}L · ${m.draws}D — W ${percent(m.aWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${aPerformance.text}</span><span>${modelDisplayName(m.b)}: ${m.bWins}W · ${bLosses}L · ${m.draws}D — W ${percent(m.bWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${bPerformance.text}</span></div>`;
   }).join('');
 
   const workers = stats.workerCount || 1;
