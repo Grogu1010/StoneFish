@@ -1,0 +1,71 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const workerSource = fs.readFileSync(require.resolve('../eval-worker.js'), 'utf8');
+
+function runWorker({ side, searchScore, staticScore = 0, positionCounts = [], historyStack = [] }) {
+  const messages = [];
+  let receivedGame = null;
+  const context = {
+    location: { search: '' },
+    importScripts() {},
+    performance: { now: () => 12 },
+    postMessage(message) { messages.push(message); },
+    Chess: class {
+      constructor(fen) {
+        this.side = side;
+        this.loadedFen = fen;
+        this.positionCounts = new Map();
+        this.historyStack = [];
+      }
+    },
+    stonefishV62EvaluateRaw() { return staticScore; },
+    getStonefishV62Move(game) {
+      receivedGame = game;
+      if (searchScore !== null) {
+        context.SF62_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };
+      }
+      return { from: 'e2', to: 'e4' };
+    }
+  };
+  context.self = context;
+  context.globalThis = context;
+  vm.runInNewContext(workerSource, context, { filename: 'eval-worker.js' });
+  context.onmessage({
+    data: {
+      requestId: 7,
+      key: 'test-key',
+      fen: 'test-fen',
+      positionCounts,
+      historyStack,
+      armxObservationStartPly: 3
+    }
+  });
+  return { message: messages[0], game: receivedGame };
+}
+
+test('full-search evaluation is converted from side-to-move to White perspective', () => {
+  const whiteToMove = runWorker({ side: 1, searchScore: 175 });
+  const blackToMove = runWorker({ side: -1, searchScore: 175 });
+  assert.equal(whiteToMove.message.whiteScore, 175);
+  assert.equal(blackToMove.message.whiteScore, -175);
+  assert.equal(blackToMove.message.source, 'search');
+  assert.equal(blackToMove.message.depth, 9);
+});
+
+test('worker restores repetition and ARMX move-history context', () => {
+  const counts = [['position-a', 2], ['position-b', 1]];
+  const history = [{ side: 1, kingW: 4, kingB: 60, move: { from: 12, to: 28, piece: 1, captured: 0, flags: 0 } }];
+  const result = runWorker({ side: 1, searchScore: 0, positionCounts: counts, historyStack: history });
+  assert.deepEqual([...result.game.positionCounts.entries()], counts);
+  assert.deepEqual(result.game.historyStack, history);
+  assert.equal(result.game.armxObservationStartPly, 3);
+});
+
+test('static evaluation is used when v6.2 has no completed root search', () => {
+  const result = runWorker({ side: -1, searchScore: null, staticScore: 80 });
+  assert.equal(result.message.whiteScore, -80);
+  assert.equal(result.message.source, 'static');
+});
