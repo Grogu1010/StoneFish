@@ -58,7 +58,7 @@ function v63(engine, game, options) {
 function playMatch({ id, opening: line, zeroSide: candidateSide }, sources) {
   const baseline = load(sources.baseline);
   const candidate = load(sources.candidate);
-  const timedCandidate = load(sources.candidate);
+  const reference = load(sources.baseline);
   const game = opening(baseline, line);
   const live = { candidateMs: 0, baselineMs: 0, candidatePly: 0, baselinePly: 0 };
   const paired = { candidateMs: 0, baselineMs: 0, positions: 0, plyShortfalls: 0 };
@@ -66,18 +66,21 @@ function playMatch({ id, opening: line, zeroSide: candidateSide }, sources) {
   let plies = 0;
   while (plies < 500 && !game.game_over()) {
     const isCandidate = game.side === candidateSide;
-    const result = isCandidate ? v63(candidate, game) : zero(baseline, game);
+    let result;
+    if (isCandidate) {
+      // The reference supplies only its completed ply. v6.3 independently
+      // searches the same position and plays the move it actually timed.
+      const previous = zero(reference, game);
+      result = v63(candidate, game, { depth: previous.depth, timeMs: 10000 });
+      paired.positions++;
+      paired.baselineMs += previous.ms;
+      paired.candidateMs += result.ms;
+      paired.plyShortfalls += Number(result.depth < previous.depth);
+    } else {
+      result = zero(baseline, game);
+    }
     live[isCandidate ? 'candidateMs' : 'baselineMs'] += result.ms;
     live[isCandidate ? 'candidatePly' : 'baselinePly'] += result.depth;
-    // Time both searches on every actual Zero turn, with the full history.
-    // This second v6.3 instance never influences the game or its live search.
-    if (!isCandidate) {
-      const matched = v63(timedCandidate, game, { depth: result.depth, timeMs: 10000 });
-      paired.positions++;
-      paired.baselineMs += result.ms;
-      paired.candidateMs += matched.ms;
-      paired.plyShortfalls += Number(matched.depth < result.depth);
-    }
 
     const search = isCandidate ? candidate.SF63_LAST_SEARCH : baseline.SF62_ZERO_LAST_SEARCH;
     trace.push({
@@ -125,6 +128,12 @@ async function run() {
     });
     startNext();
   })));
+  summarize(results, sourceHash);
+}
+
+function summarize(results, sourceHash) {
+  const seen = new Set(results.map(result => result.id));
+  assert.equal(seen.size, results.length, 'Duplicate game IDs');
   const counts = { win: 0, draw: 0, loss: 0, unfinished: 0 };
   const totals = { candidateMs: 0, baselineMs: 0, positions: 0, plyShortfalls: 0 };
   let gameSpeedups = 0;
@@ -144,11 +153,28 @@ async function run() {
     type: 'summary', baselineRef, sourceHash, games: results.length, ...counts, ...totals, speedup,
     meanGameSpeedup: gameSpeedups / results.length, liveSpeedup: liveBaselineMs / liveCandidateMs, qualified
   }));
-  if (!qualified) process.exitCode = 1;
+  if (results.length === 100 && !qualified) process.exitCode = 1;
+}
+
+function combine(files) {
+  const results = [];
+  let sourceHash;
+  for (const file of files) {
+    const records = fs.readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const start = records[0];
+    assert.equal(start.type, 'start');
+    assert.equal(start.baselineRef, baselineRef);
+    sourceHash ??= start.sourceHash;
+    assert.equal(start.sourceHash, sourceHash, 'Different candidate builds');
+    results.push(...records.filter(record => record.type === 'game'));
+  }
+  assert.equal(results.length, games.length, 'Expected all 100 games');
+  summarize(results, sourceHash);
 }
 
 if (isMainThread) {
-  run().catch(error => {
+  Promise.resolve().then(() => process.argv[2] === '--combine'
+    ? combine(process.argv.slice(3)) : run()).catch(error => {
     console.error(error);
     process.exit(1);
   });
