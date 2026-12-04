@@ -8,7 +8,7 @@
 // - Exact static evaluation parity with Stonefish_v6, indexed repetition history, and
 //   fast epoch-stamped evaluation cache.
 
-(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition) {
+(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove) {
   'use strict';
 
   const MATE_BOUND = 29000;
@@ -518,6 +518,7 @@
     let prevPrevScore = 0;
     let prevBestMove = 0;
     let completedDepth = 0;
+    let scoreFloor = null;
     let secondBestGap = 0;
 
     for (let depth = 1; depth <= targetDepth; depth += 1) {
@@ -544,6 +545,20 @@
         beta = prevScore + delta;
       }
 
+      // Try to preserve the previous evaluation at the full new depth.
+      // A fail-low reopens the ordinary root search at that same depth.
+      if (verifyLeadingMove && depth >= 9 && Math.abs(prevScore) < MATE_BOUND && memI32[rootMoveBase] === bestMove) {
+        const floor = prevScore - 20;
+        const probeDepth = Math.min(targetDepth, depth + 1);
+        const remainingNodes = Math.max(2048, Math.floor((searchDeadline - performance.now()) * estNodesPerMs));
+        const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));
+        if (W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit) >= floor) {
+          completedDepth = probeDepth;
+          scoreFloor = floor;
+          depth = probeDepth;
+          continue;
+        }
+      }
       let iterBestMove = bestMove;
       let iterBestScore = -INF;
       let iterSecondScore = -INF;
@@ -592,6 +607,7 @@
       prevBestMove = bestMove;
       bestMove = iterBestMove;
       prevScore = iterBestScore;
+      scoreFloor = null;
       completedDepth = depth;
       secondBestGap = iterSecondScore > -INF ? (iterBestScore - iterSecondScore) : 200;
 
@@ -648,7 +664,8 @@
     globalScope.SF62_LAST_SEARCH = {
       depth: completedDepth,
       nodes: totalNodes,
-      score: prevScore,
+      score: scoreFloor === null ? prevScore : null,
+      ...(scoreFloor === null ? {} : { scoreFloor }),
       ms: performance.now() - startTime,
       evalCacheHits: dHits,
       evalCacheMisses: dMisses,
@@ -659,7 +676,7 @@
   }
 
   if (exposeFactory) {
-    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition);
+    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove);
   }
   globalScope.getStonefishV62Move = getStonefishV62Move;
   globalScope.stonefishV62EvaluateRaw = function(game) {

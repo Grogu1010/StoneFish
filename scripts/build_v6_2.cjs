@@ -154,10 +154,10 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
-    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition);',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -175,6 +175,27 @@ code = code
   .replace('        rhLen += 1;', '        if (exactRepetition) memU8[M_ROOT_HIST_COUNTS + rhLen] = Math.min(2, cnt);\n        rhLen += 1;')
   .replace('    loadFromGame(game, 1);', '    loadFromGame(game, 1, options?.drawRecovery);')
   .replace('W.setContempt(armx11Contempt | 0);', 'W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);');
+
+code = code.replace('    let completedDepth = 0;', '    let completedDepth = 0;\n    let scoreFloor = null;')
+  .replace('      let iterBestMove = bestMove;', [
+  '      // Try to preserve the previous evaluation at the full new depth.',
+  '      // A fail-low reopens the ordinary root search at that same depth.',
+  '      if (verifyLeadingMove && depth >= 9 && Math.abs(prevScore) < MATE_BOUND && memI32[rootMoveBase] === bestMove) {',
+  '        const floor = prevScore - 20;',
+  '        const probeDepth = Math.min(targetDepth, depth + 1);',
+  '        const remainingNodes = Math.max(2048, Math.floor((searchDeadline - performance.now()) * estNodesPerMs));',
+  '        const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));',
+  '        if (W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit) >= floor) {',
+  '          completedDepth = probeDepth;',
+  '          scoreFloor = floor;',
+  '          depth = probeDepth;',
+  '          continue;',
+  '        }',
+  '      }',
+  '      let iterBestMove = bestMove;'
+].join('\n'))
+  .replace('      prevScore = iterBestScore;', '      prevScore = iterBestScore;\n      scoreFloor = null;')
+  .replace('      score: prevScore,', '      score: scoreFloor === null ? prevScore : null,\n      ...(scoreFloor === null ? {} : { scoreFloor }),');
 
 const recoveryProbe = `
   // Exact-window root scores at a fixed budget, for the recovery policy.
@@ -211,7 +232,7 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');

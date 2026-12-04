@@ -50,6 +50,15 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
+  if (!models.v63 && typeof getStonefishV63Move === 'function') {
+    models.v63 = {
+      name: 'Stonefish_v6.3 Preview',
+      trait: 'Native WebAssembly search',
+      subtitle: 'Tests whether the leading move still holds up at deeper plies.',
+      logic: ['Search with the Stonefish evaluator', 'Verify the leading move as depth increases', 'Solve basic endgames exactly'],
+      getMove: getStonefishV63Move
+    };
+  }
   if (!models.v61 && typeof getStonefishV61Move === 'function') {
     models.v61 = {
       name: 'Stonefish_v6.1',
