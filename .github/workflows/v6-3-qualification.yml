@@ -3,6 +3,9 @@ name: Stonefish v6.3 qualification
 on:
   push:
     branches: [native-v6.3-qualification]
+    paths:
+      - "models/**"
+      - "benchmarks/**"
 
 permissions:
   contents: read
@@ -48,4 +51,6 @@ jobs:
           path: results
           merge-multiple: true
       - name: Check 100-game speed and strength
-        run: node benchmarks/v6_3.cjs --combine results/*.jsonl | tee "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          node benchmarks/v6_3.cjs --combine results/*.jsonl | tee "$GITHUB_STEP_SUMMARY"
