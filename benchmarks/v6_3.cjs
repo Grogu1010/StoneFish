@@ -44,6 +44,7 @@ function measure(game, getMove, stats) {
 }
 
 const mode = process.argv[2] || 'speed';
+const checkRelease = process.env.STONEFISH_CHECK_RELEASE === '1';
 const baseline = load(common, baselineRef);
 const candidate = load([...common, 'models/v6_3.js']);
 const zero = game => measure(game, baseline.getStonefishV62ZeroMove, () => baseline.SF62_ZERO_LAST_SEARCH);
@@ -68,22 +69,44 @@ if (mode === 'speed') {
     if (current.depth >= previous.depth) samePly++;
     console.log(JSON.stringify({ fen: game.fen(), previous, current, speedup: previous.ms / current.ms }));
   }
-  console.log(JSON.stringify({ baselineRef, positions: positions.length, samePly, speedup: baselineMs / candidateMs }));
+  const speedup = baselineMs / candidateMs;
+  console.log(JSON.stringify({ baselineRef, positions: positions.length, samePly, baselineMs, candidateMs, speedup }));
+  if (checkRelease && (samePly !== positions.length || speedup < 20)) process.exitCode = 1;
 } else {
   const selected = process.argv.slice(3).map(Number);
-  for (const { id, opening: line, zeroSide: candidateSide } of games.filter(game => !selected.length || selected.includes(game.id))) {
-    const game = opening(baseline, line);
+  const pair = games.filter(game => !selected.length || selected.includes(game.id));
+  const endgame = '8/4k3/7r/8/4P3/4K3/8/R7 b - - 0 1';
+  const matches = mode === 'endgame'
+    ? [1, -1].map(zeroSide => ({ id: zeroSide, zeroSide, fen: endgame }))
+    : pair;
+  const counts = { win: 0, draw: 0, loss: 0, unfinished: 0 };
+  for (const { id, opening: line, zeroSide: candidateSide, fen } of matches) {
+    const game = fen
+      ? vm.runInContext('new Chess(' + JSON.stringify(fen) + ')', baseline)
+      : opening(baseline, line);
     const total = { candidateMs: 0, baselineMs: 0, candidatePly: 0, baselinePly: 0 };
+    const trace = [];
     let plies = 0;
     for (; plies < 500 && !game.game_over(); plies++) {
       const isCandidate = game.side === candidateSide;
       const result = isCandidate ? v63(game) : zero(game);
       total[isCandidate ? 'candidateMs' : 'baselineMs'] += result.ms;
       total[isCandidate ? 'candidatePly' : 'baselinePly'] += result.depth;
+      const search = isCandidate ? candidate.SF63_LAST_SEARCH : baseline.SF62_ZERO_LAST_SEARCH;
+      trace.push({
+        engine: isCandidate ? 'v63' : 'zero',
+        move: result.move.from + result.move.to + (result.move.promotion || ''),
+        ply: result.depth,
+        score: search?.score ?? null,
+        scoreFloor: search?.scoreFloor ?? null
+      });
       assert.ok(game.move(result.move));
     }
     const outcome = game.in_checkmate() ? (game.side === candidateSide ? 'loss' : 'win')
       : game.in_draw() ? 'draw' : 'unfinished';
-    console.log(JSON.stringify({ id, outcome, plies, ...total }));
+    counts[outcome]++;
+    console.log(JSON.stringify({ id, outcome, plies, ...total, ...(process.env.STONEFISH_TRACE ? { trace } : {}) }));
   }
+  console.log(JSON.stringify({ baselineRef, games: matches.length, ...counts }));
+  if (checkRelease && (matches.length < 100 || counts.unfinished || counts.win < counts.loss)) process.exitCode = 1;
 }
