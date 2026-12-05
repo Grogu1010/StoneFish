@@ -154,10 +154,10 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
-    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition);',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -170,11 +170,57 @@ code = code
   .replace('(Math.log(d) * Math.log(m)) / 1.95', '(Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)')
   .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery)')
   .replace('  const M_ROOT_HIST_HASH = 0x5D200;', '  const M_ROOT_HIST_HASH = 0x5D200;\n  const M_ROOT_HIST_COUNTS = 0x63000;')
-  .replace('    memI32[paramsBase + 5] = game.kingSq[-1];', '    memI32[paramsBase + 5] = game.kingSq[-1];\n    memI32[paramsBase + 9] = Number(!!exactRepetition);\n    memI32[paramsBase + 10] = Number(!!wideSearch);')
+  .replace('    memI32[paramsBase + 5] = game.kingSq[-1];', '    memI32[paramsBase + 5] = game.kingSq[-1];\n    memI32[paramsBase + 9] = Number(!!exactRepetition);\n    memI32[paramsBase + 10] = Number(wideSearch || verifyLeadingMove || reduceRootMoves);\n    memI32[paramsBase + 11] = Number(!!reduceRootMoves);')
   .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (!exactRepetition && drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
   .replace('        rhLen += 1;', '        if (exactRepetition) memU8[M_ROOT_HIST_COUNTS + rhLen] = Math.min(2, cnt);\n        rhLen += 1;')
   .replace('    loadFromGame(game, 1);', '    loadFromGame(game, 1, options?.drawRecovery);')
   .replace('W.setContempt(armx11Contempt | 0);', 'W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);');
+
+code = code.replace('    let completedDepth = 0;', '    let completedDepth = 0;\n    let scoreFloor = null;\n    let lastFullDepth = 0;')
+  .replace('      let iterBestMove = bestMove;', [
+  '      // Try to preserve the previous evaluation at the full new depth.',
+  '      // A fail-low reopens the ordinary root search at that same depth.',
+  '      const stableLeader = reduceRootMoves && bestMove === prevBestMove && prevScore >= -30',
+  '        && Math.abs(prevScore - prevPrevScore) <= 22 && depth - lastFullDepth <= 4;',
+  '      if ((verifyLeadingMove || stableLeader) && depth >= (stableLeader ? 9 : 12)',
+  '        && Math.abs(prevScore) < MATE_BOUND && memI32[rootMoveBase] === bestMove) {',
+  '        const margin = 20 + Math.min(18, Math.abs(prevScore - prevPrevScore));',
+  '        const floor = prevScore - margin;',
+  '        const probeDepth = Math.min(targetDepth, depth + 2);',
+  '        const remainingNodes = Math.max(2048, Math.floor((searchDeadline - performance.now()) * estNodesPerMs));',
+  '        const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));',
+  '        const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);',
+  '        if (bound >= floor) {',
+  '          completedDepth = probeDepth;',
+  '          scoreFloor = floor;',
+  '          depth = probeDepth;',
+  '          continue;',
+  '        }',
+  '        // Try every root move at the current ply before opening a wider window.',
+  '        if (verifyLeadingMove && bound > -INF && !W.searchDepth(depth, floor - 1, floor, probeLimit)',
+  '          && memI32[outBase + 1] >= floor) {',
+  '          const replacement = memI32[outBase];',
+  '          const index = memI32.subarray(rootMoveBase, rootMoveBase + rootLen).indexOf(replacement);',
+  '          memI32.copyWithin(rootMoveBase + 1, rootMoveBase, rootMoveBase + index);',
+  '          memI32[rootMoveBase] = replacement;',
+  '          prevBestMove = bestMove;',
+  '          bestMove = replacement;',
+  '          completedDepth = depth;',
+  '          scoreFloor = floor;',
+  '          continue;',
+  '        }',
+  '      }',
+  '      let iterBestMove = bestMove;'
+].join('\n'))
+  .replace('      prevScore = iterBestScore;', '      prevScore = iterBestScore;\n      scoreFloor = null;\n      lastFullDepth = depth;')
+  .replace('      score: prevScore,', '      score: scoreFloor === null ? prevScore : null,\n      ...(scoreFloor === null ? {} : { scoreFloor }),');
+
+// v6.3 supplies its own depth, time, node limits and draw score. Its
+// search does not use the finalist policy that consumes the ARMX plan.
+code = code.replace(
+  "    if (typeof armx15FullPlanSearch === 'function') {",
+  "    if (!verifyLeadingMove && !reduceRootMoves && typeof armx15FullPlanSearch === 'function') {"
+);
 
 const recoveryProbe = `
   // Exact-window root scores at a fixed budget, for the recovery policy.
@@ -211,7 +257,7 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');

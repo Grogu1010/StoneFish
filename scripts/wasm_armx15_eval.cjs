@@ -438,25 +438,34 @@ function addEvalFuncs(b) {
     d.gset('evalResEg', d.get('eg'))
   ));
 
-  // 4. computeSliderMobAttacks(sq, dStart, dEnd, allOcc) -> i64
-  b.addFunc('computeSliderMobAttacks', [
-    ['sq', T_I32], ['dStart', T_I32], ['dEnd', T_I32], ['allOcc', T_I64]
-  ], T_I64, [
-    ['dir', T_I32], ['bs', T_I32], ['att', T_I64], ['ray', T_I64], ['blk', T_I64]
-  ], () => d.seq(
-    d.set('att', d.i64(0n)),
-    d.for_('dir', d.get('dStart'), d.lt(d.get('dir'), d.get('dEnd')), d.add(d.get('dir'), d.i32(1)),
-      d.set('ray', h.ld64A(M.RAY_BB, d.or(d.shl(d.get('dir'), d.i32(6)), d.get('sq')))),
-      d.set('blk', d.i64_and(d.get('allOcc'), d.get('ray'))),
-      d.if_(d.i64_eqz(d.get('blk')), [
-        d.set('att', d.i64_or(d.get('att'), d.get('ray')))
-      ], [
-        d.set('bs', firstBlockerSq(d.get('dir'), d.get('blk'))),
-        d.set('att', d.i64_or(d.get('att'), d.i64_xor(d.get('ray'), h.ld64A(M.RAY_BB, d.or(d.shl(d.get('dir'), d.i32(6)), d.get('bs'))))))
-      ])
-    ),
-    d.get('att')
-  ));
+  // Specialize the ray directions for each piece. Sentinel blockers at the
+  // board endpoints have no outgoing ray, so empty rays need no branch.
+  for (const [name, first, last] of [
+    ['bishopMobilityAttacks', 0, 4],
+    ['rookMobilityAttacks', 4, 8],
+    ['queenMobilityAttacks', 0, 8]
+  ]) {
+    b.addFunc(name, [['sq', T_I32], ['allOcc', T_I64]], T_I64, [
+      ['blocker', T_I32], ['att', T_I64], ['ray', T_I64], ['occupied', T_I64]
+    ], () => d.seq(
+      d.set('att', d.i64(0n)),
+      ...Array.from({ length: last - first }, (_, offset) => {
+        const direction = first + offset;
+        const backwards = direction % 2 !== 0;
+        const rayIndex = d.i32(direction * 64);
+        return d.seq(
+          d.set('ray', h.ld64A(M.RAY_BB, d.or(rayIndex, d.get('sq')))),
+          d.set('occupied', d.i64_and(d.get('allOcc'), d.get('ray'))),
+          d.set('blocker', backwards
+            ? d.sub(d.i32(63), d.clz64(d.i64_or(d.get('occupied'), d.i64(1n))))
+            : d.ctz64(d.i64_or(d.get('occupied'), d.i64(-9223372036854775808n)))),
+          d.set('att', d.i64_or(d.get('att'), d.i64_xor(d.get('ray'),
+            h.ld64A(M.RAY_BB, d.or(rayIndex, d.get('blocker'))))))
+        );
+      }),
+      d.get('att')
+    ));
+  }
 
   // Pawn storms can become dangerous before the first piece reaches the
   // king zone. Look at the nearest friendly and enemy pawn on each file
@@ -576,7 +585,7 @@ function addEvalFuncs(b) {
         ])
       ], [
         d.if_(d.eq(d.get('t'), d.i32(3)), [
-          d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(0), d.i32(4), d.get('allOcc')), d.not64(d.gget('wOcc')))),
+          d.set('att', d.i64_and(d.call('bishopMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
           d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
             d.set('mg', d.sub(d.get('mg'), d.i32(22))),
             d.set('eg', d.sub(d.get('eg'), d.i32(16)))
@@ -634,7 +643,7 @@ function addEvalFuncs(b) {
                 d.set('eg', d.add(d.get('eg'), d.i32(10)))
               ])
             ]),
-            d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(4), d.i32(8), d.get('allOcc')), d.not64(d.gget('wOcc')))),
+            d.set('att', d.i64_and(d.call('rookMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
             d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
             d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
             d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
@@ -646,7 +655,7 @@ function addEvalFuncs(b) {
           ], [
             // Queen mobility & king zone attack
             d.if_(d.eq(d.get('t'), d.i32(5)), [
-              d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(0), d.i32(8), d.get('allOcc')), d.not64(d.gget('wOcc')))),
+              d.set('att', d.i64_and(d.call('queenMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
               d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
               d.set('mg', d.add(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
               d.set('eg', d.add(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
@@ -705,7 +714,7 @@ function addEvalFuncs(b) {
         ])
       ], [
         d.if_(d.eq(d.get('t'), d.i32(3)), [
-          d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(0), d.i32(4), d.get('allOcc')), d.not64(d.gget('bOcc')))),
+          d.set('att', d.i64_and(d.call('bishopMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
           d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
             d.set('mg', d.add(d.get('mg'), d.i32(22))),
             d.set('eg', d.add(d.get('eg'), d.i32(16)))
@@ -760,7 +769,7 @@ function addEvalFuncs(b) {
                 d.set('eg', d.sub(d.get('eg'), d.i32(10)))
               ])
             ]),
-            d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(4), d.i32(8), d.get('allOcc')), d.not64(d.gget('bOcc')))),
+            d.set('att', d.i64_and(d.call('rookMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
             d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
             d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
             d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
@@ -771,7 +780,7 @@ function addEvalFuncs(b) {
             ])
           ], [
             d.if_(d.eq(d.get('t'), d.i32(5)), [
-              d.set('att', d.i64_and(d.call('computeSliderMobAttacks', d.get('sq'), d.i32(0), d.i32(8), d.get('allOcc')), d.not64(d.gget('bOcc')))),
+              d.set('att', d.i64_and(d.call('queenMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
               d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
               d.set('mg', d.sub(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
               d.set('eg', d.sub(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),

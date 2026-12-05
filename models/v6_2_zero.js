@@ -462,12 +462,7 @@
     return selected;
   }
 
-  function getStonefishV62ZeroMove(game) {
-    if (!game || typeof globalScope.createStonefishV62Engine !== 'function') return null;
-    // Use the same v6.2 implementation with private search and eval tables.
-    engine ||= globalScope.createStonefishV62Engine({ exactRepetition: true });
-
-    const material = inspectMaterial(game);
+  function probeEnding(game, material) {
     if (material.endgame) {
       const started = performance.now();
       const tableMove = material.nonKingPieces === 1 ? findThreePieceMove(game) : null;
@@ -476,7 +471,7 @@
         : null;
       const solvedMove = tableMove || (fortress && game._publicMove(fortress.move, false));
       if (solvedMove) {
-        globalScope.SF62_ZERO_LAST_SEARCH = {
+        const search = {
           endgame: true,
           delegatedToV62: false,
           strategy: tableMove ? 'three-piece tablebase' : fortress.strategy,
@@ -488,8 +483,25 @@
           specialMove: true,
           move: solvedMove.from + solvedMove.to + (solvedMove.promotion || '')
         };
-        return solvedMove;
+        return { move: solvedMove, search };
       }
+    }
+
+    return null;
+  }
+
+  globalScope.stonefishZeroEndings = Object.freeze({ inspectMaterial, probeEnding });
+
+  function getStonefishV62ZeroMove(game) {
+    if (!game || typeof globalScope.createStonefishV62Engine !== 'function') return null;
+    // Use the same v6.2 implementation with private search and eval tables.
+    engine ||= globalScope.createStonefishV62Engine({ exactRepetition: true });
+
+    const material = inspectMaterial(game);
+    const solved = probeEnding(game, material);
+    if (solved) {
+      globalScope.SF62_ZERO_LAST_SEARCH = solved.search;
+      return solved.move;
     }
 
     const started = performance.now();

@@ -51,6 +51,8 @@ const games = openings.flatMap((opening, index) => [1, -1].map(zeroSide => ({
   opening,
   zeroSide
 })));
+module.exports = { games };
+
 const root = path.join(__dirname, '..');
 const baselineRef = process.env.STONEFISH_BASELINE_REF || 'ef1aa45c57e9c12fec0aa294af3a44434a346f48';
 const sharedFiles = [
@@ -147,11 +149,11 @@ async function run() {
   if (counts.win + counts.draw !== games.length) process.exitCode = 1;
 }
 
-if (isMainThread) {
+if (require.main === module && isMainThread) {
   run().catch(error => {
     console.error(error);
     process.exit(1);
   });
-} else {
+} else if (!isMainThread && require.main === module) {
   parentPort.on('message', game => parentPort.postMessage(play(game)));
 }

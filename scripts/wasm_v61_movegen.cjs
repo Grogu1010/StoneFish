@@ -40,11 +40,27 @@ function zPieceIdx(pieceExpr, sqExpr) {
   return d.add(d.shl(d.add(pieceExpr, d.i32(6)), d.i32(6)), sqExpr);
 }
 
+function emitSliderChecks(firstDirection, attacker) {
+  return Array.from({ length: 4 }, (_, offset) => {
+    const direction = firstDirection + offset;
+    return d.seq(
+      d.set('ray', h.ld64A(M.RAY_BB, d.or(d.i32(direction * 64), d.get('sq')))),
+      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('ray'), d.get('oppNp')))), [
+        // A ray containing an opposing piece has at least one blocker.
+        d.set('blk', d.i64_and(d.get('allOcc'), d.get('ray'))),
+        d.set('nsq', firstBlockerSq(d.i32(direction), d.get('blk'))),
+        d.set('p', h.getBoard(d.get('nsq'))),
+        d.if_(d.or(d.eq(d.get('p'), d.get(attacker)), d.eq(d.get('p'), d.get('qs'))), [d.ret(d.i32(1))])
+      ])
+    );
+  });
+}
+
 function addMovegenFuncs(b) {
   // 1. isSquareAttacked(sq, bySide) -> i32 (0 or 1)
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
     ['baseIdx', T_I32], ['kn', T_I32], ['oppK', T_I32],
-    ['bs', T_I32], ['rs', T_I32], ['qs', T_I32], ['dir', T_I32], ['nsq', T_I32], ['p', T_I32],
+    ['bs', T_I32], ['rs', T_I32], ['qs', T_I32], ['nsq', T_I32], ['p', T_I32],
     ['oppNp', T_I64], ['allOcc', T_I64], ['nMask', T_I64], ['ray', T_I64], ['blk', T_I64]
   ], () => d.seq(
     // Pawns via precomputed reverse-attack bitboards
@@ -87,17 +103,7 @@ function addMovegenFuncs(b) {
       d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.DIAG_MASK, d.get('sq')), d.get('oppNp'))))
     ), [
       d.set('bs', d.mul(d.get('bySide'), d.i32(3))),
-      d.for_('dir', d.i32(0), d.lt(d.get('dir'), d.i32(4)), d.add(d.get('dir'), d.i32(1)),
-        d.set('ray', h.ld64A(M.RAY_BB, d.or(d.shl(d.get('dir'), d.i32(6)), d.get('sq')))),
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('ray'), d.get('oppNp')))), [
-          d.set('blk', d.i64_and(d.get('allOcc'), d.get('ray'))),
-          d.if_(d.eqz(d.i64_eqz(d.get('blk'))), [
-            d.set('nsq', firstBlockerSq(d.get('dir'), d.get('blk'))),
-            d.set('p', h.getBoard(d.get('nsq'))),
-            d.if_(d.or(d.eq(d.get('p'), d.get('bs')), d.eq(d.get('p'), d.get('qs'))), [d.ret(d.i32(1))])
-          ])
-        ])
-      )
+      ...emitSliderChecks(0, 'bs')
     ]),
 
     // Orthogonal sliders
@@ -106,17 +112,7 @@ function addMovegenFuncs(b) {
       d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.ORTH_MASK, d.get('sq')), d.get('oppNp'))))
     ), [
       d.set('rs', d.shl(d.get('bySide'), d.i32(2))),
-      d.for_('dir', d.i32(4), d.lt(d.get('dir'), d.i32(8)), d.add(d.get('dir'), d.i32(1)),
-        d.set('ray', h.ld64A(M.RAY_BB, d.or(d.shl(d.get('dir'), d.i32(6)), d.get('sq')))),
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('ray'), d.get('oppNp')))), [
-          d.set('blk', d.i64_and(d.get('allOcc'), d.get('ray'))),
-          d.if_(d.eqz(d.i64_eqz(d.get('blk'))), [
-            d.set('nsq', firstBlockerSq(d.get('dir'), d.get('blk'))),
-            d.set('p', h.getBoard(d.get('nsq'))),
-            d.if_(d.or(d.eq(d.get('p'), d.get('rs')), d.eq(d.get('p'), d.get('qs'))), [d.ret(d.i32(1))])
-          ])
-        ])
-      )
+      ...emitSliderChecks(4, 'rs')
     ]),
 
     d.i32(0)

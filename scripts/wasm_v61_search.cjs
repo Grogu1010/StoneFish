@@ -24,6 +24,16 @@ function contBaseExpr(prevMoveExpr) {
   );
 }
 
+function drawAtPly() {
+  return d.ifVal(
+    d.ifVal(d.ge(d.gget('halfmove'), d.i32(4)), T_I32,
+      d.call('isRepetitionOrFiftyMove', d.get('ply')), d.i32(0)),
+    T_I32, d.i32(1),
+    d.ifVal(d.i64_eqz(d.i64_or(d.gget('wPawns'), d.gget('bPawns'))), T_I32,
+      d.call('isInsufficientMaterial'), d.i32(0))
+  );
+}
+
 function addSearchFuncs(b) {
   // The root history already includes the root board. Count only positions
   // played below that root here, then add the actual game occurrences.
@@ -44,6 +54,8 @@ function addSearchFuncs(b) {
       ]),
       d.set('i', d.sub(d.get('i'), d.i32(2)))
     ),
+    // Irreversible moves below the root make the historical positions unreachable.
+    d.if_(d.lt(d.gget('halfmove'), d.get('ply')), [d.ret(d.i32(0))]),
     d.if_(d.lt(d.gget('rootHistLen'), d.i32(8)), [
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.gget('rootHistLen')), d.add(d.get('i'), d.i32(1)),
         d.if_(d.i64_eq(h.ld64A(M.rootHistHash, d.get('i')), d.get('curHash')), [
@@ -566,7 +578,7 @@ function addSearchFuncs(b) {
   b.addFunc('qsearch', [['alpha', T_I32], ['beta', T_I32], ['ply', T_I32], ['qDepth', T_I32]], T_I32, [
     ['myKing', T_I32], ['inCheck', T_I32], ['isPV', T_I32], ['origAlpha', T_I32], ['qTTDepth', T_I32],
     ['ttIdx', T_I32], ['ttPtr', T_I32], ['ttStaticEval', T_I32], ['ttBestQ', T_I32], ['ttVal', T_I32], ['flag', T_I32],
-    ['standPat', T_I32], ['lazyStandPatOnly', T_I32], ['usedLazy', T_I32], ['nonKings', T_I32], ['evalHit', T_I32],
+    ['standPat', T_I32], ['lazyStandPatOnly', T_I32], ['usedLazy', T_I32], ['ownPieces', T_I64], ['evalHit', T_I32],
     ['eIdx', T_I32], ['ePtr', T_I32], ['isNotMopup', T_I32], ['lazy', T_I32], ['lazyMargin', T_I32],
     ['count', T_I32], ['base', T_I32], ['filtered', T_I32], ['writeIdx', T_I32], ['deltaBase', T_I32],
     ['i', T_I32], ['m', T_I32], ['promo', T_I32], ['cap', T_I32], ['sc', T_I32],
@@ -578,12 +590,10 @@ function addSearchFuncs(b) {
       d.ret(d.get('alpha'))
     ]),
     d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
-    d.if_(d.or(d.and(d.ge(d.gget('halfmove'), d.i32(4)), d.call('isRepetitionOrFiftyMove', d.get('ply'))), d.call('isInsufficientMaterial')), [
+    d.if_(drawAtPly(), [
       d.ret(d.i32(0))
     ]),
 
-    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
     d.set('isPV', d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1))),
     d.set('origAlpha', d.get('alpha')),
     d.set('qTTDepth', d.sub(d.get('qDepth'), d.i32(9))),
@@ -606,15 +616,17 @@ function addSearchFuncs(b) {
       ])
     ]),
 
+    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
+
     d.set('standPat', d.i32(-INF)),
     d.set('lazyStandPatOnly', d.i32(0)),
     d.set('usedLazy', d.i32(0)),
     d.if_(d.eqz(d.get('inCheck')), [
-      d.set('nonKings', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32,
-        d.add(d.add(h.getPCnt(d.i32(1)), h.getPCnt(d.i32(2))), d.add(h.getPCnt(d.i32(3)), d.add(h.getPCnt(d.i32(4)), h.getPCnt(d.i32(5))))),
-        d.add(d.add(h.getPCnt(d.i32(8)), h.getPCnt(d.i32(9))), d.add(h.getPCnt(d.i32(10)), d.add(h.getPCnt(d.i32(11)), h.getPCnt(d.i32(12)))))
-      )),
-      d.if_(d.and(d.eqz(d.get('nonKings')), d.call('isStalemateNoMoves', d.get('myKing'))), [d.ret(d.i32(0))]),
+      d.set('ownPieces', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wOcc'), d.gget('bOcc'))),
+      d.if_(d.i64_eq(d.get('ownPieces'), d.bit64(d.get('myKing'))), [
+        d.if_(d.call('isStalemateNoMoves', d.get('myKing')), [d.ret(d.i32(0))])
+      ]),
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('standPat', d.get('ttStaticEval')),
@@ -794,7 +806,7 @@ function addSearchFuncs(b) {
 
     d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
     d.if_(d.and(d.gt(d.get('ply'), d.i32(0)),
-      d.or(d.and(d.ge(d.gget('halfmove'), d.i32(4)), d.call('isRepetitionOrFiftyMove', d.get('ply'))), d.call('isInsufficientMaterial'))), [
+      drawAtPly()), [
       d.if_(d.ne(d.gget('armx11Contempt'), d.i32(0)), [
         d.ret(d.ifVal(d.eq(d.gget('side'), d.gget('rootSide')), T_I32, d.neg(d.gget('armx11Contempt')), d.gget('armx11Contempt')))
       ]),
@@ -1194,6 +1206,13 @@ function addSearchFuncs(b) {
                   d.if_(d.or(d.eq(d.get('m'), d.get('k1')), d.eq(d.get('m'), d.get('k2'))), [d.set('preRed', d.max32(d.i32(0), d.sub(d.get('preRed'), d.i32(1))))]),
                   d.if_(d.gt(d.get('hCur'), d.i32(4096)), [d.set('preRed', d.max32(d.i32(0), d.sub(d.get('preRed'), d.i32(1))))],
                     [d.if_(d.lt(d.get('hCur'), d.i32(-4096)), [d.set('preRed', d.add(d.get('preRed'), d.i32(1)))])]),
+                  // Deep quiet moves with little history can start with a cheaper scout.
+                  // A move that raises alpha is still re-searched at the original depth.
+                  d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(8)), d.ge(d.get('legalMoves'), d.i32(4))),
+                    d.and(d.and(d.eqz(d.get('isPV')), d.le(d.get('hCur'), d.i32(0))),
+                      d.and(d.ne(d.get('m'), d.get('k1')), d.ne(d.get('m'), d.get('k2'))))), [
+                    d.if_(h.ld32A(M.params, d.i32(11)), [d.set('preRed', d.add(d.get('preRed'), d.i32(2)))])
+                  ]),
                   d.if_(d.ge(d.get('preRed'), d.get('depth')), [d.set('preRed', d.sub(d.get('depth'), d.i32(1)))]),
                   d.if_(d.lt(d.get('preRed'), d.i32(0)), [d.set('preRed', d.i32(0))]),
                   d.set('lmrDepthPre', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('preRed'))),
@@ -1576,11 +1595,15 @@ function addSearchFuncs(b) {
     ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
   ], T_I32, [
     ['rLen', T_I32], ['curAlpha', T_I32], ['bestSc', T_I32], ['secSc', T_I32], ['bestM', T_I32],
-    ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32]
+    ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32], ['replyDepth', T_I32], ['reduction', T_I32], ['rootInCheck', T_I32]
   ], () => d.seq(
     d.gset('hardNodeLimit', d.get('hardLimit')),
     d.gset('abortSearch', d.i32(0)),
     d.set('rLen', d.gget('rootLen')),
+    d.set('reduceRootMoves', h.ld32A(M.params, d.i32(11))),
+    d.set('rootInCheck', d.call('isSquareAttacked',
+      d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk')), d.neg(d.gget('side')))),
+    d.set('replyDepth', d.sub(d.get('depth'), d.i32(1))),
     d.set('curAlpha', d.get('alpha')),
     d.set('bestSc', d.i32(-INF)),
     d.set('secSc', d.i32(-INF)),
@@ -1595,7 +1618,16 @@ function addSearchFuncs(b) {
         d.if_(d.eqz(d.get('i')), [
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'))))
         ], [
-          d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m')))),
+          d.set('reduction', d.i32(0)),
+          d.if_(d.and(d.get('reduceRootMoves'), d.and(d.eqz(d.get('rootInCheck')),
+            d.and(d.ge(d.get('depth'), d.i32(9)), d.and(d.ge(d.get('i'), d.i32(2)),
+              d.and(d.eqz(d.and(d.get('m'), d.i32(0x1f8000))), d.eqz(d.call('moveProbablyChecks', d.get('m')))))))),
+            [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
+          d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m')))),
+          d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
+            d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.eqz(d.gget('abortSearch')))), [
+            d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'))))
+          ]),
           d.if_(d.and(d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.lt(d.get('sc'), d.get('beta'))), d.eqz(d.gget('abortSearch'))), [
             d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'))))
           ])
