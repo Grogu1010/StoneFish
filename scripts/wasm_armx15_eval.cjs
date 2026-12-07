@@ -1,7 +1,7 @@
 'use strict';
 
 const d = require('./wasm_dsl.cjs');
-const { T_I32, T_I64, T_F64, T_VOID } = d;
+const { T_I32, T_I64, T_F64, T_V128, T_VOID } = d;
 const { M, h } = require('./wasm_v61_layout.cjs');
 const { firstBlockerSq, NOT_A_64, NOT_H_64 } = require('./wasm_v61_movegen.cjs');
 
@@ -39,7 +39,35 @@ function pawnShield(side) {
   ]);
 }
 
+// Two i32 hints immediately after the king-exposure cache.
+const WHITE_QUEEN_HINT = 0x6c000;
+const BLACK_QUEEN_HINT = WHITE_QUEEN_HINT + 4;
+
 function addEvalFuncs(b) {
+  b.addFunc('lastPieceSquare', [['piece', T_I32]], T_I32, [['mask', T_I32], ['target', T_V128]], () => d.seq(
+    d.set('target', d.i8x16Splat(d.get('piece'))),
+    ...[48, 32, 16, 0].map(offset => d.seq(
+      d.set('mask', d.i8x16Mask(d.i8x16Equal(d.v128Load(d.i32(M.board), offset), d.get('target')))),
+      d.if_(d.get('mask'), [d.ret(d.sub(d.i32(offset + 31), d.clz(d.get('mask'))))])
+    )),
+    d.i32(-1)
+  ));
+
+  // A queen stays on the same square through most neighboring search
+  // positions. The hint is valid only when exactly one queen exists and
+  // its board square still contains that queen.
+  b.addFunc('queenSquare', [['piece', T_I32], ['count', T_I32], ['hintAddress', T_I32]], T_I32,
+    [['square', T_I32]], () => d.seq(
+      d.if_(d.eqz(d.get('count')), [d.ret(d.i32(-1))]),
+      d.set('square', d.ld32(d.get('hintAddress'), 0)),
+      d.if_(d.and(d.eq(d.get('count'), d.i32(1)), d.eqz(d.and(d.get('square'), d.i32(-64)))), [
+        d.if_(d.eq(h.getBoard(d.get('square')), d.get('piece')), [d.ret(d.get('square'))])
+      ]),
+      d.set('square', d.call('lastPieceSquare', d.get('piece'))),
+      d.st32(d.get('hintAddress'), d.get('square'), 0),
+      d.get('square')
+    ));
+
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
     ['wmc', T_I32], ['bmc', T_I32], ['bpc', T_I32], ['bPhase', T_I32], ['wRawMat', T_I32], ['bRawMat', T_I32]
@@ -51,7 +79,7 @@ function addEvalFuncs(b) {
     ['hasHeavy', T_I32], ['bishopSq', T_I32], ['hasKnight', T_I32],
     ['pf', T_I32], ['pr', T_I32], ['bw', T_I32], ['bh', T_I32], ['pkd', T_I32],
     ['bColor', T_I32], ['mcd', T_I32], ['sq', T_I32], ['r', T_I32], ['totalScore', T_I32],
-    ['pBits', T_I64]
+    ['pBits', T_I64], ['winPieces', T_I64]
   ], () => d.seq(
     d.set('winner', d.ifVal(d.and(d.eqz(d.get('bPhase')), d.eqz(d.get('bpc'))), T_I32, d.i32(1), d.i32(-1))),
     d.set('winKing', d.ifVal(d.gt(d.get('winner'), d.i32(0)), T_I32, d.gget('wk'), d.gget('bk'))),
@@ -75,11 +103,10 @@ function addEvalFuncs(b) {
     d.set('bishopSq', d.i32(-1)),
     d.set('hasKnight', d.i32(0)),
 
+    d.set('winPieces', d.ifVal(d.gt(d.get('winner'), d.i32(0)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('winCount')), d.add(d.get('i'), d.i32(1)),
-      d.set('pt', d.ifVal(d.gt(d.get('winner'), d.i32(0)), T_I32,
-        h.ld32A(M.evalWPieceTypes, d.get('i')), h.ld32A(M.evalBPieceTypes, d.get('i')))),
-      d.set('psq', d.ifVal(d.gt(d.get('winner'), d.i32(0)), T_I32,
-        h.ld32A(M.evalWPieceSqs, d.get('i')), h.ld32A(M.evalBPieceSqs, d.get('i')))),
+      h.popLsb('winPieces', 'psq'),
+      d.set('pt', d.abs32(h.getBoard(d.get('psq')))),
       d.if_(d.or(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('pt'), d.i32(5))), [
         d.set('hasHeavy', d.i32(1)),
         d.set('pf', d.and(d.get('psq'), d.i32(7))),
@@ -328,7 +355,7 @@ function addEvalFuncs(b) {
     ['wPawnAtk', T_I64], ['bPawnAtk', T_I64]
   ], T_VOID, [
     ['mg', T_I32], ['eg', T_I32], ['wkf0', T_I32], ['bkf0', T_I32],
-    ['kingRay', T_I64], ['queenRay', T_I64], ['candidates', T_I64], ['pieceBit', T_I64],
+    ['kingRay', T_I64], ['queenRay', T_I64], ['candidates', T_I64], ['pieceBit', T_I64], ['available', T_I64],
     ['pt', T_I32], ['psq', T_I32], ['idx', T_I32], ['lt', T_I32],
     ['blockerSq', T_I32], ['bpt', T_I32], ['absPen', T_I32],
     ['allOcc', T_I64], ['pinned', T_I64], ['blk', T_I64], ['bBit', T_I64]
@@ -343,12 +370,14 @@ function addEvalFuncs(b) {
     d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('wkf0'))),
     d.set('queenRay', d.ifVal(d.ge(d.get('wQueenSq'), d.i32(0)), T_I64,
       h.ld64A(M.QUEEN_MASK, d.get('wQueenSq')), d.i64(0n))),
-    d.set('candidates', d.i64_and(d.i64_or(d.get('kingRay'), d.get('queenRay')), d.gget('bNonPawn'))),
-    // Match the evaluator's first sixteen entries even for oversized FEN inputs.
+    d.set('available', d.gget('bNonPawn')),
     d.if_(d.eq(d.get('bmc'), d.i32(16)), [
-      d.set('candidates', d.i64_and(d.get('candidates'), d.i64_sub(
-        d.i64_shl(d.bit64(h.ld32A(M.evalBPieceSqs, d.i32(15))), d.i64(1n)), d.i64(1n))))
+      // Keep the first sixteen pieces, including for oversized FEN inputs.
+      d.while_(d.gt(d.popcnt64(d.get('available')), d.i32(16)),
+        d.set('available', d.i64_xor(d.get('available'), d.bit64(d.sub(d.i32(63), d.clz64(d.get('available'))))))
+      )
     ]),
+    d.set('candidates', d.i64_and(d.i64_or(d.get('kingRay'), d.get('queenRay')), d.get('available'))),
     d.while_(d.eqz(d.i64_eqz(d.get('candidates'))),
       h.popLsb('candidates', 'psq'),
       d.set('pt', d.neg(h.getBoard(d.get('psq')))),
@@ -407,12 +436,14 @@ function addEvalFuncs(b) {
     d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('bkf0'))),
     d.set('queenRay', d.ifVal(d.ge(d.get('bQueenSq'), d.i32(0)), T_I64,
       h.ld64A(M.QUEEN_MASK, d.get('bQueenSq')), d.i64(0n))),
-    d.set('candidates', d.i64_and(d.i64_or(d.get('kingRay'), d.get('queenRay')), d.gget('wNonPawn'))),
-    // Match the evaluator's first sixteen entries even for oversized FEN inputs.
+    d.set('available', d.gget('wNonPawn')),
     d.if_(d.eq(d.get('wmc'), d.i32(16)), [
-      d.set('candidates', d.i64_and(d.get('candidates'), d.i64_sub(
-        d.i64_shl(d.bit64(h.ld32A(M.evalWPieceSqs, d.i32(15))), d.i64(1n)), d.i64(1n))))
+      // Keep the first sixteen pieces, including for oversized FEN inputs.
+      d.while_(d.gt(d.popcnt64(d.get('available')), d.i32(16)),
+        d.set('available', d.i64_xor(d.get('available'), d.bit64(d.sub(d.i32(63), d.clz64(d.get('available'))))))
+      )
     ]),
+    d.set('candidates', d.i64_and(d.i64_or(d.get('kingRay'), d.get('queenRay')), d.get('available'))),
     d.while_(d.eqz(d.i64_eqz(d.get('candidates'))),
       h.popLsb('candidates', 'psq'),
       d.set('pt', h.getBoard(d.get('psq'))),
@@ -573,7 +604,7 @@ function addEvalFuncs(b) {
     ['wAtkCnt', T_I32], ['wAtkWt', T_I32], ['bAtkCnt', T_I32], ['bAtkWt', T_I32],
     ['hits', T_I32], ['kf', T_I32], ['df', T_I32], ['ff', T_I32], ['danger', T_I32],
     ['sameP', T_I32], ['kScale', T_I32],
-    ['allOcc', T_I64], ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['tMask', T_I64]
+    ['allOcc', T_I64], ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['tMask', T_I64], ['pieces', T_I64]
   ], () => d.seq(
     d.set('mg', d.i32(0)),
     d.set('eg', d.i32(0)),
@@ -590,9 +621,10 @@ function addEvalFuncs(b) {
     d.set('bKZone', d.i64_or(d.get('bKZone'), d.i64_shl(d.get('bKZone'), d.i64(8n)))),
 
     // White pieces
+    d.set('pieces', d.gget('wNonPawn')),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('wmc')), d.add(d.get('i'), d.i32(1)),
-      d.set('t', h.ld32A(M.evalWPieceTypes, d.get('i'))),
-      d.set('sq', h.ld32A(M.evalWPieceSqs, d.get('i'))),
+      h.popLsb('pieces', 'sq'),
+      d.set('t', h.getBoard(d.get('sq'))),
       d.set('f', d.and(d.get('sq'), d.i32(7))),
       d.set('r', d.shr(d.get('sq'), d.i32(3))),
       d.if_(d.eq(d.get('t'), d.i32(2)), [
@@ -719,9 +751,10 @@ function addEvalFuncs(b) {
     ),
 
     // Black pieces
+    d.set('pieces', d.gget('bNonPawn')),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('bmc')), d.add(d.get('i'), d.i32(1)),
-      d.set('t', h.ld32A(M.evalBPieceTypes, d.get('i'))),
-      d.set('sq', h.ld32A(M.evalBPieceSqs, d.get('i'))),
+      h.popLsb('pieces', 'sq'),
+      d.set('t', d.neg(h.getBoard(d.get('sq')))),
       d.set('f', d.and(d.get('sq'), d.i32(7))),
       d.set('r', d.shr(d.get('sq'), d.i32(3))),
       d.if_(d.eq(d.get('t'), d.i32(2)), [
@@ -1131,10 +1164,10 @@ function addEvalFuncs(b) {
     ['wRaw', T_I32], ['bRaw', T_I32], ['wpc', T_I32], ['bpc', T_I32],
     ['wMinorsHome', T_I32], ['bMinorsHome', T_I32], ['wQueenSq', T_I32], ['bQueenSq', T_I32],
     ['wBSq', T_I32], ['bBSq', T_I32],
-    ['wmc', T_I32], ['bmc', T_I32], ['sq', T_I32], ['t', T_I32], ['pIdx', T_I32],
+    ['wmc', T_I32], ['bmc', T_I32], ['pIdx', T_I32],
     ['wFiles', T_I32], ['bFiles', T_I32], ['rawDiff', T_I32], ['tradedPhase', T_I32], ['adj', T_I32],
     ['clampedPhase', T_I32], ['tempo', T_I32], ['tradeBias', T_I32], ['ocb', T_I32],
-    ['bits', T_I64], ['wPawnAtk', T_I64], ['bPawnAtk', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
+    ['wPawnAtk', T_I64], ['bPawnAtk', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
     ['scaleF', T_F64], ['tapered', T_I32]
   ], () => d.seq(
     d.set('cacheIdx', h.evalCacheIdx()),
@@ -1169,56 +1202,8 @@ function addEvalFuncs(b) {
       d.i64_shru(d.i64_and(d.gget('bPawns'), d.i64(NOT_H_64)), d.i64(7n))
     )),
 
-    d.set('wMinorsHome', d.i32(0)),
-    d.set('bMinorsHome', d.i32(0)),
-    d.set('wQueenSq', d.i32(-1)),
-    d.set('bQueenSq', d.i32(-1)),
-    d.set('wBSq', d.i32(-1)),
-    d.set('bBSq', d.i32(-1)),
-    d.set('wmc', d.i32(0)),
-    d.set('bmc', d.i32(0)),
-
-    d.set('bits', d.gget('wNonPawn')),
-    d.while_(d.eqz(d.i64_eqz(d.get('bits'))),
-      h.popLsb('bits', 'sq'),
-      d.set('t', h.getBoard(d.get('sq'))),
-      d.if_(d.lt(d.get('wmc'), d.i32(16)), [
-        h.st32A(M.evalWPieceSqs, d.get('wmc'), d.get('sq')),
-        h.st32A(M.evalWPieceTypes, d.get('wmc'), d.get('t')),
-        d.set('wmc', d.add(d.get('wmc'), d.i32(1)))
-      ]),
-      d.if_(d.eq(d.get('t'), d.i32(3)), [d.set('wBSq', d.get('sq'))]),
-      d.if_(d.and(d.eq(d.get('t'), d.i32(2)), d.or(d.eq(d.get('sq'), d.i32(1)), d.eq(d.get('sq'), d.i32(6)))), [
-        d.set('wMinorsHome', d.add(d.get('wMinorsHome'), d.i32(1)))
-      ], [
-        d.if_(d.and(d.eq(d.get('t'), d.i32(3)), d.or(d.eq(d.get('sq'), d.i32(2)), d.eq(d.get('sq'), d.i32(5)))), [
-          d.set('wMinorsHome', d.add(d.get('wMinorsHome'), d.i32(1)))
-        ], [
-          d.if_(d.eq(d.get('t'), d.i32(5)), [d.set('wQueenSq', d.get('sq'))])
-        ])
-      ])
-    ),
-
-    d.set('bits', d.gget('bNonPawn')),
-    d.while_(d.eqz(d.i64_eqz(d.get('bits'))),
-      h.popLsb('bits', 'sq'),
-      d.set('t', d.neg(h.getBoard(d.get('sq')))),
-      d.if_(d.lt(d.get('bmc'), d.i32(16)), [
-        h.st32A(M.evalBPieceSqs, d.get('bmc'), d.get('sq')),
-        h.st32A(M.evalBPieceTypes, d.get('bmc'), d.get('t')),
-        d.set('bmc', d.add(d.get('bmc'), d.i32(1)))
-      ]),
-      d.if_(d.eq(d.get('t'), d.i32(3)), [d.set('bBSq', d.get('sq'))]),
-      d.if_(d.and(d.eq(d.get('t'), d.i32(2)), d.or(d.eq(d.get('sq'), d.i32(57)), d.eq(d.get('sq'), d.i32(62)))), [
-        d.set('bMinorsHome', d.add(d.get('bMinorsHome'), d.i32(1)))
-      ], [
-        d.if_(d.and(d.eq(d.get('t'), d.i32(3)), d.or(d.eq(d.get('sq'), d.i32(58)), d.eq(d.get('sq'), d.i32(61)))), [
-          d.set('bMinorsHome', d.add(d.get('bMinorsHome'), d.i32(1)))
-        ], [
-          d.if_(d.eq(d.get('t'), d.i32(5)), [d.set('bQueenSq', d.get('sq'))])
-        ])
-      ])
-    ),
+    d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
+    d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
 
     // Mopup branch
     d.if_(d.or(
@@ -1233,6 +1218,13 @@ function addEvalFuncs(b) {
       ]),
       d.ret(d.get('val'))
     ]),
+
+    d.set('wQueenSq', d.call('queenSquare', d.i32(5), h.getPCnt(d.i32(5)), d.i32(WHITE_QUEEN_HINT))),
+    d.set('bQueenSq', d.call('queenSquare', d.i32(-5), h.getPCnt(d.i32(12)), d.i32(BLACK_QUEEN_HINT))),
+    d.set('wMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(1)), d.i32(2)), d.eq(h.getBoard(d.i32(6)), d.i32(2))),
+      d.add(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.eq(h.getBoard(d.i32(5)), d.i32(3))))),
+    d.set('bMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(57)), d.i32(-2)), d.eq(h.getBoard(d.i32(62)), d.i32(-2))),
+      d.add(d.eq(h.getBoard(d.i32(58)), d.i32(-3)), d.eq(h.getBoard(d.i32(61)), d.i32(-3))))),
 
     // Pawn structure TT
     d.set('pIdx', h.pawnTTIdx()),
@@ -1307,6 +1299,8 @@ function addEvalFuncs(b) {
       d.and(d.eq(h.getPCnt(d.i32(3)), d.i32(1)), d.eq(h.getPCnt(d.i32(10)), d.i32(1))),
       d.and(d.eqz(h.getPCnt(d.i32(2))), d.eqz(h.getPCnt(d.i32(9))))
     ), [
+      d.set('wBSq', d.call('lastPieceSquare', d.i32(3))),
+      d.set('bBSq', d.call('lastPieceSquare', d.i32(-3))),
       d.set('ocb', d.ne(
         d.and(d.add(d.and(d.get('wBSq'), d.i32(7)), d.shr(d.get('wBSq'), d.i32(3))), d.i32(1)),
         d.and(d.add(d.and(d.get('bBSq'), d.i32(7)), d.shr(d.get('bBSq'), d.i32(3))), d.i32(1))

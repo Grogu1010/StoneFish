@@ -408,6 +408,15 @@ const dsl = {
   v128Load: (addr, offset) => ({
     op: 'simd', kind: 'v128.load', opcode: 0, args: [[addr, T_I32]], immediates: [2, ...lebU(offset)], retType: T_V128
   }),
+  i8x16Splat: operand => ({
+    op: 'simd', kind: 'i8x16.splat', opcode: 0x0f, args: [[operand, T_I32]], immediates: [], retType: T_V128
+  }),
+  i8x16Equal: (a, b) => ({
+    op: 'simd', kind: 'i8x16.eq', opcode: 0x23, args: [[a, T_V128], [b, T_V128]], immediates: [], retType: T_V128
+  }),
+  i8x16Mask: operand => ({
+    op: 'simd', kind: 'i8x16.bitmask', opcode: 0x64, args: [[operand, T_V128]], immediates: [], retType: T_I32
+  }),
   i32x4Splat: operand => ({
     op: 'simd', kind: 'i32x4.splat', opcode: 0x11, args: [[operand, T_I32]], immediates: [], retType: T_V128
   }),
