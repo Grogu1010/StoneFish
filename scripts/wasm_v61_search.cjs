@@ -106,12 +106,9 @@ function addSearchFuncs(b) {
 
   // 2. hasNonPawnMaterial(s) -> i32
   b.addFunc('hasNonPawnMaterial', [['s', T_I32]], T_I32, [], () =>
-    d.ifVal(
-      d.eq(d.get('s'), d.i32(1)),
-      T_I32,
-      d.gt(d.add(d.add(h.getPCnt(d.i32(2)), h.getPCnt(d.i32(3))), d.add(h.getPCnt(d.i32(4)), h.getPCnt(d.i32(5)))), d.i32(0)),
-      d.gt(d.add(d.add(h.getPCnt(d.i32(9)), h.getPCnt(d.i32(10))), d.add(h.getPCnt(d.i32(11)), h.getPCnt(d.i32(12)))), d.i32(0))
-    )
+    d.eqz(d.i64_eqz(d.ifVal(
+      d.eq(d.get('s'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn')
+    )))
   );
 
   // 3. isInsufficientMaterial() -> i32
@@ -388,17 +385,17 @@ function addSearchFuncs(b) {
 
   // 8. pickNextMove(ply, start, count) -> i32
   b.addFunc('pickNextMove', [['ply', T_I32], ['start', T_I32], ['count', T_I32]], T_I32, [
-    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['tm', T_I32]
+    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['better', T_I32], ['tm', T_I32]
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('bestIdx', d.get('start')),
     d.set('bestSc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('start')))),
     d.for_('i', d.add(d.get('start'), d.i32(1)), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
       d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
-      d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
-        d.set('bestSc', d.get('sc')),
-        d.set('bestIdx', d.get('i'))
-      ])
+      // A strict comparison keeps the original tie order.
+      d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),
+      d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),
+      d.set('bestIdx', d.select(d.get('i'), d.get('bestIdx'), d.get('better')))
     ),
     d.if_(d.ne(d.get('bestIdx'), d.get('start')), [
       d.set('tm', h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('start')))),
@@ -1461,9 +1458,7 @@ function addSearchFuncs(b) {
     d.gset('nullPly', d.i32(-1)),
     d.gset('rootHistLen', d.get('rhCount')),
     d.if_(d.ge(d.get('rhCount'), d.i32(8)), [
-      d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(2048)), d.add(d.get('i'), d.i32(1)),
-        h.st8A(M.rootHistHashValid, d.get('i'), d.i32(0))
-      ),
+      d.memoryClear(M.rootHistHashValid, 2048),
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('rhCount')), d.add(d.get('i'), d.i32(1)),
         d.set('pKey', h.ld64A(M.rootHistHash, d.get('i'))),
         d.set('idx', h.hashMix32(d.get('pKey'), 2047)),
@@ -1486,7 +1481,8 @@ function addSearchFuncs(b) {
 
   // 17. prepareSearch() -> rootLen
   b.addFunc('prepareSearch', [], T_I32, [
-    ['rootCount', T_I32], ['rootInCheck', T_I32], ['rLen', T_I32], ['i', T_I32], ['m', T_I32]
+    ['rootCount', T_I32], ['rootInCheck', T_I32], ['rLen', T_I32], ['i', T_I32], ['m', T_I32],
+    ['historyWord', T_I64], ['historySigns', T_I64]
   ], () => d.seq(
     d.gset('evalCacheEnabled', d.i32(1)),
     d.gset('rootSide', d.gget('side')),
@@ -1517,15 +1513,19 @@ function addSearchFuncs(b) {
       ),
       d.gset('searchAge', d.i32(1))
     ]),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(64)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.killer1, d.get('i'), d.i32(0)),
-      h.st32A(M.killer2, d.get('i'), d.i32(0))
-    ),
+    d.memoryClear(M.killer1, 64 * 4),
+    d.memoryClear(M.killer2, 64 * 4),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
       h.st32A(M.historyTable, d.get('i'), d.div(h.ld32A(M.historyTable, d.get('i')), d.i32(4)))
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152)), d.add(d.get('i'), d.i32(1)),
-      h.st16A(M.contHist, d.get('i'), d.shr(h.ld16sA(M.contHist, d.get('i')), d.i32(2)))
+    // Arithmetic shift on four signed 16-bit history entries at a time.
+    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152 / 4)), d.add(d.get('i'), d.i32(1)),
+      d.set('historyWord', h.ld64A(M.contHist, d.get('i'))),
+      d.set('historySigns', d.i64_and(d.get('historyWord'), d.i64(BigInt.asIntN(64, 0x8000800080008000n)))),
+      h.st64A(M.contHist, d.get('i'), d.i64_or(
+        d.i64_and(d.i64_shru(d.get('historyWord'), d.i64(2n)), d.i64(0x3fff3fff3fff3fffn)),
+        d.i64_or(d.get('historySigns'), d.i64_shru(d.get('historySigns'), d.i64(1n)))
+      ))
     ),
     h.st64A(M.repPathHash, d.i32(0), d.gget('hash')),
     d.get('rLen')
@@ -1718,18 +1718,10 @@ function addSearchFuncs(b) {
       d.st8(h.addr24(M.ttTable, d.get('i')), d.i32(0), 19),
       d.st16(h.addr24(M.ttTable, d.get('i')), d.i32(0), 20)
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.PAWN_TT_SIZE)), d.add(d.get('i'), d.i32(1)),
-      h.st8A(M.pawnTTValid, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.historyTable, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152)), d.add(d.get('i'), d.i32(1)),
-      h.st16A(M.contHist, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(4096)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.counterMoves, d.get('i'), d.i32(0))
-    )
+    d.memoryClear(M.pawnTTValid, M.PAWN_TT_SIZE),
+    d.memoryClear(M.historyTable, 8192 * 4),
+    d.memoryClear(M.contHist, 49152 * 2),
+    d.memoryClear(M.counterMoves, 4096 * 4)
   ), true);
 
   // 22. perftNode(depth, ply) -> i64 & perft(depth) -> i64 for verification
