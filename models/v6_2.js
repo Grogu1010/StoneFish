@@ -512,6 +512,7 @@
 
     const startTime = performance.now();
     const searchDeadline = startTime + maxTimeMs;
+    const fixedWork = reduceRootMoves && options?.fixedWork === true;
 
     W.orderRootMoves(phase);
 
@@ -526,8 +527,9 @@
 
     for (let depth = 1; depth <= targetDepth; depth += 1) {
       const curNodes = W.getNodeCount();
+      if (fixedWork && curNodes >= hardNodeLimit) break;
       const breakFrac = depth <= 7 ? 0.88 : 0.82;
-      if (depth >= 5 && (curNodes >= softNodeLimit || performance.now() >= startTime + maxTimeMs * breakFrac)) {
+      if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && performance.now() >= startTime + maxTimeMs * breakFrac))) {
         break;
       }
 
@@ -557,7 +559,8 @@
         const margin = 20 + Math.min(18, Math.abs(prevScore - prevPrevScore));
         const floor = prevScore - margin;
         const probeDepth = Math.min(targetDepth, depth + 2);
-        const remainingNodes = Math.max(2048, Math.floor((searchDeadline - performance.now()) * estNodesPerMs));
+        const remainingNodes = Math.max(2048, fixedWork ? hardNodeLimit - curNodes
+          : Math.floor((searchDeadline - performance.now()) * estNodesPerMs));
         const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));
         const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);
         if (bound >= floor) {
@@ -586,19 +589,19 @@
       let aborted = false;
 
       while (true) {
-        const now = performance.now();
+        const now = fixedWork ? 0 : performance.now();
         const remMs = searchDeadline - now;
-        if (remMs <= 0) {
+        if (fixedWork ? W.getNodeCount() >= hardNodeLimit : remMs <= 0) {
           aborted = true;
           break;
         }
         const nodesBefore = W.getNodeCount();
-        const timeBudgetNodes = Math.max(2048, Math.floor(remMs * estNodesPerMs * 1.15));
+        const timeBudgetNodes = fixedWork ? hardNodeLimit : Math.max(2048, Math.floor(remMs * estNodesPerMs * 1.15));
         const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
 
         aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
 
-        const dt = performance.now() - now;
+        const dt = fixedWork ? 0 : performance.now() - now;
         const dn = W.getNodeCount() - nodesBefore;
         if (dt >= 0.4 && dn >= 400) {
           const instRate = Math.min(3500, Math.max(100, dn / dt));
@@ -704,6 +707,12 @@
     globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false, nativeWasm } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared, nativeWasm);
   }
   globalScope.getStonefishV62Move = getStonefishV62Move;
+  if (reduceRootMoves) {
+    globalScope.stonefishV62ResetSearch = function() {
+      W.clearSearchTables();
+      W.clearEvalCache();
+    };
+  }
   globalScope.stonefishV62EvaluateRaw = function(game) {
     loadFromGame(game, 0, undefined, reduceRootMoves);
     return W.evaluate();

@@ -192,7 +192,8 @@ code = code.replace('    let completedDepth = 0;', '    let completedDepth = 0;\
   '        const margin = 20 + Math.min(18, Math.abs(prevScore - prevPrevScore));',
   '        const floor = prevScore - margin;',
   '        const probeDepth = Math.min(targetDepth, depth + 2);',
-  '        const remainingNodes = Math.max(2048, Math.floor((searchDeadline - performance.now()) * estNodesPerMs));',
+  '        const remainingNodes = Math.max(2048, fixedWork ? hardNodeLimit - curNodes',
+  '          : Math.floor((searchDeadline - performance.now()) * estNodesPerMs));',
   '        const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));',
   '        const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);',
   '        if (bound >= floor) {',
@@ -219,6 +220,25 @@ code = code.replace('    let completedDepth = 0;', '    let completedDepth = 0;\
 ].join('\n'))
   .replace('      prevScore = iterBestScore;', '      prevScore = iterBestScore;\n      scoreFloor = null;\n      lastFullDepth = depth;')
   .replace('      score: prevScore,', '      score: scoreFloor === null ? prevScore : null,\n      ...(scoreFloor === null ? {} : { scoreFloor }),');
+
+// In fixed-work mode, the clock records elapsed time only. The same
+// native search, aspiration iterations, and root verification still run.
+code = code
+  .replace('    const searchDeadline = startTime + maxTimeMs;', '    const searchDeadline = startTime + maxTimeMs;\n    const fixedWork = reduceRootMoves && options?.fixedWork === true;')
+  .replace('curNodes >= softNodeLimit || performance.now()', 'curNodes >= softNodeLimit || (!fixedWork && performance.now()')
+  .replace('>= startTime + maxTimeMs * breakFrac)) {', '>= startTime + maxTimeMs * breakFrac))) {')
+  .replace('      const curNodes = W.getNodeCount();', '      const curNodes = W.getNodeCount();\n      if (fixedWork && curNodes >= hardNodeLimit) break;')
+  .replace('        const now = performance.now();', '        const now = fixedWork ? 0 : performance.now();')
+  .replace('        if (remMs <= 0) {', '        if (fixedWork ? W.getNodeCount() >= hardNodeLimit : remMs <= 0) {')
+  .replace('        const timeBudgetNodes = Math.max(2048, Math.floor(remMs * estNodesPerMs * 1.15));', '        const timeBudgetNodes = fixedWork ? hardNodeLimit : Math.max(2048, Math.floor(remMs * estNodesPerMs * 1.15));')
+  .replace('        const dt = performance.now() - now;', '        const dt = fixedWork ? 0 : performance.now() - now;')
+  .replace('  globalScope.stonefishV62EvaluateRaw =', `  if (reduceRootMoves) {
+    globalScope.stonefishV62ResetSearch = function() {
+      W.clearSearchTables();
+      W.clearEvalCache();
+    };
+  }
+  globalScope.stonefishV62EvaluateRaw =`);
 
 // v6.3 supplies its own depth, time, node limits and draw score. Its
 // search does not use the finalist policy that consumes the ARMX plan.
