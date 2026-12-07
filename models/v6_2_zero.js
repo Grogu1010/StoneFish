@@ -79,21 +79,31 @@
     const queen = type === 1 ? buildThreePieceTable(5) : null;
     const rook = type === 1 ? buildThreePieceTable(4) : null;
     const values = new Int8Array(1 << 19);
-    const kingSteps = Array.from({ length: 64 }, (_, from) =>
-      Array.from({ length: 64 }, (_, to) => to)
-        .filter(to => to !== from && kingDistance(from, to) === 1)
-    );
+    const kingClose = new Uint8Array(64 * 64);
+    const kingSteps = Array.from({ length: 64 }, () => []);
+    const sliderTargets = Array.from({ length: 64 }, () => []);
+    const attacks = new Uint8Array(64 * 64 * 64);
+    for (let from = 0; from < 64; from += 1) {
+      for (let to = 0; to < 64; to += 1) {
+        const df = (to & 7) - (from & 7);
+        const dr = (to >> 3) - (from >> 3);
+        const distance = Math.max(Math.abs(df), Math.abs(dr));
+        if (distance <= 1) kingClose[(from << 6) | to] = 1;
+        if (distance === 1) kingSteps[from].push(to);
 
-    function attacks(from, to, blocker) {
-      const df = (to & 7) - (from & 7);
-      const dr = (to >> 3) - (from >> 3);
-      if (type === 1) return dr === 1 && Math.abs(df) === 1;
-      if (df !== 0 && dr !== 0 && (type === 4 || Math.abs(df) !== Math.abs(dr))) return false;
-      const step = Math.sign(df) + 8 * Math.sign(dr);
-      for (let square = from + step; square !== to; square += step) {
-        if (square === blocker) return false;
+        const attackIndex = (from << 12) | (to << 6);
+        if (type === 1) {
+          if (dr === 1 && Math.abs(df) === 1) attacks.fill(1, attackIndex, attackIndex + 64);
+        } else if (df === 0 || dr === 0 || (type === 5 && Math.abs(df) === Math.abs(dr))) {
+          attacks.fill(1, attackIndex, attackIndex + 64);
+          if (from === to) continue;
+          sliderTargets[from].push(to);
+          const step = Math.sign(df) + 8 * Math.sign(dr);
+          for (let square = from + step; square !== to; square += step) {
+            attacks[attackIndex | square] = 0;
+          }
+        }
       }
-      return true;
     }
 
     // Cache the legal edges once. Position indices encode the extra piece,
@@ -105,16 +115,16 @@
         for (let defender = 0; defender < 64; defender += 1) {
           const index = threePieceIndex(piece, attacker, defender, false);
           offsets[index] = edges.length;
-          if (piece === attacker || piece === defender || kingDistance(attacker, defender) <= 1
+          if (piece === attacker || piece === defender || kingClose[(attacker << 6) | defender]
             || (type === 1 && (piece < 8 || piece >= 56))) {
             offsets[index + 1] = edges.length;
             continue;
           }
 
-          const check = attacks(piece, defender, attacker);
+          const check = attacks[(piece << 12) | (defender << 6) | attacker];
           if (!check) {
             for (const target of kingSteps[attacker]) {
-              if (target !== piece && kingDistance(target, defender) > 1) {
+              if (target !== piece && !kingClose[(target << 6) | defender]) {
                 edges.push(threePieceIndex(piece, target, defender, true));
               }
             }
@@ -133,9 +143,10 @@
                 }
               }
             } else {
-              for (let target = 0; target < 64; target += 1) {
-                if (target !== piece && target !== attacker && target !== defender
-                  && attacks(piece, target, attacker) && attacks(piece, target, defender)) {
+              for (const target of sliderTargets[piece]) {
+                const attackIndex = (piece << 12) | (target << 6);
+                if (target !== attacker && target !== defender
+                  && attacks[attackIndex | attacker] && attacks[attackIndex | defender]) {
                   edges.push(threePieceIndex(target, attacker, defender, true));
                 }
               }
@@ -144,9 +155,9 @@
 
           offsets[index + 1] = edges.length;
           for (const target of kingSteps[defender]) {
-            if (kingDistance(attacker, target) <= 1) continue;
+            if (kingClose[(attacker << 6) | target]) continue;
             if (target === piece) edges.push(-1); // Capturing leaves bare kings.
-            else if (!attacks(piece, target, attacker)) {
+            else if (!attacks[(piece << 12) | (target << 6) | attacker]) {
               edges.push(threePieceIndex(piece, attacker, target, false));
             }
           }
@@ -187,10 +198,6 @@
 
     threePieceTables.set(type, values);
     return values;
-  }
-
-  function kingDistance(a, b) {
-    return Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3)));
   }
 
   function threePieceIndex(piece, attacker, defender, defending) {
