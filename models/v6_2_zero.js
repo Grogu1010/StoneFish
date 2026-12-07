@@ -109,15 +109,24 @@
     // Cache the legal edges once. Position indices encode the extra piece,
     // attacking king, defending king and whether the defender is to move.
     const offsets = new Uint32Array(values.length + 1);
-    const edges = [];
+    let edges = new Int32Array(values.length);
+    let edgeCount = 0;
+    function addEdge(child) {
+      if (edgeCount === edges.length) {
+        const larger = new Int32Array(edges.length * 2);
+        larger.set(edges);
+        edges = larger;
+      }
+      edges[edgeCount++] = child;
+    }
     for (let piece = 0; piece < 64; piece += 1) {
       for (let attacker = 0; attacker < 64; attacker += 1) {
         for (let defender = 0; defender < 64; defender += 1) {
           const index = threePieceIndex(piece, attacker, defender, false);
-          offsets[index] = edges.length;
+          offsets[index] = edgeCount;
           if (piece === attacker || piece === defender || kingClose[(attacker << 6) | defender]
             || (type === 1 && (piece < 8 || piece >= 56))) {
-            offsets[index + 1] = edges.length;
+            offsets[index + 1] = edgeCount;
             continue;
           }
 
@@ -125,7 +134,7 @@
           if (!check) {
             for (const target of kingSteps[attacker]) {
               if (target !== piece && !kingClose[(target << 6) | defender]) {
-                edges.push(threePieceIndex(piece, target, defender, true));
+                addEdge(threePieceIndex(piece, target, defender, true));
               }
             }
             if (type === 1) {
@@ -134,11 +143,11 @@
                 if (target >= 56) {
                   // Minor promotions cannot force mate against a bare king.
                   const next = threePieceIndex(target, attacker, defender, true);
-                  edges.push(-1 - Math.max(queen[next], rook[next]));
+                  addEdge(-1 - Math.max(queen[next], rook[next]));
                 } else {
-                  edges.push(threePieceIndex(target, attacker, defender, true));
+                  addEdge(threePieceIndex(target, attacker, defender, true));
                   if (piece < 16 && target + 8 !== attacker && target + 8 !== defender) {
-                    edges.push(threePieceIndex(target + 8, attacker, defender, true));
+                    addEdge(threePieceIndex(target + 8, attacker, defender, true));
                   }
                 }
               }
@@ -147,53 +156,79 @@
                 const attackIndex = (piece << 12) | (target << 6);
                 if (target !== attacker && target !== defender
                   && attacks[attackIndex | attacker] && attacks[attackIndex | defender]) {
-                  edges.push(threePieceIndex(target, attacker, defender, true));
+                  addEdge(threePieceIndex(target, attacker, defender, true));
                 }
               }
             }
           }
 
-          offsets[index + 1] = edges.length;
+          offsets[index + 1] = edgeCount;
           for (const target of kingSteps[defender]) {
             if (kingClose[(attacker << 6) | target]) continue;
-            if (target === piece) edges.push(-1); // Capturing leaves bare kings.
+            if (target === piece) addEdge(-1); // Capturing leaves bare kings.
             else if (!attacks[(piece << 12) | (target << 6) | attacker]) {
-              edges.push(threePieceIndex(piece, attacker, target, false));
+              addEdge(threePieceIndex(piece, attacker, target, false));
             }
           }
-          if (check && edges.length === offsets[index + 1]) values[index + 1] = 1;
+          if (check && edgeCount === offsets[index + 1]) values[index + 1] = 1;
         }
       }
     }
-    offsets[values.length] = edges.length;
+    offsets[values.length] = edgeCount;
 
-    // Work backwards from checkmate, one ply at a time. An attacker needs
-    // one winning continuation. A defender must have no escape to a draw.
-    // A value of zero means draw, otherwise it encodes distance to mate + 1.
-    for (let distance = 2; distance <= 101; distance += 1) {
-      let changed = false;
-      for (let index = 0; index < values.length; index += 1) {
-        const end = offsets[index + 1];
-        if (values[index] || offsets[index] === end) continue;
-        const defending = (index & 1) !== 0;
-        let won = defending;
-        for (let edge = offsets[index]; edge < end; edge += 1) {
-          const next = edges[edge];
-          const value = next < 0 ? -1 - next : values[next];
-          const childWin = value > 0 && value < distance;
-          if (childWin !== defending) {
-            won = childWin;
-            break;
-          }
-        }
-        if (won) {
-          values[index] = distance;
-          changed = true;
+    // Index predecessors so each newly solved position visits only its parents.
+    // A zero value remains a draw, otherwise the value is distance to mate + 1.
+    const reverseOffsets = new Uint32Array(values.length + 1);
+    const remaining = new Uint8Array(values.length);
+    const layers = Array.from({ length: 102 }, () => []);
+    const promotions = Array.from({ length: 101 }, () => []);
+    for (let index = 0; index < values.length; index += 1) {
+      if (values[index]) layers[1].push(index);
+      const start = offsets[index];
+      const end = offsets[index + 1];
+      if (index & 1) remaining[index] = end - start;
+      for (let edge = start; edge < end; edge += 1) {
+        const child = edges[edge];
+        if (child >= 0) reverseOffsets[child + 1] += 1;
+        else {
+          const distance = -1 - child;
+          if (distance > 0 && distance < promotions.length) promotions[distance].push(index);
         }
       }
-      // Pawn promotions lead into separately solved tables, so a layer
-      // with no new pawn wins can still be followed by winning layers.
-      if (!changed && type !== 1) break;
+    }
+    for (let index = 1; index < reverseOffsets.length; index += 1) {
+      reverseOffsets[index] += reverseOffsets[index - 1];
+    }
+    const predecessors = new Uint32Array(reverseOffsets[values.length]);
+    const write = reverseOffsets.slice(0, values.length);
+    for (let index = 0; index < values.length; index += 1) {
+      for (let edge = offsets[index]; edge < offsets[index + 1]; edge += 1) {
+        const child = edges[edge];
+        if (child >= 0) predecessors[write[child]++] = index;
+      }
+    }
+
+    for (let distance = 1; distance < 101; distance += 1) {
+      const nextDistance = distance + 1;
+      const nextLayer = layers[nextDistance];
+      // Promotion edges already have a distance from the queen or rook table.
+      for (const index of promotions[distance]) {
+        if (values[index]) continue;
+        values[index] = nextDistance;
+        nextLayer.push(index);
+      }
+      for (const child of layers[distance]) {
+        const end = reverseOffsets[child + 1];
+        for (let edge = reverseOffsets[child]; edge < end; edge += 1) {
+          const parent = predecessors[edge];
+          if (values[parent]) continue;
+          // One winning reply is enough for the attacker. All replies
+          // must lose for the defender, including any capture-to-draw.
+          if ((parent & 1) && --remaining[parent] !== 0) continue;
+          values[parent] = nextDistance;
+          nextLayer.push(parent);
+        }
+      }
     }
 
     threePieceTables.set(type, values);

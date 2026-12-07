@@ -268,6 +268,13 @@ class WasmModuleBuilder {
           code.push(node.opcode, node.align, ...lebU(node.offset || 0));
           return T_VOID;
         }
+        case 'memoryFill': {
+          expectType(emitNode(node.addr), T_I32, 'memory.fill address');
+          code.push(0x41, 0); // Zero byte.
+          expectType(emitNode(node.size), T_I32, 'memory.fill size');
+          code.push(0xfc, 11, 0);
+          return T_VOID;
+        }
         case 'unop': {
           expectType(emitNode(node.a), node.argType, node.kind);
           code.push(node.opcode);
@@ -391,6 +398,7 @@ const dsl = {
   tee: (name, val) => ({ op: 'tee', name, val }),
   gget: (name) => ({ op: 'gget', name }),
   gset: (name, val) => ({ op: 'gset', name, val }),
+  memoryClear: (addr, size) => ({ op: 'memoryFill', addr: { op: 'i32', val: addr }, size: { op: 'i32', val: size } }),
   select: (a, b, cond) => ({ op: 'select', a, b, cond }),
   if_: (cond, thenB, elseB = null, resType = T_VOID) => ({
     op: 'if',

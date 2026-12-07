@@ -24,6 +24,12 @@ function contBaseExpr(prevMoveExpr) {
   );
 }
 
+// WASM i32.and evaluates both operands. Use a conditional for expensive,
+// read-only predicates that have no effect when the first condition fails.
+function andThen(condition, predicate) {
+  return d.ifVal(condition, T_I32, predicate, d.i32(0));
+}
+
 function drawAtPly() {
   return d.ifVal(
     d.ifVal(d.ge(d.gget('halfmove'), d.i32(4)), T_I32,
@@ -106,12 +112,9 @@ function addSearchFuncs(b) {
 
   // 2. hasNonPawnMaterial(s) -> i32
   b.addFunc('hasNonPawnMaterial', [['s', T_I32]], T_I32, [], () =>
-    d.ifVal(
-      d.eq(d.get('s'), d.i32(1)),
-      T_I32,
-      d.gt(d.add(d.add(h.getPCnt(d.i32(2)), h.getPCnt(d.i32(3))), d.add(h.getPCnt(d.i32(4)), h.getPCnt(d.i32(5)))), d.i32(0)),
-      d.gt(d.add(d.add(h.getPCnt(d.i32(9)), h.getPCnt(d.i32(10))), d.add(h.getPCnt(d.i32(11)), h.getPCnt(d.i32(12)))), d.i32(0))
-    )
+    d.eqz(d.i64_eqz(d.ifVal(
+      d.eq(d.get('s'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn')
+    )))
   );
 
   // 3. isInsufficientMaterial() -> i32
@@ -388,17 +391,17 @@ function addSearchFuncs(b) {
 
   // 8. pickNextMove(ply, start, count) -> i32
   b.addFunc('pickNextMove', [['ply', T_I32], ['start', T_I32], ['count', T_I32]], T_I32, [
-    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['tm', T_I32]
+    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['better', T_I32], ['tm', T_I32]
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('bestIdx', d.get('start')),
     d.set('bestSc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('start')))),
     d.for_('i', d.add(d.get('start'), d.i32(1)), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
       d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
-      d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
-        d.set('bestSc', d.get('sc')),
-        d.set('bestIdx', d.get('i'))
-      ])
+      // A strict comparison keeps the original tie order.
+      d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),
+      d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),
+      d.set('bestIdx', d.select(d.get('i'), d.get('bestIdx'), d.get('better')))
     ),
     d.if_(d.ne(d.get('bestIdx'), d.get('start')), [
       d.set('tm', h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('start')))),
@@ -701,16 +704,21 @@ function addSearchFuncs(b) {
     ]),
     d.if_(d.and(d.get('lazyStandPatOnly'), d.eqz(d.get('filtered'))), [d.ret(d.get('alpha'))]),
 
-    d.call('scoreMoves', d.get('ply'), d.get('filtered'), d.get('ttBestQ'), d.i32(0), d.i32(1)),
+    d.if_(d.gt(d.get('filtered'), d.i32(0)), [
+      d.call('scoreMoves', d.get('ply'), d.get('filtered'), d.get('ttBestQ'), d.i32(0), d.i32(1))
+    ]),
     d.set('legalCount', d.i32(0)),
     d.set('bestQScore', d.ifVal(d.eqz(d.get('inCheck')), T_I32, d.get('standPat'), d.i32(-INF))),
     d.set('bestQMove', d.i32(0)),
     h.st64A(M.repPathHash, d.get('ply'), d.gget('hash')),
 
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('filtered')), d.add(d.get('i'), d.i32(1)),
-      d.set('m', d.call('pickNextMove', d.get('ply'), d.get('i'), d.get('filtered'))),
-      d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
-      d.if_(d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ge(d.get('sc'), d.i32(0))), [
+    d.blockL('qCapturesDone', [
+      d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('filtered')), d.add(d.get('i'), d.i32(1)),
+        d.set('m', d.call('pickNextMove', d.get('ply'), d.get('i'), d.get('filtered'))),
+        d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
+        // The picker yields the highest remaining score. Outside check,
+        // every capture after the first negative score would also be skipped.
+        d.brIfL('qCapturesDone', d.and(d.eqz(d.get('inCheck')), d.lt(d.get('sc'), d.i32(0)))),
         d.if_(d.call('makeMove', d.get('m'), d.get('ply'), d.get('inCheck')), [
           d.set('legalCount', d.add(d.get('legalCount'), d.i32(1))),
           d.set('score', d.neg(d.call('qsearch', d.neg(d.get('beta')), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.sub(d.get('qDepth'), d.i32(1))))),
@@ -729,8 +737,8 @@ function addSearchFuncs(b) {
             d.if_(d.gt(d.get('score'), d.get('alpha')), [d.set('alpha', d.get('score'))])
           ])
         ])
-      ])
-    ),
+      )
+    ]),
 
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.eqz(d.get('legalCount'))), [d.ret(d.add(d.i32(-MATE_SCORE), d.get('ply')))]),
     d.if_(d.and(
@@ -984,7 +992,7 @@ function addSearchFuncs(b) {
     h.st64A(M.repPathHash, d.get('ply'), d.gget('hash')),
 
     // Stage 1: TT move
-    d.if_(d.and(d.ne(d.get('ttBest'), d.i32(0)), d.call('isPseudoLegal', d.get('ttBest'))), [
+    d.if_(andThen(d.ne(d.get('ttBest'), d.i32(0)), d.call('isPseudoLegal', d.get('ttBest'))), [
       d.if_(d.call('makeMove', d.get('ttBest'), d.get('ply'), d.get('inCheck')), [
         d.set('triedTT', d.get('ttBest')),
         d.set('legalMoves', d.i32(1)),
@@ -1104,22 +1112,22 @@ function addSearchFuncs(b) {
 
     d.if_(d.eqz(d.get('cutoff')), [
       d.set('qLen', d.i32(0)),
-      d.if_(d.and(d.and(d.ne(d.get('k1'), d.i32(0)), d.ne(d.get('k1'), d.get('triedTT'))),
-        d.and(d.eqz(d.and(d.get('k1'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('k1')))), [
+      d.if_(andThen(d.and(d.ne(d.get('k1'), d.i32(0)), d.ne(d.get('k1'), d.get('triedTT'))),
+        andThen(d.eqz(d.and(d.get('k1'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('k1')))), [
         d.set('triedK1', d.get('k1')),
         h.st32A(M.moveBuf, d.add(d.get('base'), d.get('qLen')), d.get('k1')),
         h.st32A(M.scoreBuf, d.add(d.get('base'), d.get('qLen')), d.i32(40000000)),
         d.set('qLen', d.add(d.get('qLen'), d.i32(1)))
       ]),
-      d.if_(d.and(d.and(d.ne(d.get('k2'), d.i32(0)), d.and(d.ne(d.get('k2'), d.get('triedTT')), d.ne(d.get('k2'), d.get('triedK1')))),
-        d.and(d.eqz(d.and(d.get('k2'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('k2')))), [
+      d.if_(andThen(d.and(d.ne(d.get('k2'), d.i32(0)), d.and(d.ne(d.get('k2'), d.get('triedTT')), d.ne(d.get('k2'), d.get('triedK1')))),
+        andThen(d.eqz(d.and(d.get('k2'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('k2')))), [
         d.set('triedK2', d.get('k2')),
         h.st32A(M.moveBuf, d.add(d.get('base'), d.get('qLen')), d.get('k2')),
         h.st32A(M.scoreBuf, d.add(d.get('base'), d.get('qLen')), d.i32(35000000)),
         d.set('qLen', d.add(d.get('qLen'), d.i32(1)))
       ]),
-      d.if_(d.and(d.and(d.ne(d.get('cm'), d.i32(0)), d.and(d.ne(d.get('cm'), d.get('triedTT')), d.and(d.ne(d.get('cm'), d.get('triedK1')), d.ne(d.get('cm'), d.get('triedK2'))))),
-        d.and(d.eqz(d.and(d.get('cm'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('cm')))), [
+      d.if_(andThen(d.and(d.ne(d.get('cm'), d.i32(0)), d.and(d.ne(d.get('cm'), d.get('triedTT')), d.and(d.ne(d.get('cm'), d.get('triedK1')), d.ne(d.get('cm'), d.get('triedK2'))))),
+        andThen(d.eqz(d.and(d.get('cm'), d.i32(0x1F8000))), d.call('isPseudoLegal', d.get('cm')))), [
         d.set('triedCM', d.get('cm')),
         h.st32A(M.moveBuf, d.add(d.get('base'), d.get('qLen')), d.get('cm')),
         h.st32A(M.scoreBuf, d.add(d.get('base'), d.get('qLen')), d.i32(30000000)),
@@ -1170,7 +1178,7 @@ function addSearchFuncs(b) {
                 d.or(d.eq(d.get('m'), d.get('triedK2')), d.eq(d.get('m'), d.get('triedCM')))))),
 
             d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-            d.brIfL('qNext', d.and(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),
+            d.brIfL('qNext', andThen(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),
               d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m'))))),
 
             d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
@@ -1461,9 +1469,7 @@ function addSearchFuncs(b) {
     d.gset('nullPly', d.i32(-1)),
     d.gset('rootHistLen', d.get('rhCount')),
     d.if_(d.ge(d.get('rhCount'), d.i32(8)), [
-      d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(2048)), d.add(d.get('i'), d.i32(1)),
-        h.st8A(M.rootHistHashValid, d.get('i'), d.i32(0))
-      ),
+      d.memoryClear(M.rootHistHashValid, 2048),
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('rhCount')), d.add(d.get('i'), d.i32(1)),
         d.set('pKey', h.ld64A(M.rootHistHash, d.get('i'))),
         d.set('idx', h.hashMix32(d.get('pKey'), 2047)),
@@ -1486,7 +1492,8 @@ function addSearchFuncs(b) {
 
   // 17. prepareSearch() -> rootLen
   b.addFunc('prepareSearch', [], T_I32, [
-    ['rootCount', T_I32], ['rootInCheck', T_I32], ['rLen', T_I32], ['i', T_I32], ['m', T_I32]
+    ['rootCount', T_I32], ['rootInCheck', T_I32], ['rLen', T_I32], ['i', T_I32], ['m', T_I32],
+    ['historyWord', T_I64], ['historySigns', T_I64]
   ], () => d.seq(
     d.gset('evalCacheEnabled', d.i32(1)),
     d.gset('rootSide', d.gget('side')),
@@ -1517,15 +1524,19 @@ function addSearchFuncs(b) {
       ),
       d.gset('searchAge', d.i32(1))
     ]),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(64)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.killer1, d.get('i'), d.i32(0)),
-      h.st32A(M.killer2, d.get('i'), d.i32(0))
-    ),
+    d.memoryClear(M.killer1, 64 * 4),
+    d.memoryClear(M.killer2, 64 * 4),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
       h.st32A(M.historyTable, d.get('i'), d.div(h.ld32A(M.historyTable, d.get('i')), d.i32(4)))
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152)), d.add(d.get('i'), d.i32(1)),
-      h.st16A(M.contHist, d.get('i'), d.shr(h.ld16sA(M.contHist, d.get('i')), d.i32(2)))
+    // Arithmetic shift on four signed 16-bit history entries at a time.
+    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152 / 4)), d.add(d.get('i'), d.i32(1)),
+      d.set('historyWord', h.ld64A(M.contHist, d.get('i'))),
+      d.set('historySigns', d.i64_and(d.get('historyWord'), d.i64(BigInt.asIntN(64, 0x8000800080008000n)))),
+      h.st64A(M.contHist, d.get('i'), d.i64_or(
+        d.i64_and(d.i64_shru(d.get('historyWord'), d.i64(2n)), d.i64(0x3fff3fff3fff3fffn)),
+        d.i64_or(d.get('historySigns'), d.i64_shru(d.get('historySigns'), d.i64(1n)))
+      ))
     ),
     h.st64A(M.repPathHash, d.i32(0), d.gget('hash')),
     d.get('rLen')
@@ -1619,9 +1630,11 @@ function addSearchFuncs(b) {
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'))))
         ], [
           d.set('reduction', d.i32(0)),
-          d.if_(d.and(d.get('reduceRootMoves'), d.and(d.eqz(d.get('rootInCheck')),
-            d.and(d.ge(d.get('depth'), d.i32(9)), d.and(d.ge(d.get('i'), d.i32(2)),
-              d.and(d.eqz(d.and(d.get('m'), d.i32(0x1f8000))), d.eqz(d.call('moveProbablyChecks', d.get('m')))))))),
+          d.if_(andThen(
+            d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
+              d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.i32(2))),
+                d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
+            d.eqz(d.call('moveProbablyChecks', d.get('m')))),
             [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m')))),
           d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
@@ -1718,18 +1731,10 @@ function addSearchFuncs(b) {
       d.st8(h.addr24(M.ttTable, d.get('i')), d.i32(0), 19),
       d.st16(h.addr24(M.ttTable, d.get('i')), d.i32(0), 20)
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.PAWN_TT_SIZE)), d.add(d.get('i'), d.i32(1)),
-      h.st8A(M.pawnTTValid, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.historyTable, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152)), d.add(d.get('i'), d.i32(1)),
-      h.st16A(M.contHist, d.get('i'), d.i32(0))
-    ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(4096)), d.add(d.get('i'), d.i32(1)),
-      h.st32A(M.counterMoves, d.get('i'), d.i32(0))
-    )
+    d.memoryClear(M.pawnTTValid, M.PAWN_TT_SIZE),
+    d.memoryClear(M.historyTable, 8192 * 4),
+    d.memoryClear(M.contHist, 49152 * 2),
+    d.memoryClear(M.counterMoves, 4096 * 4)
   ), true);
 
   // 22. perftNode(depth, ply) -> i64 & perft(depth) -> i64 for verification

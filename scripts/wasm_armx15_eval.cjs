@@ -313,9 +313,9 @@ function addEvalFuncs(b) {
     d.set('bkf0', d.gget('bk')),
     d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
 
-    d.set('wKingRay', d.eqz(d.i64_eqz(d.i64_and(d.i64_or(h.ld64A(M.DIAG_MASK, d.get('wkf0')), h.ld64A(M.ORTH_MASK, d.get('wkf0'))), d.gget('bNonPawn'))))),
+    d.set('wKingRay', d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.QUEEN_MASK, d.get('wkf0')), d.gget('bNonPawn'))))),
     d.set('wQueenRay', d.and(d.ge(d.get('wQueenSq'), d.i32(0)),
-      d.eqz(d.i64_eqz(d.i64_and(d.i64_or(h.ld64A(M.DIAG_MASK, d.get('wQueenSq')), h.ld64A(M.ORTH_MASK, d.get('wQueenSq'))), d.gget('bNonPawn')))))),
+      d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.QUEEN_MASK, d.get('wQueenSq')), d.gget('bNonPawn')))))),
 
     d.if_(d.and(d.gt(d.get('bmc'), d.i32(0)), d.or(d.get('wKingRay'), d.get('wQueenRay'))), [
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('bmc')), d.add(d.get('i'), d.i32(1)),
@@ -373,9 +373,9 @@ function addEvalFuncs(b) {
       )
     ]),
 
-    d.set('bKingRay', d.eqz(d.i64_eqz(d.i64_and(d.i64_or(h.ld64A(M.DIAG_MASK, d.get('bkf0')), h.ld64A(M.ORTH_MASK, d.get('bkf0'))), d.gget('wNonPawn'))))),
+    d.set('bKingRay', d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.QUEEN_MASK, d.get('bkf0')), d.gget('wNonPawn'))))),
     d.set('bQueenRay', d.and(d.ge(d.get('bQueenSq'), d.i32(0)),
-      d.eqz(d.i64_eqz(d.i64_and(d.i64_or(h.ld64A(M.DIAG_MASK, d.get('bQueenSq')), h.ld64A(M.ORTH_MASK, d.get('bQueenSq'))), d.gget('wNonPawn')))))),
+      d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.QUEEN_MASK, d.get('bQueenSq')), d.gget('wNonPawn')))))),
 
     d.if_(d.and(d.gt(d.get('wmc'), d.i32(0)), d.or(d.get('bKingRay'), d.get('bQueenRay'))), [
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('wmc')), d.add(d.get('i'), d.i32(1)),

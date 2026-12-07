@@ -8,7 +8,7 @@
 // - Exact static evaluation parity with Stonefish_v6, indexed repetition history, and
 //   fast epoch-stamped evaluation cache.
 
-(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables) {
+(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables, nativeWasm) {
   'use strict';
 
   const MATE_BOUND = 29000;
@@ -86,7 +86,7 @@
     return out;
   }
 
-  const wasmModule = sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64));
+  const wasmModule = nativeWasm ? new WebAssembly.Module(decodeWasmBase64(nativeWasm)) : (sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64)));
   const wasmInst = new WebAssembly.Instance(wasmModule, {});
   const W = wasmInst.exports;
   const memBuf = W.memory.buffer;
@@ -701,7 +701,7 @@
     const shared = { wasmModule, data: memU8.slice(M_MG_VAL, 0x10000),
       pieceHi: Z_PIECE_HI, pieceLo: Z_PIECE_LO, castleHi: Z_CASTLE_HI, castleLo: Z_CASTLE_LO,
       epHi: Z_EP_HI, epLo: Z_EP_LO, sideHi: Z_SIDE_HI, sideLo: Z_SIDE_LO };
-    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared);
+    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false, nativeWasm } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared, nativeWasm);
   }
   globalScope.getStonefishV62Move = getStonefishV62Move;
   globalScope.stonefishV62EvaluateRaw = function(game) {

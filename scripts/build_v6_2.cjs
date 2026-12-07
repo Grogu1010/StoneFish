@@ -6,14 +6,16 @@ const { buildArmx15WasmBytes } = require('./build_v6_1_armx15_wasm.cjs');
 
 const root = path.resolve(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'models', 'v6_1.js'), 'utf8');
-const wasmBytes = buildArmx15WasmBytes();
-const wasmB64 = Buffer.from(wasmBytes).toString('base64');
+const v62Path = path.join(root, 'models', 'v6_2.js');
+const v63Path = path.join(root, 'models', 'v6_3.js');
+const wasmMarker = /\/\* __WASM_B64_START__ \*\/ '([^']*)'/;
+const v62Wasm = fs.readFileSync(v62Path, 'utf8').match(wasmMarker)?.[1];
+if (!v62Wasm) throw new Error('Could not locate the released v6.2 WASM binary.');
+const v63Wasm = buildArmx15WasmBytes();
+const v63WasmB64 = Buffer.from(v63Wasm).toString('base64');
 
-let code = source.replace(
-  /const WASM_B64 = \/\* __WASM_B64_START__ \*\/ '[^']*'/,
-  "const WASM_B64 = /* __WASM_B64_START__ */ '" + wasmB64 + "' /* __WASM_B64_END__ */"
-);
-if (code === source) throw new Error('Could not inject the generated ARMX 1.5 WASM module.');
+let code = source.replace(wasmMarker, "/* __WASM_B64_START__ */ '" + v62Wasm + "' /* __WASM_B64_END__ */");
+if (code === source) throw new Error('Could not inject the released v6.2 WASM binary.');
 
 const origPlan = [
   '    let armx11Plan = null;',
@@ -154,13 +156,13 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables, nativeWasm)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
     '    const shared = { wasmModule, data: memU8.slice(M_MG_VAL, 0x10000),',
     '      pieceHi: Z_PIECE_HI, pieceLo: Z_PIECE_LO, castleHi: Z_CASTLE_HI, castleLo: Z_CASTLE_LO,',
     '      epHi: Z_EP_HI, epLo: Z_EP_LO, sideHi: Z_SIDE_HI, sideLo: Z_SIDE_LO };',
-    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared);',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false, nativeWasm } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared, nativeWasm);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -228,7 +230,7 @@ code = code.replace(
 // Factories reuse the compiled module and immutable static tables. Each
 // instance keeps separate WASM memory, including its own reduction table.
 code = code
-  .replace('  const wasmBytes = decodeWasmBase64(WASM_B64);', '  const wasmModule = sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64));')
+  .replace('  const wasmBytes = decodeWasmBase64(WASM_B64);', '  const wasmModule = nativeWasm ? new WebAssembly.Module(decodeWasmBase64(nativeWasm)) : (sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64)));')
   .replace('new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), {})', 'new WebAssembly.Instance(wasmModule, {})')
   .replace(/const Z_(PIECE|CASTLE|EP)_(HI|LO) = new Int32Array/g, (_, table, word) =>
     'const Z_' + table + '_' + word + ' = sharedTables?.' + table.toLowerCase()
@@ -309,11 +311,15 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables, nativeWasm)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');
 }
 
-fs.writeFileSync(path.join(root, 'models', 'v6_2.js'), code, 'utf8');
-console.log('Generated standalone Stonefish_v6.2 engine (' + code.length + ' characters; WASM ' + wasmBytes.length + ' bytes).');
+const v63Source = fs.readFileSync(v63Path, 'utf8');
+if (!wasmMarker.test(v63Source)) throw new Error('Could not locate the v6.3 WASM marker.');
+const v63Code = v63Source.replace(wasmMarker, "/* __WASM_B64_START__ */ '" + v63WasmB64 + "'");
+fs.writeFileSync(v62Path, code, 'utf8');
+fs.writeFileSync(v63Path, v63Code, 'utf8');
+console.log('Generated Stonefish v6.2 wrapper and v6.3 native engine (WASM ' + v63Wasm.length + ' bytes).');

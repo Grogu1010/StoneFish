@@ -23,6 +23,36 @@ function emitPushPromos(idxVar, from, to, cap) {
   );
 }
 
+function emitCastlingMoves() {
+  return d.if_(d.gget('castling'), [d.if_(d.eq(d.get('us'), d.i32(1)), [
+    emitCastlingForSide(4, 1, 0)
+  ], [
+    emitCastlingForSide(60, -1, 2)
+  ])]);
+}
+
+function emitCastlingForSide(king, side, rightsShift) {
+  const attacked = square => d.call('isSquareAttacked', d.i32(square), d.i32(-side));
+  const directions = [
+    { right: 1, rook: king + 3, through: king + 1, to: king + 2, empty: 0x60, flag: 4 },
+    { right: 2, rook: king - 4, through: king - 1, to: king - 2, empty: 0x0e, flag: 8 }
+  ];
+  const occupied = d.i64_or(d.gget('wOcc'), d.gget('bOcc'));
+  const moves = directions.map(({ right, rook, through, to, empty, flag }) => {
+    const hasRight = d.ne(d.and(d.gget('castling'), d.i32(right << rightsShift)), d.i32(0));
+    const rookPresent = d.eq(h.getBoard(d.i32(rook)), d.i32(side * 4));
+    const path = d.i64(BigInt(empty) << BigInt(king - 4));
+    const pathClear = d.i64_eqz(d.i64_and(occupied, path));
+    // Occupied paths and missing rights need no attack checks.
+    const safe = d.ifVal(attacked(king), T_I32, d.i32(0),
+      d.ifVal(attacked(through), T_I32, d.i32(0), d.eqz(attacked(to))));
+    return d.if_(d.and(hasRight, d.and(rookPresent, pathClear)), [
+      d.if_(safe, [emitPushMove('idx', d.i32(king), d.i32(to), d.i32(6), d.i32(0), d.i32(0), d.i32(flag))])
+    ]);
+  });
+  return d.if_(d.eq(d.get('from'), d.i32(king)), moves);
+}
+
 function firstBlockerSq(dirExpr, blockersExpr) {
   return d.ifVal(
     d.eqz(d.and(dirExpr, d.i32(1))),
@@ -59,31 +89,33 @@ function emitSliderChecks(firstDirection, attacker) {
 function addMovegenFuncs(b) {
   // 1. isSquareAttacked(sq, bySide) -> i32 (0 or 1)
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
-    ['baseIdx', T_I32], ['kn', T_I32], ['oppK', T_I32],
+    ['white', T_I32], ['counts', T_I32], ['kn', T_I32], ['oppK', T_I32],
     ['bs', T_I32], ['rs', T_I32], ['qs', T_I32], ['nsq', T_I32], ['p', T_I32],
     ['oppNp', T_I64], ['allOcc', T_I64], ['nMask', T_I64], ['ray', T_I64], ['blk', T_I64]
   ], () => d.seq(
+    d.set('white', d.eq(d.get('bySide'), d.i32(1))),
     // Pawns via precomputed reverse-attack bitboards
     d.if_(d.eqz(d.i64_eqz(d.i64_and(
-      d.ifVal(d.eq(d.get('bySide'), d.i32(1)), T_I64,
+      d.ifVal(d.get('white'), T_I64,
         h.ld64A(M.W_PAWN_ATK_TO, d.get('sq')),
         h.ld64A(M.B_PAWN_ATK_TO, d.get('sq'))),
-      d.ifVal(d.eq(d.get('bySide'), d.i32(1)), T_I64, d.gget('wPawns'), d.gget('bPawns'))
+      d.ifVal(d.get('white'), T_I64, d.gget('wPawns'), d.gget('bPawns'))
     ))), [d.ret(d.i32(1))]),
 
     // King via bitboard lookup (before oppNp === 0 bailout, since kings are excluded from oppNp)
-    d.set('oppK', d.ifVal(d.eq(d.get('bySide'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('oppK', d.ifVal(d.get('white'), T_I32, d.gget('wk'), d.gget('bk'))),
     d.if_(d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.KING_ATK, d.get('sq')), d.bit64(d.get('oppK'))))), [d.ret(d.i32(1))]),
 
     // Fast bailout if attacker has no knights/bishops/rooks/queens (crucial in endgames)
-    d.set('oppNp', d.ifVal(d.eq(d.get('bySide'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
+    d.set('oppNp', d.ifVal(d.get('white'), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
     d.if_(d.i64_eqz(d.get('oppNp')), [d.ret(d.i32(0))]),
 
-    d.set('baseIdx', d.ifVal(d.eq(d.get('bySide'), d.i32(1)), T_I32, d.i32(0), d.i32(7))),
+    // Four adjacent count bytes encode knight, bishop, rook and queen.
+    d.set('counts', d.ld32(d.select(d.i32(M.pieceCnt + 2), d.i32(M.pieceCnt + 9), d.get('white')), 0)),
 
     // Knights
     d.set('nMask', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('oppNp'))),
-    d.if_(d.and(d.eqz(d.i64_eqz(d.get('nMask'))), d.gt(h.getPCnt(d.add(d.get('baseIdx'), d.i32(2))), d.i32(0))), [
+    d.if_(d.and(d.eqz(d.i64_eqz(d.get('nMask'))), d.ne(d.and(d.get('counts'), d.i32(0x000000FF)), d.i32(0))), [
       d.set('kn', d.shl(d.get('bySide'), d.i32(1))),
       d.while_(d.eqz(d.i64_eqz(d.get('nMask'))),
         h.popLsb('nMask', 'nsq'),
@@ -99,7 +131,7 @@ function addMovegenFuncs(b) {
 
     // Diagonal sliders
     d.if_(d.and(
-      d.gt(d.add(h.getPCnt(d.add(d.get('baseIdx'), d.i32(3))), h.getPCnt(d.add(d.get('baseIdx'), d.i32(5)))), d.i32(0)),
+      d.ne(d.and(d.get('counts'), d.i32(0xFF00FF00)), d.i32(0)),
       d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.DIAG_MASK, d.get('sq')), d.get('oppNp'))))
     ), [
       d.set('bs', d.mul(d.get('bySide'), d.i32(3))),
@@ -108,7 +140,7 @@ function addMovegenFuncs(b) {
 
     // Orthogonal sliders
     d.if_(d.and(
-      d.gt(d.add(h.getPCnt(d.add(d.get('baseIdx'), d.i32(4))), h.getPCnt(d.add(d.get('baseIdx'), d.i32(5)))), d.i32(0)),
+      d.ne(d.and(d.get('counts'), d.i32(0xFFFF0000)), d.i32(0)),
       d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.ORTH_MASK, d.get('sq')), d.get('oppNp'))))
     ), [
       d.set('rs', d.shl(d.get('bySide'), d.i32(2))),
@@ -328,8 +360,10 @@ function addMovegenFuncs(b) {
   b.addFunc('generatePseudoMoves', [['ply', T_I32], ['capturesOnly', T_I32]], T_I32, [
     ['idx', T_I32], ['startIdx', T_I32], ['us', T_I32], ['promoRank', T_I32], ['pawnStart', T_I32], ['step', T_I32],
     ['from', T_I32], ['to', T_I32], ['one', T_I32], ['two', T_I32], ['type', T_I32], ['file', T_I32], ['rank', T_I32],
-    ['t', T_I32], ['cap', T_I32], ['dStart', T_I32], ['dEnd', T_I32], ['dir', T_I32], ['df', T_I32], ['dr', T_I32], ['f', T_I32], ['r', T_I32],
-    ['bits', T_I64], ['tMask', T_I64], ['cMask', T_I64]
+    ['t', T_I32], ['cap', T_I32], ['dStart', T_I32], ['dEnd', T_I32], ['dir', T_I32],
+    ['rayBase', T_I32], ['blocker', T_I32], ['backwards', T_I32],
+    ['bits', T_I64], ['tMask', T_I64], ['cMask', T_I64],
+    ['allOcc', T_I64], ['ray', T_I64], ['blocked', T_I64]
   ], () => d.seq(
     d.if_(d.get('capturesOnly'), [d.ret(d.call('generateCaptures', d.get('ply')))]),
     d.set('startIdx', d.shl(d.get('ply'), d.i32(8))),
@@ -338,6 +372,7 @@ function addMovegenFuncs(b) {
     d.set('promoRank', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(7), d.i32(0))),
     d.set('pawnStart', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(1), d.i32(6))),
     d.set('step', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(8), d.i32(-8))),
+    d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
     d.set('tMask', d.not64(d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I64, d.gget('wOcc'), d.gget('bOcc')))),
     d.set('bits', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I64, d.gget('wOcc'), d.gget('bOcc'))),
 
@@ -412,74 +447,32 @@ function addMovegenFuncs(b) {
               d.set('t', d.abs32(h.getBoard(d.get('to')))),
               emitPushMove('idx', d.get('from'), d.get('to'), d.i32(6), d.get('t'), d.i32(0), d.i32(0))
             ),
-            d.if_(d.and(d.eq(d.get('us'), d.i32(1)), d.eq(d.get('from'), d.i32(4))), [
-              d.if_(d.and(
-                d.and(d.ne(d.and(d.gget('castling'), d.i32(1)), d.i32(0)), d.eq(h.getBoard(d.i32(7)), d.i32(4))),
-                d.and(d.and(d.eqz(h.getBoard(d.i32(5))), d.eqz(h.getBoard(d.i32(6)))),
-                  d.and(d.eqz(d.call('isSquareAttacked', d.i32(4), d.i32(-1))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(5), d.i32(-1))),
-                      d.eqz(d.call('isSquareAttacked', d.i32(6), d.i32(-1))))))
-              ), [
-                emitPushMove('idx', d.i32(4), d.i32(6), d.i32(6), d.i32(0), d.i32(0), d.i32(4))
-              ]),
-              d.if_(d.and(
-                d.and(d.ne(d.and(d.gget('castling'), d.i32(2)), d.i32(0)), d.eq(h.getBoard(d.i32(0)), d.i32(4))),
-                d.and(d.and(d.eqz(h.getBoard(d.i32(1))), d.and(d.eqz(h.getBoard(d.i32(2))), d.eqz(h.getBoard(d.i32(3))))),
-                  d.and(d.eqz(d.call('isSquareAttacked', d.i32(4), d.i32(-1))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(3), d.i32(-1))),
-                      d.eqz(d.call('isSquareAttacked', d.i32(2), d.i32(-1))))))
-              ), [
-                emitPushMove('idx', d.i32(4), d.i32(2), d.i32(6), d.i32(0), d.i32(0), d.i32(8))
-              ])
-            ], [
-              d.if_(d.and(d.eq(d.get('us'), d.i32(-1)), d.eq(d.get('from'), d.i32(60))), [
-                d.if_(d.and(
-                  d.and(d.ne(d.and(d.gget('castling'), d.i32(4)), d.i32(0)), d.eq(h.getBoard(d.i32(63)), d.i32(-4))),
-                  d.and(d.and(d.eqz(h.getBoard(d.i32(61))), d.eqz(h.getBoard(d.i32(62)))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(60), d.i32(1))),
-                      d.and(d.eqz(d.call('isSquareAttacked', d.i32(61), d.i32(1))),
-                        d.eqz(d.call('isSquareAttacked', d.i32(62), d.i32(1))))))
-                ), [
-                  emitPushMove('idx', d.i32(60), d.i32(62), d.i32(6), d.i32(0), d.i32(0), d.i32(4))
-                ]),
-                d.if_(d.and(
-                  d.and(d.ne(d.and(d.gget('castling'), d.i32(8)), d.i32(0)), d.eq(h.getBoard(d.i32(56)), d.i32(-4))),
-                  d.and(d.and(d.eqz(h.getBoard(d.i32(57))), d.and(d.eqz(h.getBoard(d.i32(58))), d.eqz(h.getBoard(d.i32(59))))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(60), d.i32(1))),
-                      d.and(d.eqz(d.call('isSquareAttacked', d.i32(59), d.i32(1))),
-                        d.eqz(d.call('isSquareAttacked', d.i32(58), d.i32(1))))))
-                ), [
-                  emitPushMove('idx', d.i32(60), d.i32(58), d.i32(6), d.i32(0), d.i32(0), d.i32(8))
-                ])
-              ])
-            ])
+            emitCastlingMoves()
           ], [
             d.set('dStart', d.ifVal(d.eq(d.get('type'), d.i32(4)), T_I32, d.i32(4), d.i32(0))),
             d.set('dEnd', d.ifVal(d.eq(d.get('type'), d.i32(3)), T_I32, d.i32(4), d.i32(8))),
             d.for_('dir', d.get('dStart'), d.lt(d.get('dir'), d.get('dEnd')), d.add(d.get('dir'), d.i32(1)),
-              d.set('df', h.ld32A(M.ALL_DF, d.get('dir'))),
-              d.set('dr', h.ld32A(M.ALL_DR, d.get('dir'))),
-              d.set('f', d.add(d.get('file'), d.get('df'))),
-              d.set('r', d.add(d.get('rank'), d.get('dr'))),
-              d.blockL('slideDone', [
-                d.loopL('slideLp', [
-                  d.brIfL('slideDone', d.or(d.or(d.lt(d.get('f'), d.i32(0)), d.ge(d.get('f'), d.i32(8))),
-                    d.or(d.lt(d.get('r'), d.i32(0)), d.ge(d.get('r'), d.i32(8))))),
-                  d.set('to', d.or(d.shl(d.get('r'), d.i32(3)), d.get('f'))),
-                  d.set('t', h.getBoard(d.get('to'))),
-                  d.if_(d.eqz(d.get('t')), [
-                    emitPushMove('idx', d.get('from'), d.get('to'), d.get('type'), d.i32(0), d.i32(0), d.i32(0))
-                  ], [
-                    d.if_(d.eq(d.ifVal(d.gt(d.get('t'), d.i32(0)), T_I32, d.i32(1), d.i32(-1)), d.neg(d.get('us'))), [
-                      emitPushMove('idx', d.get('from'), d.get('to'), d.get('type'), d.abs32(d.get('t')), d.i32(0), d.i32(0))
-                    ]),
-                    d.brL('slideDone')
-                  ]),
-                  d.set('f', d.add(d.get('f'), d.get('df'))),
-                  d.set('r', d.add(d.get('r'), d.get('dr'))),
-                  d.brL('slideLp')
-                ])
-              ])
+              d.set('rayBase', d.shl(d.get('dir'), d.i32(6))),
+              d.set('ray', h.ld64A(M.RAY_BB, d.or(d.get('rayBase'), d.get('from')))),
+              d.set('blocked', d.i64_and(d.get('allOcc'), d.get('ray'))),
+              d.set('backwards', d.and(d.get('dir'), d.i32(1))),
+              d.if_(d.eqz(d.i64_eqz(d.get('blocked'))), [
+                d.set('blocker', firstBlockerSq(d.get('dir'), d.get('blocked'))),
+                d.set('ray', d.i64_xor(d.get('ray'),
+                  h.ld64A(M.RAY_BB, d.or(d.get('rayBase'), d.get('blocker')))))
+              ]),
+              d.set('ray', d.i64_and(d.get('ray'), d.get('tMask'))),
+              // Pop nearest first in either direction to preserve move order.
+              d.while_(d.eqz(d.i64_eqz(d.get('ray'))),
+                d.if_(d.get('backwards'), [
+                  d.set('to', d.sub(d.i32(63), d.clz64(d.get('ray')))),
+                  d.set('ray', d.i64_xor(d.get('ray'), d.bit64(d.get('to'))))
+                ], [
+                  h.popLsb('ray', 'to')
+                ]),
+                d.set('t', d.abs32(h.getBoard(d.get('to')))),
+                emitPushMove('idx', d.get('from'), d.get('to'), d.get('type'), d.get('t'), d.i32(0), d.i32(0))
+              )
             )
           ])
         ])
@@ -536,47 +529,7 @@ function addMovegenFuncs(b) {
               h.popLsb('cMask', 'to'),
               emitPushMove('idx', d.get('from'), d.get('to'), d.i32(6), d.i32(0), d.i32(0), d.i32(0))
             ),
-            d.if_(d.and(d.eq(d.get('us'), d.i32(1)), d.eq(d.get('from'), d.i32(4))), [
-              d.if_(d.and(
-                d.and(d.ne(d.and(d.gget('castling'), d.i32(1)), d.i32(0)), d.eq(h.getBoard(d.i32(7)), d.i32(4))),
-                d.and(d.and(d.eqz(h.getBoard(d.i32(5))), d.eqz(h.getBoard(d.i32(6)))),
-                  d.and(d.eqz(d.call('isSquareAttacked', d.i32(4), d.i32(-1))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(5), d.i32(-1))),
-                      d.eqz(d.call('isSquareAttacked', d.i32(6), d.i32(-1))))))
-              ), [
-                emitPushMove('idx', d.i32(4), d.i32(6), d.i32(6), d.i32(0), d.i32(0), d.i32(4))
-              ]),
-              d.if_(d.and(
-                d.and(d.ne(d.and(d.gget('castling'), d.i32(2)), d.i32(0)), d.eq(h.getBoard(d.i32(0)), d.i32(4))),
-                d.and(d.and(d.eqz(h.getBoard(d.i32(1))), d.and(d.eqz(h.getBoard(d.i32(2))), d.eqz(h.getBoard(d.i32(3))))),
-                  d.and(d.eqz(d.call('isSquareAttacked', d.i32(4), d.i32(-1))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(3), d.i32(-1))),
-                      d.eqz(d.call('isSquareAttacked', d.i32(2), d.i32(-1))))))
-              ), [
-                emitPushMove('idx', d.i32(4), d.i32(2), d.i32(6), d.i32(0), d.i32(0), d.i32(8))
-              ])
-            ], [
-              d.if_(d.and(d.eq(d.get('us'), d.i32(-1)), d.eq(d.get('from'), d.i32(60))), [
-                d.if_(d.and(
-                  d.and(d.ne(d.and(d.gget('castling'), d.i32(4)), d.i32(0)), d.eq(h.getBoard(d.i32(63)), d.i32(-4))),
-                  d.and(d.and(d.eqz(h.getBoard(d.i32(61))), d.eqz(h.getBoard(d.i32(62)))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(60), d.i32(1))),
-                      d.and(d.eqz(d.call('isSquareAttacked', d.i32(61), d.i32(1))),
-                        d.eqz(d.call('isSquareAttacked', d.i32(62), d.i32(1))))))
-                ), [
-                  emitPushMove('idx', d.i32(60), d.i32(62), d.i32(6), d.i32(0), d.i32(0), d.i32(4))
-                ]),
-                d.if_(d.and(
-                  d.and(d.ne(d.and(d.gget('castling'), d.i32(8)), d.i32(0)), d.eq(h.getBoard(d.i32(56)), d.i32(-4))),
-                  d.and(d.and(d.eqz(h.getBoard(d.i32(57))), d.and(d.eqz(h.getBoard(d.i32(58))), d.eqz(h.getBoard(d.i32(59))))),
-                    d.and(d.eqz(d.call('isSquareAttacked', d.i32(60), d.i32(1))),
-                      d.and(d.eqz(d.call('isSquareAttacked', d.i32(59), d.i32(1))),
-                        d.eqz(d.call('isSquareAttacked', d.i32(58), d.i32(1))))))
-                ), [
-                  emitPushMove('idx', d.i32(60), d.i32(58), d.i32(6), d.i32(0), d.i32(0), d.i32(8))
-                ])
-              ])
-            ])
+            emitCastlingMoves()
           ], [
             d.set('dStart', d.ifVal(d.eq(d.get('type'), d.i32(4)), T_I32, d.i32(4), d.i32(0))),
             d.set('dEnd', d.ifVal(d.eq(d.get('type'), d.i32(3)), T_I32, d.i32(4), d.i32(8))),
@@ -999,6 +952,7 @@ function addMovegenFuncs(b) {
     ['from', T_I32], ['to', T_I32], ['piece', T_I32], ['promo', T_I32], ['flags', T_I32], ['us', T_I32],
     ['moving', T_I32], ['pFrom', T_I32], ['pTo', T_I32], ['capPiece', T_I32], ['ct', T_I32], ['ps', T_I32], ['ph', T_I32],
     ['myKingSq', T_I32], ['kIdx', T_I32], ['lt', T_I32],
+    ['oldCastle', T_I32], ['oldEp', T_I32],
     ['hKey', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppNp', T_I64], ['allOcc', T_I64]
   ], () => d.seq(
     d.set('from', d.and(d.get('m'), d.i32(63))),
@@ -1008,6 +962,8 @@ function addMovegenFuncs(b) {
     d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
     d.set('us', d.gget('side')),
 
+    d.set('oldCastle', d.gget('castling')),
+    d.set('oldEp', d.gget('ep')),
     h.st32A(M.undoState, d.get('ply'), d.or(d.gget('castling'), d.or(d.shl(d.add(d.gget('ep'), d.i32(1)), d.i32(4)), d.or(d.shl(d.gget('wk'), d.i32(11)), d.shl(d.gget('bk'), d.i32(17)))))),
     h.st32A(M.undoHalf, d.get('ply'), d.gget('halfmove')),
     h.st64A(M.undoHash, d.get('ply'), d.gget('hash')),
@@ -1020,9 +976,7 @@ function addMovegenFuncs(b) {
 
     d.set('moving', d.mul(d.get('us'), d.get('piece'))),
     d.set('hKey', d.i64_xor(d.gget('hash'),
-      d.i64_xor(h.ld64A(M.Z_CASTLE, d.gget('castling')),
-        d.i64_xor(h.ld64A(M.Z_EP, d.add(d.gget('ep'), d.i32(1))),
-          d.i64_xor(d.gget('zSide'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))))))),
+      d.i64_xor(d.gget('zSide'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))))),
 
     h.setBoard(d.get('from'), d.i32(0)),
     d.set('fromBit', d.bit64(d.get('from'))),
@@ -1055,7 +1009,9 @@ function addMovegenFuncs(b) {
 
     d.if_(d.or(d.ne(d.get('promo'), d.i32(0)), d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0))), [
       d.ret(d.call('makeSpecialMove', d.get('m'), d.get('ply'), d.get('from'), d.get('to'),
-        d.get('piece'), d.get('promo'), d.get('flags'), d.get('us'), d.get('hKey')))
+        d.get('piece'), d.get('promo'), d.get('flags'), d.get('us'),
+        d.i64_xor(d.get('hKey'), d.i64_xor(h.ld64A(M.Z_CASTLE, d.get('oldCastle')),
+          h.ld64A(M.Z_EP, d.add(d.get('oldEp'), d.i32(1)))))))
     ]),
 
     d.set('capPiece', h.getBoard(d.get('to'))),
@@ -1142,14 +1098,26 @@ function addMovegenFuncs(b) {
       d.gset('incEg', d.sub(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pTo')))))
     ]),
 
-    d.if_(d.or(d.eq(d.get('from'), d.i32(0)), d.eq(d.get('to'), d.i32(0))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~2)))]),
-    d.if_(d.or(d.eq(d.get('from'), d.i32(7)), d.eq(d.get('to'), d.i32(7))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~1)))]),
-    d.if_(d.or(d.eq(d.get('from'), d.i32(56)), d.eq(d.get('to'), d.i32(56))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~8)))]),
-    d.if_(d.or(d.eq(d.get('from'), d.i32(63)), d.eq(d.get('to'), d.i32(63))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~4)))]),
+    d.if_(d.gget('castling'), [
+      d.if_(d.or(d.eq(d.get('from'), d.i32(0)), d.eq(d.get('to'), d.i32(0))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~2)))]),
+      d.if_(d.or(d.eq(d.get('from'), d.i32(7)), d.eq(d.get('to'), d.i32(7))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~1)))]),
+      d.if_(d.or(d.eq(d.get('from'), d.i32(56)), d.eq(d.get('to'), d.i32(56))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~8)))]),
+      d.if_(d.or(d.eq(d.get('from'), d.i32(63)), d.eq(d.get('to'), d.i32(63))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~4)))])
+    ]),
 
     d.gset('ep', d.ifVal(d.ne(d.and(d.get('flags'), d.i32(1)), d.i32(0)), T_I32, d.shr(d.add(d.get('from'), d.get('to')), d.i32(1)), d.i32(-1))),
     d.gset('halfmove', d.ifVal(d.or(d.eq(d.get('piece'), d.i32(1)), d.ne(d.get('capPiece'), d.i32(0))), T_I32, d.i32(0), d.add(d.gget('halfmove'), d.i32(1)))),
-    d.gset('hash', d.i64_xor(d.get('hKey'), d.i64_xor(h.ld64A(M.Z_CASTLE, d.gget('castling')), h.ld64A(M.Z_EP, d.add(d.gget('ep'), d.i32(1)))))),
+    // The unchanged castling and en-passant keys cancel in a Zobrist XOR.
+    d.if_(d.ne(d.get('oldCastle'), d.gget('castling')), [
+      d.set('hKey', d.i64_xor(d.get('hKey'),
+        d.i64_xor(h.ld64A(M.Z_CASTLE, d.get('oldCastle')), h.ld64A(M.Z_CASTLE, d.gget('castling')))))
+    ]),
+    d.if_(d.ne(d.get('oldEp'), d.gget('ep')), [
+      d.set('hKey', d.i64_xor(d.get('hKey'), d.i64_xor(
+        h.ld64A(M.Z_EP, d.add(d.get('oldEp'), d.i32(1))),
+        h.ld64A(M.Z_EP, d.add(d.gget('ep'), d.i32(1))))))
+    ]),
+    d.gset('hash', d.get('hKey')),
     d.gset('side', d.neg(d.get('us'))),
 
     d.set('myKingSq', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
