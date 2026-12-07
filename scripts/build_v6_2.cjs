@@ -154,10 +154,13 @@ if (!code.includes('globalScope.getStonefishV62Move = getStonefishV62Move;')
 }
 
 code = code
-  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves)')
+  .replace('initStonefishV62(globalScope)', 'initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables)')
   .replace('  globalScope.getStonefishV62Move =', [
     '  if (exposeFactory) {',
-    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves);',
+    '    const shared = { wasmModule, data: memU8.slice(M_MG_VAL, 0x10000),',
+    '      pieceHi: Z_PIECE_HI, pieceLo: Z_PIECE_LO, castleHi: Z_CASTLE_HI, castleLo: Z_CASTLE_LO,',
+    '      epHi: Z_EP_HI, epLo: Z_EP_LO, sideHi: Z_SIDE_HI, sideLo: Z_SIDE_LO };',
+    '    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared);',
     '  }',
     '  globalScope.getStonefishV62Move ='
   ].join('\n'))
@@ -168,7 +171,7 @@ code = code
 
 code = code
   .replace('(Math.log(d) * Math.log(m)) / 1.95', '(Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)')
-  .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery)')
+  .replace('function loadFromGame(game, forceEvalCache)', 'function loadFromGame(game, forceEvalCache, drawRecovery, skipHistory)')
   .replace('  const M_ROOT_HIST_HASH = 0x5D200;', '  const M_ROOT_HIST_HASH = 0x5D200;\n  const M_ROOT_HIST_COUNTS = 0x63000;')
   .replace('    memI32[paramsBase + 5] = game.kingSq[-1];', '    memI32[paramsBase + 5] = game.kingSq[-1];\n    memI32[paramsBase + 9] = Number(!!exactRepetition);\n    memI32[paramsBase + 10] = Number(wideSearch || verifyLeadingMove || reduceRootMoves);\n    memI32[paramsBase + 11] = Number(!!reduceRootMoves);')
   .replace('if (!cnt || rhLen >= ROOT_HIST_MAX) continue;', 'if (!cnt || (!exactRepetition && drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;')
@@ -222,6 +225,55 @@ code = code.replace(
   "    if (!verifyLeadingMove && !reduceRootMoves && typeof armx15FullPlanSearch === 'function') {"
 );
 
+// Factories reuse the compiled module and immutable static tables. Each
+// instance keeps separate WASM memory, including its own reduction table.
+code = code
+  .replace('  const wasmBytes = decodeWasmBase64(WASM_B64);', '  const wasmModule = sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64));')
+  .replace('new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), {})', 'new WebAssembly.Instance(wasmModule, {})')
+  .replace(/const Z_(PIECE|CASTLE|EP)_(HI|LO) = new Int32Array/g, (_, table, word) =>
+    'const Z_' + table + '_' + word + ' = sharedTables?.' + table.toLowerCase()
+      + word[0] + word[1].toLowerCase() + ' ?? new Int32Array'
+  )
+  .replace('let Z_SIDE_HI = 0;', 'let Z_SIDE_HI = sharedTables?.sideHi ?? 0;')
+  .replace('let Z_SIDE_LO = 0;', 'let Z_SIDE_LO = sharedTables?.sideLo ?? 0;')
+  .replace('  (function initStaticWasmTables() {', '  if (sharedTables) memU8.set(sharedTables.data, M_MG_VAL);\n  else (function initStaticWasmTables() {')
+  .replace('    for (let d = 1; d < 32; d += 1) {', '  })();\n\n  if (!sharedTables || wideSearch) {\n    for (let d = 1; d < 32; d += 1) {')
+  .replace('  })();\n\n  const tmpHistBoard', '  }\n\n  const tmpHistBoard');
+
+// Position hashes depend only on the key. Keep the reusable part of root
+// history bounded, and still read counts and iteration order from the game.
+code = code
+  .replace('  const tmpHistBoard = new Int8Array(64);', '  const rootHistoryHashes = new Map();')
+  .replace(/        const s = key.charCodeAt\(0\)[\s\S]*?        memI32\[dst \+ 1\] = hi;/, `        let hashWords = rootHistoryHashes.get(key);
+        if (hashWords === undefined) {
+          const white = key.charCodeAt(0) === 119;
+          let hi = white ? 0 : Z_SIDE_HI;
+          let lo = white ? 0 : Z_SIDE_LO;
+          for (let sq = 0; sq < 64; sq += 1) {
+            const piece = key.charCodeAt(2 + sq) - 70;
+            if (piece) {
+              const index = (piece + 6) * 64 + sq;
+              hi ^= Z_PIECE_HI[index];
+              lo ^= Z_PIECE_LO[index];
+            }
+          }
+          const sep = key.indexOf('|', 67);
+          const castle = Number(key.slice(67, sep));
+          const ep = Number(key.slice(sep + 1)) + 1;
+          hashWords = [lo ^ Z_CASTLE_LO[castle] ^ Z_EP_LO[ep], hi ^ Z_CASTLE_HI[castle] ^ Z_EP_HI[ep]];
+          if (rootHistoryHashes.size >= ROOT_HIST_MAX * 2) rootHistoryHashes.clear();
+          rootHistoryHashes.set(key, hashWords);
+        }
+        const dst = rootHistBase + (rhLen << 1);
+        memI32[dst] = hashWords[0];
+        memI32[dst + 1] = hashWords[1];`);
+
+// Static evaluation does not consult repetition history. v6.3 immediately
+// loads the complete position, with current repetition counts, for search.
+code = code
+  .replace('if (game.positionCounts && game.positionCounts.size > 0)', 'if (!skipHistory && game.positionCounts && game.positionCounts.size > 0)')
+  .replace('    loadFromGame(game, 0);', '    loadFromGame(game, 0, undefined, reduceRootMoves);');
+
 const recoveryProbe = `
   // Exact-window root scores at a fixed budget, for the recovery policy.
   globalScope.stonefishV62ScoreMoves = function(game, depth, perMoveNodes, selectedMoves) {
@@ -257,7 +309,7 @@ const recoveryProbe = `
 `;
 code = code.replace('  return globalScope;', recoveryProbe + '  return globalScope;');
 
-if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves)')
+if (!code.includes('initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables)')
     || !code.includes('globalScope.createStonefishV62Engine =')
     || !code.includes('return globalScope;')) {
   throw new Error('Could not create the isolated v6.2 engine factory.');

@@ -8,7 +8,7 @@
 // - Exact static evaluation parity with Stonefish_v6, indexed repetition history, and
 //   fast epoch-stamped evaluation cache.
 
-(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves) {
+(function initStonefishV62(globalScope, exposeFactory, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, sharedTables) {
   'use strict';
 
   const MATE_BOUND = 29000;
@@ -86,8 +86,8 @@
     return out;
   }
 
-  const wasmBytes = decodeWasmBase64(WASM_B64);
-  const wasmInst = new WebAssembly.Instance(new WebAssembly.Module(wasmBytes), {});
+  const wasmModule = sharedTables?.wasmModule ?? new WebAssembly.Module(decodeWasmBase64(WASM_B64));
+  const wasmInst = new WebAssembly.Instance(wasmModule, {});
   const W = wasmInst.exports;
   const memBuf = W.memory.buffer;
   const memI8 = new Int8Array(memBuf);
@@ -95,16 +95,17 @@
   const memI32 = new Int32Array(memBuf);
 
   // Zobrist copies for fast JS-side positionCounts hashing
-  const Z_PIECE_HI = new Int32Array(13 * 64);
-  const Z_PIECE_LO = new Int32Array(13 * 64);
-  const Z_CASTLE_HI = new Int32Array(16);
-  const Z_CASTLE_LO = new Int32Array(16);
-  const Z_EP_HI = new Int32Array(65);
-  const Z_EP_LO = new Int32Array(65);
-  let Z_SIDE_HI = 0;
-  let Z_SIDE_LO = 0;
+  const Z_PIECE_HI = sharedTables?.pieceHi ?? new Int32Array(13 * 64);
+  const Z_PIECE_LO = sharedTables?.pieceLo ?? new Int32Array(13 * 64);
+  const Z_CASTLE_HI = sharedTables?.castleHi ?? new Int32Array(16);
+  const Z_CASTLE_LO = sharedTables?.castleLo ?? new Int32Array(16);
+  const Z_EP_HI = sharedTables?.epHi ?? new Int32Array(65);
+  const Z_EP_LO = sharedTables?.epLo ?? new Int32Array(65);
+  let Z_SIDE_HI = sharedTables?.sideHi ?? 0;
+  let Z_SIDE_LO = sharedTables?.sideLo ?? 0;
 
-  (function initStaticWasmTables() {
+  if (sharedTables) memU8.set(sharedTables.data, M_MG_VAL);
+  else (function initStaticWasmTables() {
     const writeI32 = (byteOff, arr) => {
       const base = byteOff >>> 2;
       for (let i = 0; i < arr.length; i += 1) memI32[base + i] = arr[i];
@@ -363,14 +364,17 @@
       }
     }
 
+  })();
+
+  if (!sharedTables || wideSearch) {
     for (let d = 1; d < 32; d += 1) {
       for (let m = 1; m < 64; m += 1) {
         memU8[M_LMR_TABLE + ((d << 6) | m)] = (0.85 + (Math.log(d) * Math.log(m)) / (wideSearch ? 2.5 : 1.95)) | 0;
       }
     }
-  })();
+  }
 
-  const tmpHistBoard = new Int8Array(64);
+  const rootHistoryHashes = new Map();
   const rootHistBase = M_ROOT_HIST_HASH >>> 2;
   const paramsBase = M_PARAMS >>> 2;
   const outBase = M_OUT >>> 2;
@@ -379,7 +383,7 @@
   let lastEvalTemp = 0;
   let estNodesPerMs = 450;
 
-  function loadFromGame(game, forceEvalCache, drawRecovery) {
+  function loadFromGame(game, forceEvalCache, drawRecovery, skipHistory) {
     memI8.set(game.boardState, M_BOARD);
     memI32[paramsBase + 0] = game.side;
     memI32[paramsBase + 1] = game.castling;
@@ -392,35 +396,32 @@
     memI32[paramsBase + 11] = Number(!!reduceRootMoves);
 
     let rhLen = 0;
-    if (game.positionCounts && game.positionCounts.size > 0) {
+    if (!skipHistory && game.positionCounts && game.positionCounts.size > 0) {
       for (const [key, cnt] of game.positionCounts.entries()) {
         if (!cnt || (!exactRepetition && drawRecovery && cnt < 2) || rhLen >= ROOT_HIST_MAX) continue;
-        const s = key.charCodeAt(0) === 119 ? 1 : -1;
-        let hi = 0;
-        let lo = 0;
-        for (let sq = 0; sq < 64; sq += 1) {
-          const p = key.charCodeAt(2 + sq) - 70;
-          tmpHistBoard[sq] = p;
-          if (p) {
-            const zIdx = (p + 6) * 64 + sq;
-            hi ^= Z_PIECE_HI[zIdx];
-            lo ^= Z_PIECE_LO[zIdx];
+        let hashWords = rootHistoryHashes.get(key);
+        if (hashWords === undefined) {
+          const white = key.charCodeAt(0) === 119;
+          let hi = white ? 0 : Z_SIDE_HI;
+          let lo = white ? 0 : Z_SIDE_LO;
+          for (let sq = 0; sq < 64; sq += 1) {
+            const piece = key.charCodeAt(2 + sq) - 70;
+            if (piece) {
+              const index = (piece + 6) * 64 + sq;
+              hi ^= Z_PIECE_HI[index];
+              lo ^= Z_PIECE_LO[index];
+            }
           }
-        }
-        const sep = key.indexOf('|', 67);
-        const c = Number(key.slice(67, sep));
-        const e = Number(key.slice(sep + 1));
-        hi ^= Z_CASTLE_HI[c];
-        lo ^= Z_CASTLE_LO[c];
-        hi ^= Z_EP_HI[e + 1];
-        lo ^= Z_EP_LO[e + 1];
-        if (s === -1) {
-          hi ^= Z_SIDE_HI;
-          lo ^= Z_SIDE_LO;
+          const sep = key.indexOf('|', 67);
+          const castle = Number(key.slice(67, sep));
+          const ep = Number(key.slice(sep + 1)) + 1;
+          hashWords = [lo ^ Z_CASTLE_LO[castle] ^ Z_EP_LO[ep], hi ^ Z_CASTLE_HI[castle] ^ Z_EP_HI[ep]];
+          if (rootHistoryHashes.size >= ROOT_HIST_MAX * 2) rootHistoryHashes.clear();
+          rootHistoryHashes.set(key, hashWords);
         }
         const dst = rootHistBase + (rhLen << 1);
-        memI32[dst] = lo;
-        memI32[dst + 1] = hi;
+        memI32[dst] = hashWords[0];
+        memI32[dst + 1] = hashWords[1];
         if (exactRepetition) memU8[M_ROOT_HIST_COUNTS + rhLen] = Math.min(2, cnt);
         rhLen += 1;
       }
@@ -697,11 +698,14 @@
   }
 
   if (exposeFactory) {
-    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves);
+    const shared = { wasmModule, data: memU8.slice(M_MG_VAL, 0x10000),
+      pieceHi: Z_PIECE_HI, pieceLo: Z_PIECE_LO, castleHi: Z_CASTLE_HI, castleLo: Z_CASTLE_LO,
+      epHi: Z_EP_HI, epLo: Z_EP_LO, sideHi: Z_SIDE_HI, sideLo: Z_SIDE_LO };
+    globalScope.createStonefishV62Engine = ({ wideSearch = false, exactRepetition = false, verifyLeadingMove = false, reduceRootMoves = false } = {}) => initStonefishV62({}, false, wideSearch, exactRepetition, verifyLeadingMove, reduceRootMoves, shared);
   }
   globalScope.getStonefishV62Move = getStonefishV62Move;
   globalScope.stonefishV62EvaluateRaw = function(game) {
-    loadFromGame(game, 0);
+    loadFromGame(game, 0, undefined, reduceRootMoves);
     return W.evaluate();
   };
   globalScope.stonefishV62LastDepth = function() {
