@@ -2,6 +2,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
 const { buildArmx15WasmBytes } = require('./build_v6_1_armx15_wasm.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -11,7 +13,25 @@ const v63Path = path.join(root, 'models', 'v6_3.js');
 const wasmMarker = /\/\* __WASM_B64_START__ \*\/ '([^']*)'/;
 const v62Wasm = fs.readFileSync(v62Path, 'utf8').match(wasmMarker)?.[1];
 if (!v62Wasm) throw new Error('Could not locate the released v6.2 WASM binary.');
-const v63Wasm = buildArmx15WasmBytes();
+// The shipped optimized build uses Binaryen 132.0.0. The raw build is
+// available for differential verification without the compiler installed.
+const optimizerOption = process.argv.indexOf('--wasm-opt');
+const optimizer = optimizerOption === -1 ? null : process.argv[optimizerOption + 1];
+if (optimizerOption !== -1 && !optimizer) throw new Error('Provide the wasm-opt executable path.');
+let v63Wasm = buildArmx15WasmBytes(true);
+if (optimizer) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-wasm-'));
+  try {
+    const input = path.join(directory, 'input.wasm');
+    const output = path.join(directory, 'output.wasm');
+    fs.writeFileSync(input, v63Wasm);
+    execFileSync(optimizer, ['--enable-simd', '--enable-bulk-memory', '-O2', input, '-o', output]);
+    v63Wasm = fs.readFileSync(output);
+    if (!WebAssembly.validate(v63Wasm)) throw new Error('wasm-opt produced an invalid v6.3 binary.');
+  } finally {
+    fs.rmSync(directory, { recursive: true });
+  }
+}
 const v63WasmB64 = Buffer.from(v63Wasm).toString('base64');
 
 let code = source.replace(wasmMarker, "/* __WASM_B64_START__ */ '" + v62Wasm + "' /* __WASM_B64_END__ */");

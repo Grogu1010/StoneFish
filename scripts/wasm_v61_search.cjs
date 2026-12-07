@@ -1,13 +1,22 @@
 'use strict';
 
 const d = require('./wasm_dsl.cjs');
-const { T_I32, T_I64, T_VOID } = d;
+const { T_I32, T_I64, T_V128, T_VOID } = d;
 const { M, h } = require('./wasm_v61_layout.cjs');
 const { zPieceIdx } = require('./wasm_v61_movegen.cjs');
 
 const MATE_SCORE = 30000;
 const MATE_BOUND = 29000;
 const INF = 32000;
+
+// Keep lookup keys dense. A hash miss needs no access to the larger,
+// mutable records used by transposition replacement and move ordering.
+const TT_KEYS = M.ttTable + M.TT_SIZE * 16;
+function ttMatches(index) {
+  return andThen(d.i64_eq(h.ld64A(TT_KEYS, index), d.gget('hash')),
+    d.ne(d.ld8u(d.get('ttPtr'), 11), d.i32(0)));
+}
+
 
 function contBaseExpr(prevMoveExpr) {
   return d.ifVal(
@@ -40,7 +49,51 @@ function drawAtPly() {
   );
 }
 
-function addSearchFuncs(b) {
+function pickHighestScoreScalar() {
+  return d.for_('i', d.add(d.get('start'), d.i32(1)), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
+    d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
+    // A strict comparison keeps the original tie order.
+    d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),
+    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),
+    d.set('bestIdx', d.select(d.get('i'), d.get('bestIdx'), d.get('better')))
+  );
+}
+
+function pickHighestScoreVector() {
+  const score = offset => h.ld32A(M.scoreBuf, d.add(d.get('base'), offset));
+  const lanes = d.get('maxScores');
+  const load = offset => d.v128Load(d.shl(d.add(d.get('base'), offset), d.i32(2)), M.scoreBuf);
+  return d.seq(
+    d.set('maxScores', d.i32x4Splat(d.get('bestSc'))),
+    d.for_('i', d.get('start'), d.le(d.add(d.get('i'), d.i32(4)), d.get('count')), d.add(d.get('i'), d.i32(4)),
+      d.set('maxScores', d.i32x4Max(lanes, load(d.get('i'))))
+    ),
+    d.set('bestSc', d.max32(d.max32(d.i32x4Extract(lanes, 0), d.i32x4Extract(lanes, 1)),
+      d.max32(d.i32x4Extract(lanes, 2), d.i32x4Extract(lanes, 3)))),
+    d.while_(d.lt(d.get('i'), d.get('count')),
+      d.set('bestSc', d.max32(d.get('bestSc'), score(d.get('i')))),
+      d.set('i', d.add(d.get('i'), d.i32(1)))
+    ),
+    // Earlier slots win ties. Scan groups in order and select the first
+    // matching lane in the first group that contains the maximum.
+    d.set('maxScores', d.i32x4Splat(d.get('bestSc'))),
+    d.blockL('bestScoreLocated', [
+      d.while_(d.le(d.add(d.get('bestIdx'), d.i32(4)), d.get('count')),
+        d.set('better', d.i32x4Mask(d.i32x4Equal(lanes, load(d.get('bestIdx'))))),
+        d.if_(d.get('better'), [
+          d.set('bestIdx', d.add(d.get('bestIdx'), d.ctz(d.get('better')))),
+          d.brL('bestScoreLocated')
+        ]),
+        d.set('bestIdx', d.add(d.get('bestIdx'), d.i32(4)))
+      ),
+      d.while_(d.ne(score(d.get('bestIdx')), d.get('bestSc')),
+        d.set('bestIdx', d.add(d.get('bestIdx'), d.i32(1)))
+      )
+    ])
+  );
+}
+
+function addSearchFuncs(b, vectorPicker = false) {
   // The root history already includes the root board. Count only positions
   // played below that root here, then add the actual game occurrences.
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
@@ -391,18 +444,15 @@ function addSearchFuncs(b) {
 
   // 8. pickNextMove(ply, start, count) -> i32
   b.addFunc('pickNextMove', [['ply', T_I32], ['start', T_I32], ['count', T_I32]], T_I32, [
-    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['better', T_I32], ['tm', T_I32]
+    ['base', T_I32], ['bestIdx', T_I32], ['bestSc', T_I32], ['i', T_I32], ['sc', T_I32], ['better', T_I32], ['tm', T_I32],
+    ...(vectorPicker ? [['maxScores', T_V128]] : [])
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('bestIdx', d.get('start')),
     d.set('bestSc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('start')))),
-    d.for_('i', d.add(d.get('start'), d.i32(1)), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
-      d.set('sc', h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('i')))),
-      // A strict comparison keeps the original tie order.
-      d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),
-      d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),
-      d.set('bestIdx', d.select(d.get('i'), d.get('bestIdx'), d.get('better')))
-    ),
+    vectorPicker
+      ? d.if_(d.ge(d.sub(d.get('count'), d.get('start')), d.i32(16)), [pickHighestScoreVector()], [pickHighestScoreScalar()])
+      : pickHighestScoreScalar(),
     d.if_(d.ne(d.get('bestIdx'), d.get('start')), [
       d.set('tm', h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('start')))),
       h.st32A(M.moveBuf, d.add(d.get('base'), d.get('start')), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('bestIdx')))),
@@ -414,13 +464,13 @@ function addSearchFuncs(b) {
   ));
 
   // 9. storeTT(ttIdx, depth, score, move, ply, flag, staticEvalVal)
-  // Entry (24B): key(0:i64), move(8:i32), score(12:i32), eval(16:i16), depth(18:i8), flag(19:u8), age(20:u16)
+  // Metadata (16B): move(0:i32), score(4:i32), eval(8:i16), depth(10:i8), flag(11:u8), age(12:u16).
   b.addFunc('storeTT', [
     ['ttIdx', T_I32], ['depth', T_I32], ['score', T_I32], ['move', T_I32],
     ['ply', T_I32], ['flag', T_I32], ['staticEvalVal', T_I32]
   ], T_VOID, [['ptr', T_I32], ['storeVal', T_I32]], () => d.seq(
-    d.set('ptr', h.addr24(M.ttTable, d.get('ttIdx'))),
-    d.if_(d.or(d.ne(d.ld16u(d.get('ptr'), 20), d.gget('searchAge')), d.le(d.ld8s(d.get('ptr'), 18), d.get('depth'))), [
+    d.set('ptr', h.addr16(M.ttTable, d.get('ttIdx'))),
+    d.if_(d.or(d.ne(d.ld16u(d.get('ptr'), 12), d.gget('searchAge')), d.le(d.ld8s(d.get('ptr'), 10), d.get('depth'))), [
       d.set('storeVal', d.get('score')),
       d.if_(d.gt(d.get('storeVal'), d.i32(MATE_BOUND)), [
         d.set('storeVal', d.add(d.get('storeVal'), d.get('ply')))
@@ -429,13 +479,13 @@ function addSearchFuncs(b) {
           d.set('storeVal', d.sub(d.get('storeVal'), d.get('ply')))
         ])
       ]),
-      d.st64(d.get('ptr'), d.gget('hash'), 0),
-      d.st32(d.get('ptr'), d.get('move'), 8),
-      d.st32(d.get('ptr'), d.get('storeVal'), 12),
-      d.st16(d.get('ptr'), d.get('staticEvalVal'), 16),
-      d.st8(d.get('ptr'), d.get('depth'), 18),
-      d.st8(d.get('ptr'), d.get('flag'), 19),
-      d.st16(d.get('ptr'), d.gget('searchAge'), 20)
+      h.st64A(TT_KEYS, d.get('ttIdx'), d.gget('hash')),
+      d.st32(d.get('ptr'), d.get('move'), 0),
+      d.st32(d.get('ptr'), d.get('storeVal'), 4),
+      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),
+      d.st8(d.get('ptr'), d.get('depth'), 10),
+      d.st8(d.get('ptr'), d.get('flag'), 11),
+      d.st16(d.get('ptr'), d.gget('searchAge'), 12)
     ])
   ));
 
@@ -602,17 +652,17 @@ function addSearchFuncs(b) {
     d.set('qTTDepth', d.sub(d.get('qDepth'), d.i32(9))),
 
     d.set('ttIdx', h.ttIdx()),
-    d.set('ttPtr', h.addr24(M.ttTable, d.get('ttIdx'))),
+    d.set('ttPtr', h.addr16(M.ttTable, d.get('ttIdx'))),
     d.set('ttStaticEval', d.i32(32767)),
     d.set('ttBestQ', d.i32(0)),
-    d.if_(d.and(d.ne(d.ld8u(d.get('ttPtr'), 19), d.i32(0)), d.i64_eq(d.ld64(d.get('ttPtr'), 0), d.gget('hash'))), [
-      d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 16)),
-      d.set('ttBestQ', d.ld32(d.get('ttPtr'), 8)),
-      d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.ld8s(d.get('ttPtr'), 18), d.get('qTTDepth'))), [
-        d.set('ttVal', d.ld32(d.get('ttPtr'), 12)),
+    d.if_(ttMatches(d.get('ttIdx')), [
+      d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 8)),
+      d.set('ttBestQ', d.ld32(d.get('ttPtr'), 0)),
+      d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.ld8s(d.get('ttPtr'), 10), d.get('qTTDepth'))), [
+        d.set('ttVal', d.ld32(d.get('ttPtr'), 4)),
         d.if_(d.gt(d.get('ttVal'), d.i32(MATE_BOUND)), [d.set('ttVal', d.sub(d.get('ttVal'), d.get('ply')))],
           [d.if_(d.lt(d.get('ttVal'), d.i32(-MATE_BOUND)), [d.set('ttVal', d.add(d.get('ttVal'), d.get('ply')))])]),
-        d.set('flag', d.ld8u(d.get('ttPtr'), 19)),
+        d.set('flag', d.ld8u(d.get('ttPtr'), 11)),
         d.if_(d.eq(d.get('flag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eq(d.get('flag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eq(d.get('flag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
@@ -671,7 +721,7 @@ function addSearchFuncs(b) {
         d.if_(d.and(
           d.and(d.eqz(d.get('usedLazy')), d.eqz(d.get('isPV'))),
           d.and(d.lt(d.abs32(d.get('standPat')), d.i32(MATE_BOUND)),
-            d.or(d.eqz(d.ld8u(d.get('ttPtr'), 19)), d.ne(d.ld16u(d.get('ttPtr'), 20), d.gget('searchAge'))))
+            d.or(d.eqz(d.ld8u(d.get('ttPtr'), 11)), d.ne(d.ld16u(d.get('ttPtr'), 12), d.gget('searchAge'))))
         ), [
           d.call('storeTT', d.get('ttIdx'), d.get('qTTDepth'), d.get('standPat'), d.i32(0), d.get('ply'), d.i32(2), d.get('standPat'))
         ]),
@@ -744,7 +794,7 @@ function addSearchFuncs(b) {
     d.if_(d.and(
       d.and(d.and(d.eqz(d.get('usedLazy')), d.eqz(d.get('isPV'))), d.le(d.get('bestQScore'), d.get('origAlpha'))),
       d.and(d.lt(d.abs32(d.get('bestQScore')), d.i32(MATE_BOUND)),
-        d.or(d.eqz(d.ld8u(d.get('ttPtr'), 19)), d.or(d.ne(d.ld16u(d.get('ttPtr'), 20), d.gget('searchAge')), d.le(d.ld8s(d.get('ttPtr'), 18), d.get('qTTDepth')))))
+        d.or(d.eqz(d.ld8u(d.get('ttPtr'), 11)), d.or(d.ne(d.ld16u(d.get('ttPtr'), 12), d.gget('searchAge')), d.le(d.ld8s(d.get('ttPtr'), 10), d.get('qTTDepth')))))
     ), [
       d.call('storeTT', d.get('ttIdx'), d.get('qTTDepth'), d.get('bestQScore'), d.get('bestQMove'), d.get('ply'), d.i32(3),
         d.ifVal(d.eqz(d.get('inCheck')), T_I32, d.get('standPat'), d.i32(32767)))
@@ -825,17 +875,17 @@ function addSearchFuncs(b) {
     d.set('origAlpha', d.get('alpha')),
 
     d.set('ttIdx', h.ttIdx()),
-    d.set('ttPtr', h.addr24(M.ttTable, d.get('ttIdx'))),
+    d.set('ttPtr', h.addr16(M.ttTable, d.get('ttIdx'))),
     d.set('ttBest', d.i32(0)),
     d.set('ttStaticEval', d.i32(32767)),
-    d.if_(d.and(d.ne(d.ld8u(d.get('ttPtr'), 19), d.i32(0)), d.i64_eq(d.ld64(d.get('ttPtr'), 0), d.gget('hash'))), [
-      d.set('ttBest', d.ld32(d.get('ttPtr'), 8)),
-      d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 16)),
-      d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.ld8s(d.get('ttPtr'), 18), d.get('depth'))), [
-        d.set('ttVal', d.ld32(d.get('ttPtr'), 12)),
+    d.if_(ttMatches(d.get('ttIdx')), [
+      d.set('ttBest', d.ld32(d.get('ttPtr'), 0)),
+      d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 8)),
+      d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.ld8s(d.get('ttPtr'), 10), d.get('depth'))), [
+        d.set('ttVal', d.ld32(d.get('ttPtr'), 4)),
         d.if_(d.gt(d.get('ttVal'), d.i32(MATE_BOUND)), [d.set('ttVal', d.sub(d.get('ttVal'), d.get('ply')))],
           [d.if_(d.lt(d.get('ttVal'), d.i32(-MATE_BOUND)), [d.set('ttVal', d.add(d.get('ttVal'), d.get('ply')))])]),
-        d.set('flag', d.ld8u(d.get('ttPtr'), 19)),
+        d.set('flag', d.ld8u(d.get('ttPtr'), 11)),
         d.if_(d.eq(d.get('flag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eq(d.get('flag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eq(d.get('flag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
@@ -1520,7 +1570,7 @@ function addSearchFuncs(b) {
     d.gset('searchAge', d.and(d.add(d.gget('searchAge'), d.i32(1)), d.i32(0xFFFF))),
     d.if_(d.eqz(d.gget('searchAge')), [
       d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.TT_SIZE)), d.add(d.get('i'), d.i32(1)),
-        d.st8(h.addr24(M.ttTable, d.get('i')), d.i32(0), 19)
+        d.st8(h.addr16(M.ttTable, d.get('i')), d.i32(0), 11)
       ),
       d.gset('searchAge', d.i32(1))
     ]),
@@ -1553,9 +1603,9 @@ function addSearchFuncs(b) {
     d.set('rootCp', d.min32(d.get('phase'), d.i32(24))),
     d.set('us', d.gget('side')),
     d.set('rootSideIdx', d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(0), d.i32(4096))),
-    d.set('ttPtr', h.addr24(M.ttTable, h.ttIdx())),
-    d.set('ttM', d.ifVal(d.and(d.ne(d.ld8u(d.get('ttPtr'), 19), d.i32(0)), d.i64_eq(d.ld64(d.get('ttPtr'), 0), d.gget('hash'))),
-      T_I32, d.ld32(d.get('ttPtr'), 8), d.i32(0))),
+    d.set('ttPtr', h.addr16(M.ttTable, h.ttIdx())),
+    d.set('ttM', d.ifVal(ttMatches(h.ttIdx()),
+      T_I32, d.ld32(d.get('ttPtr'), 0), d.i32(0))),
 
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('rLen')), d.add(d.get('i'), d.i32(1)),
       d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
@@ -1726,11 +1776,8 @@ function addSearchFuncs(b) {
     d.gset('evalCacheMisses', d.i32(0))
   ), true);
 
-  b.addFunc('clearSearchTables', [], T_VOID, [['i', T_I32]], () => d.seq(
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.TT_SIZE)), d.add(d.get('i'), d.i32(1)),
-      d.st8(h.addr24(M.ttTable, d.get('i')), d.i32(0), 19),
-      d.st16(h.addr24(M.ttTable, d.get('i')), d.i32(0), 20)
-    ),
+  b.addFunc('clearSearchTables', [], T_VOID, [], () => d.seq(
+    d.memoryClear(M.ttTable, M.TT_SIZE * 16),
     d.memoryClear(M.pawnTTValid, M.PAWN_TT_SIZE),
     d.memoryClear(M.historyTable, 8192 * 4),
     d.memoryClear(M.contHist, 49152 * 2),

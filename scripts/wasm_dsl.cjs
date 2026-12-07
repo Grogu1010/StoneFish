@@ -7,6 +7,7 @@
 const T_I32 = 0x7f;
 const T_I64 = 0x7e;
 const T_F64 = 0x7c;
+const T_V128 = 0x7b;
 const T_VOID = 0x40;
 
 function lebU(val) {
@@ -275,6 +276,11 @@ class WasmModuleBuilder {
           code.push(0xfc, 11, 0);
           return T_VOID;
         }
+        case 'simd': {
+          node.args.forEach(([operand, type]) => expectType(emitNode(operand), type, node.kind));
+          code.push(0xfd, ...lebU(node.opcode), ...node.immediates);
+          return node.retType;
+        }
         case 'unop': {
           expectType(emitNode(node.a), node.argType, node.kind);
           code.push(node.opcode);
@@ -386,7 +392,7 @@ class WasmModuleBuilder {
 
 // DSL Helpers
 const dsl = {
-  T_I32, T_I64, T_F64, T_VOID, WasmModuleBuilder,
+  T_I32, T_I64, T_F64, T_V128, T_VOID, WasmModuleBuilder,
   seq: (...stmts) => ({ op: 'seq', stmts: stmts.flat().filter(Boolean) }),
   nop: () => ({ op: 'nop' }),
   drop: (val) => ({ op: 'drop', val }),
@@ -399,6 +405,24 @@ const dsl = {
   gget: (name) => ({ op: 'gget', name }),
   gset: (name, val) => ({ op: 'gset', name, val }),
   memoryClear: (addr, size) => ({ op: 'memoryFill', addr: { op: 'i32', val: addr }, size: { op: 'i32', val: size } }),
+  v128Load: (addr, offset) => ({
+    op: 'simd', kind: 'v128.load', opcode: 0, args: [[addr, T_I32]], immediates: [2, ...lebU(offset)], retType: T_V128
+  }),
+  i32x4Splat: operand => ({
+    op: 'simd', kind: 'i32x4.splat', opcode: 0x11, args: [[operand, T_I32]], immediates: [], retType: T_V128
+  }),
+  i32x4Extract: (operand, lane) => ({
+    op: 'simd', kind: 'i32x4.extract_lane', opcode: 0x1b, args: [[operand, T_V128]], immediates: [lane], retType: T_I32
+  }),
+  i32x4Equal: (a, b) => ({
+    op: 'simd', kind: 'i32x4.eq', opcode: 0x37, args: [[a, T_V128], [b, T_V128]], immediates: [], retType: T_V128
+  }),
+  i32x4Mask: operand => ({
+    op: 'simd', kind: 'i32x4.bitmask', opcode: 0xa4, args: [[operand, T_V128]], immediates: [], retType: T_I32
+  }),
+  i32x4Max: (a, b) => ({
+    op: 'simd', kind: 'i32x4.max_s', opcode: 0xb8, args: [[a, T_V128], [b, T_V128]], immediates: [], retType: T_V128
+  }),
   select: (a, b, cond) => ({ op: 'select', a, b, cond }),
   if_: (cond, thenB, elseB = null, resType = T_VOID) => ({
     op: 'if',

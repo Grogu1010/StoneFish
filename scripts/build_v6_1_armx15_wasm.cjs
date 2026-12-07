@@ -10,12 +10,12 @@ const { addEvalFuncs } = require('./wasm_armx15_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v61_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildArmx15WasmBytes() {
+function buildArmx15WasmBytes(vectorPicker = false) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
   addMovegenFuncs(b);
   addEvalFuncs(b);
-  addSearchFuncs(b);
+  addSearchFuncs(b, vectorPicker);
   return b.build();
 }
 

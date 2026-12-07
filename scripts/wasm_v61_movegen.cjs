@@ -86,6 +86,11 @@ function emitSliderChecks(firstDirection, attacker) {
   });
 }
 
+function changesMaterial() {
+  return d.or(d.ne(d.get('capPiece'), d.i32(0)),
+    d.or(d.ne(d.get('promo'), d.i32(0)), d.ne(d.and(d.get('flags'), d.i32(2)), d.i32(0))));
+}
+
 function addMovegenFuncs(b) {
   // 1. isSquareAttacked(sq, bySide) -> i32 (0 or 1)
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
@@ -683,15 +688,20 @@ function addMovegenFuncs(b) {
     d.gset('hash', h.ld64A(M.undoHash, d.get('ply'))),
     d.gset('incMg', h.ld32A(M.undoMg, d.get('ply'))),
     d.gset('incEg', h.ld32A(M.undoEg, d.get('ply'))),
-    d.set('packedPh', h.ld32A(M.undoPhases, d.get('ply'))),
-    d.gset('incPhase', d.and(d.get('packedPh'), d.i32(255))),
-    d.gset('incWPhase', d.and(d.shru(d.get('packedPh'), d.i32(8)), d.i32(255))),
-    d.gset('incBPhase', d.and(d.shru(d.get('packedPh'), d.i32(16)), d.i32(255))),
-    d.gset('incWRawMat', h.ld32A(M.undoWRaw, d.get('ply'))),
-    d.gset('incBRawMat', h.ld32A(M.undoBRaw, d.get('ply'))),
-    d.gset('pawnHash', h.ld64A(M.undoPawnHash, d.get('ply'))),
-
     d.set('capPiece', h.ld8sA(M.undoCap, d.get('ply'))),
+    d.if_(changesMaterial(), [
+      d.set('packedPh', h.ld32A(M.undoPhases, d.get('ply'))),
+      d.gset('incPhase', d.and(d.get('packedPh'), d.i32(255))),
+      d.gset('incWPhase', d.and(d.shru(d.get('packedPh'), d.i32(8)), d.i32(255))),
+      d.gset('incBPhase', d.and(d.shru(d.get('packedPh'), d.i32(16)), d.i32(255))),
+      d.gset('incWRawMat', h.ld32A(M.undoWRaw, d.get('ply'))),
+      d.gset('incBRawMat', h.ld32A(M.undoBRaw, d.get('ply')))
+    ]),
+    d.if_(d.or(changesMaterial(), d.eq(d.get('piece'), d.i32(1))), [
+      d.gset('pawnHash', h.ld64A(M.undoPawnHash, d.get('ply')))
+    ]),
+
+
     h.setBoard(d.get('from'), d.mul(d.get('us'), d.get('piece'))),
     d.set('fromBit', d.bit64(d.get('from'))),
     d.set('toBit', d.bit64(d.get('to'))),
@@ -953,7 +963,7 @@ function addMovegenFuncs(b) {
     ['moving', T_I32], ['pFrom', T_I32], ['pTo', T_I32], ['capPiece', T_I32], ['ct', T_I32], ['ps', T_I32], ['ph', T_I32],
     ['myKingSq', T_I32], ['kIdx', T_I32], ['lt', T_I32],
     ['oldCastle', T_I32], ['oldEp', T_I32],
-    ['hKey', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppNp', T_I64], ['allOcc', T_I64]
+    ['hKey', T_I64], ['changedSquares', T_I64], ['pieceHashDelta', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppNp', T_I64], ['allOcc', T_I64]
   ], () => d.seq(
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
@@ -969,10 +979,15 @@ function addMovegenFuncs(b) {
     h.st64A(M.undoHash, d.get('ply'), d.gget('hash')),
     h.st32A(M.undoMg, d.get('ply'), d.gget('incMg')),
     h.st32A(M.undoEg, d.get('ply'), d.gget('incEg')),
-    h.st32A(M.undoPhases, d.get('ply'), d.or(d.gget('incPhase'), d.or(d.shl(d.gget('incWPhase'), d.i32(8)), d.shl(d.gget('incBPhase'), d.i32(16))))),
-    h.st32A(M.undoWRaw, d.get('ply'), d.gget('incWRawMat')),
-    h.st32A(M.undoBRaw, d.get('ply'), d.gget('incBRawMat')),
-    h.st64A(M.undoPawnHash, d.get('ply'), d.gget('pawnHash')),
+    d.set('capPiece', h.getBoard(d.get('to'))),
+    d.if_(changesMaterial(), [
+      h.st32A(M.undoPhases, d.get('ply'), d.or(d.gget('incPhase'), d.or(d.shl(d.gget('incWPhase'), d.i32(8)), d.shl(d.gget('incBPhase'), d.i32(16))))),
+      h.st32A(M.undoWRaw, d.get('ply'), d.gget('incWRawMat')),
+      h.st32A(M.undoBRaw, d.get('ply'), d.gget('incBRawMat'))
+    ]),
+    d.if_(d.or(changesMaterial(), d.eq(d.get('piece'), d.i32(1))), [
+      h.st64A(M.undoPawnHash, d.get('ply'), d.gget('pawnHash'))
+    ]),
 
     d.set('moving', d.mul(d.get('us'), d.get('piece'))),
     d.set('hKey', d.i64_xor(d.gget('hash'),
@@ -980,122 +995,160 @@ function addMovegenFuncs(b) {
 
     h.setBoard(d.get('from'), d.i32(0)),
     d.set('fromBit', d.bit64(d.get('from'))),
-    d.if_(d.eq(d.get('us'), d.i32(1)), [
-      d.gset('wOcc', d.i64_and(d.gget('wOcc'), d.not64(d.get('fromBit')))),
-      d.if_(d.eq(d.get('piece'), d.i32(1)), [
-        d.gset('wPawns', d.i64_and(d.gget('wPawns'), d.not64(d.get('fromBit')))),
-        d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(1), d.get('from')))))
-      ], [
-        d.if_(d.lt(d.get('piece'), d.i32(6)), [
-          d.gset('wNonPawn', d.i64_and(d.gget('wNonPawn'), d.not64(d.get('fromBit'))))
-        ])
-      ]),
-      d.gset('incMg', d.sub(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('from'))))),
-      d.gset('incEg', d.sub(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('from')))))
-    ], [
-      d.gset('bOcc', d.i64_and(d.gget('bOcc'), d.not64(d.get('fromBit')))),
-      d.if_(d.eq(d.get('piece'), d.i32(1)), [
-        d.gset('bPawns', d.i64_and(d.gget('bPawns'), d.not64(d.get('fromBit')))),
-        d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('from')))))
-      ], [
-        d.if_(d.lt(d.get('piece'), d.i32(6)), [
-          d.gset('bNonPawn', d.i64_and(d.gget('bNonPawn'), d.not64(d.get('fromBit'))))
-        ])
-      ]),
-      d.set('pFrom', d.xor(d.get('from'), d.i32(56))),
-      d.gset('incMg', d.add(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom'))))),
-      d.gset('incEg', d.add(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom')))))
-    ]),
-
-    d.if_(d.or(d.ne(d.get('promo'), d.i32(0)), d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0))), [
-      d.ret(d.call('makeSpecialMove', d.get('m'), d.get('ply'), d.get('from'), d.get('to'),
-        d.get('piece'), d.get('promo'), d.get('flags'), d.get('us'),
-        d.i64_xor(d.get('hKey'), d.i64_xor(h.ld64A(M.Z_CASTLE, d.get('oldCastle')),
-          h.ld64A(M.Z_EP, d.add(d.get('oldEp'), d.i32(1)))))))
-    ]),
-
-    d.set('capPiece', h.getBoard(d.get('to'))),
-    h.st8A(M.undoCap, d.get('ply'), d.get('capPiece')),
     d.set('toBit', d.bit64(d.get('to'))),
 
-    d.if_(d.ne(d.get('capPiece'), d.i32(0)), [
-      d.set('hKey', d.i64_xor(d.get('hKey'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('capPiece'), d.get('to'))))),
+    d.if_(d.and(d.and(d.eqz(d.get('capPiece')), d.lt(d.get('piece'), d.i32(6))),
+      d.eqz(d.or(d.get('promo'), d.and(d.get('flags'), d.i32(14))))), [
+      // Normal non-king quiet moves only relocate one piece. Update each
+      // occupancy bitboard once and apply the net piece-square delta.
+      d.set('changedSquares', d.i64_or(d.get('fromBit'), d.get('toBit'))),
+      d.set('pieceHashDelta', h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('to')))),
+      d.set('hKey', d.i64_xor(d.get('hKey'), d.get('pieceHashDelta'))),
+      d.if_(d.eq(d.get('piece'), d.i32(1)), [
+        d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), d.i64_xor(d.get('pieceHashDelta'),
+          h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from'))))))
+      ]),
       d.if_(d.eq(d.get('us'), d.i32(1)), [
-        d.set('ct', d.neg(d.get('capPiece'))),
-        d.gset('bOcc', d.i64_and(d.gget('bOcc'), d.not64(d.get('toBit')))),
-        h.incPCnt(d.add(d.i32(7), d.get('ct')), d.i32(-1)),
-        d.set('ps', d.xor(d.get('to'), d.i32(56))),
-        d.gset('incMg', d.add(d.gget('incMg'), d.add(h.ld32A(M.MG_VAL, d.get('ct')), h.ld32A(M.MG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('ps')))))),
-        d.gset('incEg', d.add(d.gget('incEg'), d.add(h.ld32A(M.EG_VAL, d.get('ct')), h.ld32A(M.EG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('ps')))))),
-        d.set('ph', h.ld32A(M.PHASE_INC, d.get('ct'))),
-        d.gset('incPhase', d.sub(d.gget('incPhase'), d.get('ph'))),
-        d.if_(d.eq(d.get('ct'), d.i32(1)), [
-          d.gset('bPawns', d.i64_and(d.gget('bPawns'), d.not64(d.get('toBit')))),
-          d.gset('incBRawMat', d.sub(d.gget('incBRawMat'), d.i32(100))),
-          d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('to')))))
+        d.gset('wOcc', d.i64_xor(d.gget('wOcc'), d.get('changedSquares'))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('wPawns', d.i64_xor(d.gget('wPawns'), d.get('changedSquares')))
         ], [
-          d.if_(d.lt(d.get('ct'), d.i32(6)), [
-            d.gset('bNonPawn', d.i64_and(d.gget('bNonPawn'), d.not64(d.get('toBit')))),
-            d.gset('incBPhase', d.sub(d.gget('incBPhase'), d.get('ph'))),
-            d.gset('incBRawMat', d.sub(d.gget('incBRawMat'), h.ld32A(M.MG_VAL, d.get('ct'))))
+          d.gset('wNonPawn', d.i64_xor(d.gget('wNonPawn'), d.get('changedSquares')))
+        ]),
+        d.set('pFrom', d.get('from')),
+        d.set('pTo', d.get('to'))
+      ], [
+        d.gset('bOcc', d.i64_xor(d.gget('bOcc'), d.get('changedSquares'))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('bPawns', d.i64_xor(d.gget('bPawns'), d.get('changedSquares')))
+        ], [
+          d.gset('bNonPawn', d.i64_xor(d.gget('bNonPawn'), d.get('changedSquares')))
+        ]),
+        d.set('pFrom', d.xor(d.get('to'), d.i32(56))),
+        d.set('pTo', d.xor(d.get('from'), d.i32(56)))
+      ]),
+      d.set('pFrom', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom'))),
+      d.set('pTo', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pTo'))),
+      d.gset('incMg', d.add(d.gget('incMg'), d.sub(h.ld32A(M.MG_PST, d.get('pTo')), h.ld32A(M.MG_PST, d.get('pFrom'))))),
+      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom'))))),
+      h.st8A(M.undoCap, d.get('ply'), d.i32(0)),
+      h.setBoard(d.get('to'), d.get('moving'))
+    ], [
+      d.if_(d.eq(d.get('us'), d.i32(1)), [
+        d.gset('wOcc', d.i64_and(d.gget('wOcc'), d.not64(d.get('fromBit')))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('wPawns', d.i64_and(d.gget('wPawns'), d.not64(d.get('fromBit')))),
+          d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(1), d.get('from')))))
+        ], [
+          d.if_(d.lt(d.get('piece'), d.i32(6)), [
+            d.gset('wNonPawn', d.i64_and(d.gget('wNonPawn'), d.not64(d.get('fromBit'))))
+          ])
+        ]),
+        d.gset('incMg', d.sub(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('from'))))),
+        d.gset('incEg', d.sub(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('from')))))
+      ], [
+        d.gset('bOcc', d.i64_and(d.gget('bOcc'), d.not64(d.get('fromBit')))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('bPawns', d.i64_and(d.gget('bPawns'), d.not64(d.get('fromBit')))),
+          d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('from')))))
+        ], [
+          d.if_(d.lt(d.get('piece'), d.i32(6)), [
+            d.gset('bNonPawn', d.i64_and(d.gget('bNonPawn'), d.not64(d.get('fromBit'))))
+          ])
+        ]),
+        d.set('pFrom', d.xor(d.get('from'), d.i32(56))),
+        d.gset('incMg', d.add(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom'))))),
+        d.gset('incEg', d.add(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom')))))
+      ]),
+
+      d.if_(d.or(d.ne(d.get('promo'), d.i32(0)), d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0))), [
+        d.ret(d.call('makeSpecialMove', d.get('m'), d.get('ply'), d.get('from'), d.get('to'),
+          d.get('piece'), d.get('promo'), d.get('flags'), d.get('us'),
+          d.i64_xor(d.get('hKey'), d.i64_xor(h.ld64A(M.Z_CASTLE, d.get('oldCastle')),
+            h.ld64A(M.Z_EP, d.add(d.get('oldEp'), d.i32(1)))))))
+      ]),
+
+      h.st8A(M.undoCap, d.get('ply'), d.get('capPiece')),
+
+      d.if_(d.ne(d.get('capPiece'), d.i32(0)), [
+        d.set('hKey', d.i64_xor(d.get('hKey'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('capPiece'), d.get('to'))))),
+        d.if_(d.eq(d.get('us'), d.i32(1)), [
+          d.set('ct', d.neg(d.get('capPiece'))),
+          d.gset('bOcc', d.i64_and(d.gget('bOcc'), d.not64(d.get('toBit')))),
+          h.incPCnt(d.add(d.i32(7), d.get('ct')), d.i32(-1)),
+          d.set('ps', d.xor(d.get('to'), d.i32(56))),
+          d.gset('incMg', d.add(d.gget('incMg'), d.add(h.ld32A(M.MG_VAL, d.get('ct')), h.ld32A(M.MG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('ps')))))),
+          d.gset('incEg', d.add(d.gget('incEg'), d.add(h.ld32A(M.EG_VAL, d.get('ct')), h.ld32A(M.EG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('ps')))))),
+          d.set('ph', h.ld32A(M.PHASE_INC, d.get('ct'))),
+          d.gset('incPhase', d.sub(d.gget('incPhase'), d.get('ph'))),
+          d.if_(d.eq(d.get('ct'), d.i32(1)), [
+            d.gset('bPawns', d.i64_and(d.gget('bPawns'), d.not64(d.get('toBit')))),
+            d.gset('incBRawMat', d.sub(d.gget('incBRawMat'), d.i32(100))),
+            d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('to')))))
+          ], [
+            d.if_(d.lt(d.get('ct'), d.i32(6)), [
+              d.gset('bNonPawn', d.i64_and(d.gget('bNonPawn'), d.not64(d.get('toBit')))),
+              d.gset('incBPhase', d.sub(d.gget('incBPhase'), d.get('ph'))),
+              d.gset('incBRawMat', d.sub(d.gget('incBRawMat'), h.ld32A(M.MG_VAL, d.get('ct'))))
+            ])
+          ])
+        ], [
+          d.set('ct', d.get('capPiece')),
+          d.gset('wOcc', d.i64_and(d.gget('wOcc'), d.not64(d.get('toBit')))),
+          h.incPCnt(d.get('ct'), d.i32(-1)),
+          d.gset('incMg', d.sub(d.gget('incMg'), d.add(h.ld32A(M.MG_VAL, d.get('ct')), h.ld32A(M.MG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('to')))))),
+          d.gset('incEg', d.sub(d.gget('incEg'), d.add(h.ld32A(M.EG_VAL, d.get('ct')), h.ld32A(M.EG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('to')))))),
+          d.set('ph', h.ld32A(M.PHASE_INC, d.get('ct'))),
+          d.gset('incPhase', d.sub(d.gget('incPhase'), d.get('ph'))),
+          d.if_(d.eq(d.get('ct'), d.i32(1)), [
+            d.gset('wPawns', d.i64_and(d.gget('wPawns'), d.not64(d.get('toBit')))),
+            d.gset('incWRawMat', d.sub(d.gget('incWRawMat'), d.i32(100))),
+            d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(1), d.get('to')))))
+          ], [
+            d.if_(d.lt(d.get('ct'), d.i32(6)), [
+              d.gset('wNonPawn', d.i64_and(d.gget('wNonPawn'), d.not64(d.get('toBit')))),
+              d.gset('incWPhase', d.sub(d.gget('incWPhase'), d.get('ph'))),
+              d.gset('incWRawMat', d.sub(d.gget('incWRawMat'), h.ld32A(M.MG_VAL, d.get('ct'))))
+            ])
           ])
         ])
-      ], [
-        d.set('ct', d.get('capPiece')),
-        d.gset('wOcc', d.i64_and(d.gget('wOcc'), d.not64(d.get('toBit')))),
-        h.incPCnt(d.get('ct'), d.i32(-1)),
-        d.gset('incMg', d.sub(d.gget('incMg'), d.add(h.ld32A(M.MG_VAL, d.get('ct')), h.ld32A(M.MG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('to')))))),
-        d.gset('incEg', d.sub(d.gget('incEg'), d.add(h.ld32A(M.EG_VAL, d.get('ct')), h.ld32A(M.EG_PST, d.add(d.shl(d.get('ct'), d.i32(6)), d.get('to')))))),
-        d.set('ph', h.ld32A(M.PHASE_INC, d.get('ct'))),
-        d.gset('incPhase', d.sub(d.gget('incPhase'), d.get('ph'))),
-        d.if_(d.eq(d.get('ct'), d.i32(1)), [
-          d.gset('wPawns', d.i64_and(d.gget('wPawns'), d.not64(d.get('toBit')))),
-          d.gset('incWRawMat', d.sub(d.gget('incWRawMat'), d.i32(100))),
+      ]),
+
+      h.setBoard(d.get('to'), d.get('moving')),
+      d.set('hKey', d.i64_xor(d.get('hKey'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('to'))))),
+
+      d.if_(d.eq(d.get('us'), d.i32(1)), [
+        d.gset('wOcc', d.i64_or(d.gget('wOcc'), d.get('toBit'))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('wPawns', d.i64_or(d.gget('wPawns'), d.get('toBit'))),
           d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(1), d.get('to')))))
         ], [
-          d.if_(d.lt(d.get('ct'), d.i32(6)), [
-            d.gset('wNonPawn', d.i64_and(d.gget('wNonPawn'), d.not64(d.get('toBit')))),
-            d.gset('incWPhase', d.sub(d.gget('incWPhase'), d.get('ph'))),
-            d.gset('incWRawMat', d.sub(d.gget('incWRawMat'), h.ld32A(M.MG_VAL, d.get('ct'))))
+          d.if_(d.lt(d.get('piece'), d.i32(6)), [
+            d.gset('wNonPawn', d.i64_or(d.gget('wNonPawn'), d.get('toBit')))
+          ], [
+            d.gset('wk', d.get('to')),
+            d.gset('castling', d.and(d.gget('castling'), d.i32(~3)))
           ])
-        ])
+        ]),
+        d.gset('incMg', d.add(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('to'))))),
+        d.gset('incEg', d.add(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('to')))))
+      ], [
+        d.gset('bOcc', d.i64_or(d.gget('bOcc'), d.get('toBit'))),
+        d.if_(d.eq(d.get('piece'), d.i32(1)), [
+          d.gset('bPawns', d.i64_or(d.gget('bPawns'), d.get('toBit'))),
+          d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('to')))))
+        ], [
+          d.if_(d.lt(d.get('piece'), d.i32(6)), [
+            d.gset('bNonPawn', d.i64_or(d.gget('bNonPawn'), d.get('toBit')))
+          ], [
+            d.gset('bk', d.get('to')),
+            d.gset('castling', d.and(d.gget('castling'), d.i32(~12)))
+          ])
+        ]),
+        d.set('pTo', d.xor(d.get('to'), d.i32(56))),
+        d.gset('incMg', d.sub(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pTo'))))),
+        d.gset('incEg', d.sub(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pTo')))))
       ])
-    ]),
-
-    h.setBoard(d.get('to'), d.get('moving')),
-    d.set('hKey', d.i64_xor(d.get('hKey'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('to'))))),
-
-    d.if_(d.eq(d.get('us'), d.i32(1)), [
-      d.gset('wOcc', d.i64_or(d.gget('wOcc'), d.get('toBit'))),
-      d.if_(d.eq(d.get('piece'), d.i32(1)), [
-        d.gset('wPawns', d.i64_or(d.gget('wPawns'), d.get('toBit'))),
-        d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(1), d.get('to')))))
-      ], [
-        d.if_(d.lt(d.get('piece'), d.i32(6)), [
-          d.gset('wNonPawn', d.i64_or(d.gget('wNonPawn'), d.get('toBit')))
-        ], [
-          d.gset('wk', d.get('to')),
-          d.gset('castling', d.and(d.gget('castling'), d.i32(~3)))
-        ])
-      ]),
-      d.gset('incMg', d.add(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('to'))))),
-      d.gset('incEg', d.add(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('to')))))
-    ], [
-      d.gset('bOcc', d.i64_or(d.gget('bOcc'), d.get('toBit'))),
-      d.if_(d.eq(d.get('piece'), d.i32(1)), [
-        d.gset('bPawns', d.i64_or(d.gget('bPawns'), d.get('toBit'))),
-        d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), h.ld64A(M.Z_PIECE, zPieceIdx(d.i32(-1), d.get('to')))))
-      ], [
-        d.if_(d.lt(d.get('piece'), d.i32(6)), [
-          d.gset('bNonPawn', d.i64_or(d.gget('bNonPawn'), d.get('toBit')))
-        ], [
-          d.gset('bk', d.get('to')),
-          d.gset('castling', d.and(d.gget('castling'), d.i32(~12)))
-        ])
-      ]),
-      d.set('pTo', d.xor(d.get('to'), d.i32(56))),
-      d.gset('incMg', d.sub(d.gget('incMg'), h.ld32A(M.MG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pTo'))))),
-      d.gset('incEg', d.sub(d.gget('incEg'), h.ld32A(M.EG_PST, d.add(d.shl(d.get('piece'), d.i32(6)), d.get('pTo')))))
     ]),
 
     d.if_(d.gget('castling'), [
