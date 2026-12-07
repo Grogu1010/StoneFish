@@ -506,14 +506,23 @@ function addEvalFuncs(b) {
 
   // Specialize the ray directions for each piece. Sentinel blockers at the
   // board endpoints have no outgoing ray, so empty rays need no branch.
-  for (const [name, first, last] of [
-    ['bishopMobilityAttacks', 0, 4],
-    ['rookMobilityAttacks', 4, 8],
-    ['queenMobilityAttacks', 0, 8]
+  for (const [name, first, last, rays, table] of [
+    ['bishopMobilityAttacks', 0, 4, M.DIAG_MASK, 0x6d000],
+    ['rookMobilityAttacks', 4, 8, M.ORTH_MASK, 0x6d400],
+    ['queenMobilityAttacks', 0, 8, M.QUEEN_MASK, 0x6d800]
   ]) {
+    const cache = name === 'queenMobilityAttacks';
     b.addFunc(name, [['sq', T_I32], ['allOcc', T_I64]], T_I64, [
-      ['blocker', T_I32], ['att', T_I64], ['ray', T_I64], ['occupied', T_I64]
+      ['blocker', T_I32], ['att', T_I64], ['ray', T_I64], ['occupied', T_I64],
+      ...(cache ? [['entry', T_I32], ['key', T_I64]] : [])
     ], () => d.seq(
+      // Non-ray occupancy cannot change sliding attacks. Including the
+      // origin bit makes an untouched zero-filled entry a guaranteed miss.
+      ...(cache ? [d.set('entry', h.addr16(table, d.get('sq'))),
+      d.set('key', d.i64_or(d.bit64(d.get('sq')), d.i64_and(d.get('allOcc'), h.ld64A(rays, d.get('sq'))))),
+      d.if_(d.i64_eq(d.ld64(d.get('entry'), 0), d.get('key')), [
+        d.ret(d.ld64(d.get('entry'), 8))
+      ])] : []),
       d.set('att', d.i64(0n)),
       ...Array.from({ length: last - first }, (_, offset) => {
         const direction = first + offset;
@@ -529,6 +538,7 @@ function addEvalFuncs(b) {
             h.ld64A(M.RAY_BB, d.or(rayIndex, d.get('blocker'))))))
         );
       }),
+      ...(cache ? [d.st64(d.get('entry'), d.get('key'), 0), d.st64(d.get('entry'), d.get('att'), 8)] : []),
       d.get('att')
     ));
   }
