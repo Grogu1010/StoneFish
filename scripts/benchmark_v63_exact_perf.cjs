@@ -141,6 +141,22 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // Keep the original search and use the same undo stack values, but
+  // load/store the midgame and endgame scores in a single 64-bit slot.
+  const packedUndo=combined
+    .replace("    d.gset('incMg', h.ld32A(M.undoMg, d.get('ply'))),\n    d.gset('incEg', h.ld32A(M.undoEg, d.get('ply'))),",
+      "    d.set('scorePair', h.ld64A(M.undoMg, d.get('ply'))),\n    d.gset('incMg',d.wrap(d.get('scorePair'))),\n    d.gset('incEg',d.wrap(d.i64_shru(d.get('scorePair'),d.i64(32n)))),")
+    .replace("    h.st32A(M.undoMg, d.get('ply'), d.gget('incMg')),\n    h.st32A(M.undoEg, d.get('ply'), d.gget('incEg')),",
+      "    h.st64A(M.undoMg,d.get('ply'),d.i64_or(d.ext_u(d.gget('incMg')),d.i64_shl(d.ext_u(d.gget('incEg')),d.i64(32n)))),");
+  const undoStart=packedUndo.indexOf("b.addFunc('unmakeMove'");
+  const undoLocals=packedUndo.indexOf("], () => d.seq(",undoStart);
+  const packed=packedUndo.slice(0,undoLocals)+", ['scorePair',T_I64]"+packedUndo.slice(undoLocals);
+  buildVariant('combined with packed undo scores',{...pawnBase,'wasm_v61_movegen.cjs':packed});
+  let packedTT=oldSearch.replace("      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),\n      d.st8(d.get('ptr'), d.get('depth'), 10),\n      d.st8(d.get('ptr'), d.get('flag'), 11),",
+    "      d.st32(d.get('ptr'),d.or(d.and(d.get('staticEvalVal'),d.i32(65535)),d.or(d.shl(d.and(d.get('depth'),d.i32(255)),d.i32(16)),d.shl(d.get('flag'),d.i32(24)))),8),");
+  buildVariant('combined with packed TT metadata',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_v61_search.cjs':packedTT});
+  buildVariant('combined with packed undo and TT metadata',{...pawnBase,'wasm_v61_movegen.cjs':packed,'wasm_v61_search.cjs':packedTT});
+
   // Use exact first-blocker masks for static exchange, keeping ray order.
   function seeSlider(kind,first,last,piece){
     const mask=kind==='bishop'?'DIAG_MASK':'ORTH_MASK';
