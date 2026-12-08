@@ -703,7 +703,7 @@ if(old['wasm_v61_search.cjs']){
     hitReplacements++;
     return "d.set('"+cnt+"',d.add(d.get('"+cnt+"'),d.gt(d.get('hits'),d.i32(0)))),\n        d.set('"+wt+"',d.add(d.get('"+wt+"'),d.add(d.mul(d.get('hits'),d.i32("+k+")),d.select(d.i32("+c+"),d.i32(0),d.gt(d.get('hits'),d.i32(0))))))";
   });
-  if(hitReplacements===8)buildVariant('corrected typed release branchless king zone',{...releaseOpts,'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
+  if(hitReplacements===8)buildVariant('corrected typed release branchless king zone',{...releaseOpts,'wasm_armx15_eval.cjs':branchlessMobV2},['-O3']);
   else console.log('SKIP unexpected king-zone replacements',hitReplacements);
 
   const combinedUndo=pairMove.replace(newMovegen.slice(unA,unB),undoXor);
@@ -719,19 +719,19 @@ if(old['wasm_v61_search.cjs']){
   // Attack count and weighted king-zone pressure are accumulated only
   // for positive popcounts. Make the update branchless without changing
   // either accumulator or any of the per-piece evaluation terms.
-  let branchlessMob=pinEval;
-  const [mobA,mobB]=functionBlock(branchlessMob,'evaluateMobility');
-  let mobFn=branchlessMob.slice(mobA,mobB),mobCount=0;
+  let branchlessMobV2=pinEval;
+  const [mobAV2,mobBV2]=functionBlock(branchlessMobV2,'evaluateMobility');
+  let mobFnV2=branchlessMobV2.slice(mobAV2,mobBV2),mobCountV2=0;
   for(const side of ['w','b'])for(const weight of [16,18,24,28]){
     const factor=weight<24?6:8;
     const pattern="d.if_(d.gt(d.get('hits'), d.i32(0)), [\n          d.set('"+side+"AtkCnt', d.add(d.get('"+side+"AtkCnt'), d.i32(1))),\n          d.set('"+side+"AtkWt', d.add(d.get('"+side+"AtkWt'), d.add(d.i32("+weight+"), d.mul(d.get('hits'), d.i32("+factor+")))))\n        ])";
     const repl="d.set('"+side+"AtkCnt',d.add(d.get('"+side+"AtkCnt'),d.gt(d.get('hits'),d.i32(0)))),\n        d.set('"+side+"AtkWt',d.add(d.get('"+side+"AtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32("+weight+")),d.mul(d.get('hits'),d.i32("+factor+")))))";
-    if(mobFn.includes(pattern)){mobFn=mobFn.replace(pattern,repl);mobCount++;}
+    if(mobFnV2.includes(pattern)){mobFnV2=mobFnV2.replace(pattern,repl);mobCountV2++;}
   }
-  if(mobCount===8){
-    branchlessMob=branchlessMob.slice(0,mobA)+mobFn+branchlessMob.slice(mobB);
-    buildVariant('corrected typed endgame branchless mobility',{...pinFoundation,'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
-  }else console.log('SKIP branchless mobility: found '+mobCount+' of 8 blocks');
+  if(mobCountV2===8){
+    branchlessMobV2=branchlessMobV2.slice(0,mobAV2)+mobFnV2+branchlessMobV2.slice(mobBV2);
+    buildVariant('corrected typed endgame branchless mobility',{...pinFoundation,'wasm_armx15_eval.cjs':branchlessMobV2},['-O3']);
+  }else console.log('SKIP branchless mobility: found '+mobCountV2+' of 8 blocks');
 
   // Keep the exact original TT index, key, replacement policy and
   // field widths. Interleave each key with its 16-byte payload, so a
@@ -846,7 +846,7 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed compiler signed move generation',{...pinFoundation,'wasm_v61_movegen.cjs':signMove},['-O3']);
   buildVariant('corrected typed compiler signed move generation quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
   buildVariant('corrected typed endgame combined signed movegen',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
-  if(mobCount===8)buildVariant('corrected typed endgame combined mobility repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves'),'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
+  if(mobCountV2===8)buildVariant('corrected typed endgame combined mobility repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves'),'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
 
   // Specialize attack queries once on color instead of selecting a
   // different bitboard at each pawn, knight and slider test.
