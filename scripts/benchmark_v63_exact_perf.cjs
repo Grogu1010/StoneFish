@@ -808,6 +808,27 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // A per-ply same-side Bloom mask proves that a path cannot contain
+  // the current hash in the common case. Collisions are only false
+  // positives: always run the original exact scan when the bit is set.
+  function repetitionBloom(src){
+    const addr=0x63400;
+    const pathStore="h.st64A(M.repPathHash, d.get('ply'), d.gget('hash'))";
+    const rootStore="h.st64A(M.repPathHash, d.i32(0), d.gget('hash'))";
+    const bit="d.bit64(d.wrap(d.gget('hash')))";
+    const prev="d.ifVal(d.ge(d.get('ply'),d.i32(2)),T_I64,h.ld64A("+addr+",d.sub(d.get('ply'),d.i32(2))),d.i64(0n))";
+    if(!src.includes(pathStore)||!src.includes(rootStore))throw Error('missing repetition stores');
+    src=src.replaceAll(pathStore,pathStore+",h.st64A("+addr+",d.get('ply'),d.i64_or("+prev+","+bit+"))");
+    src=src.replace(rootStore,rootStore+",h.st64A("+addr+",d.i32(0),"+bit+")");
+    const scanStart=src.indexOf("    d.while_(d.ge(d.get('i'), d.get('minIdx')),",src.indexOf("b.addFunc('isExactDraw'"));
+    const scanEnd=src.indexOf("    d.if_(d.and(d.eqz(d.get('count'))",scanStart);
+    if(scanStart<0||scanEnd<=scanStart)throw Error('missing path scan');
+    const cond="d.ifVal(d.ge(d.get('ply'),d.i32(3)),T_I32,d.i64_ne(d.i64_and(h.ld64A("+addr+",d.sub(d.get('ply'),d.i32(2))),"+bit+"),d.i64(0n)),d.i32(0))";
+    return src.slice(0,scanStart)+"    d.if_("+cond+",[\n"+src.slice(scanStart,scanEnd)+"    ]),\n"+src.slice(scanEnd);
+  }
+  buildVariant('corrected typed endgame repetition bloom',{...pinFoundation,'wasm_v61_search.cjs':repetitionBloom(repRoot)},['-O3']);
+  buildVariant('corrected typed endgame combined repetition bloom',{...pinFoundation,'wasm_v61_search.cjs':repetitionBloom(rootRepetitionFast(combinedEndSearch)),'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
   // Compare an aligned 32-byte TT record against the compact 24-byte
   // record. Each key and payload then fits entirely inside a cache line.
   // Relocate only the private native TT, preserving every public offset.
