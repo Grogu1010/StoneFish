@@ -99,7 +99,7 @@ function cheapDrawReached(game) {
   return (game.positionCounts.get(game.fastPositionKey()) || 0) >= 3;
 }
 
-async function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex = 0) {
+async function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex = 0, onProgress = null) {
   const game = new Chess();
   applyVariedOpening(game, openingIndex);
   let plies = game.historyStack.length;
@@ -144,6 +144,7 @@ async function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openin
     }
     commitChosenMove(game, move);
     plies += 1;
+    if (onProgress) onProgress(metrics);
     if (game.in_checkmate()) return { outcome: game.side === 1 ? 'black' : 'white', metrics, plies, openingIndex };
     if (cheapDrawReached(game)) return { outcome: 'draw', metrics, plies, openingIndex };
   }
@@ -160,14 +161,15 @@ self.onmessage = event => {
 };
 
 async function runMatch(data) {
-  const { jobId, whiteModelKey, blackModelKey, maxPlies, openingIndex } = data;
+  const { jobId, whiteModelKey, blackModelKey, maxPlies, openingIndex, liveProgress } = data;
 
   try {
     const result = await playTestGame(
       whiteModelKey,
       blackModelKey,
       maxPlies || 360,
-      Number.isFinite(Number(openingIndex)) ? Number(openingIndex) : 0
+      Number.isFinite(Number(openingIndex)) ? Number(openingIndex) : 0,
+      liveProgress ? metrics => self.postMessage({ jobId, progress: metrics }) : null
     );
     self.postMessage({ jobId, result });
   } catch (error) {
