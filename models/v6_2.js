@@ -528,6 +528,7 @@
     let scoreFloor = null;
     let lastFullDepth = 0;
     let secondBestGap = 0;
+    let ultraStableFullIterations = 0;
 
     for (let depth = 1; depth <= targetDepth; depth += 1) {
       const curNodes = W.getNodeCount();
@@ -571,6 +572,12 @@
           completedDepth = probeDepth;
           scoreFloor = floor;
           depth = probeDepth;
+          // A large lead must survive multiple complete root iterations
+          // and a deeper independent verification before Ultra may stop.
+          // No depth ceiling changes: unsettled positions keep searching.
+          if (ultraPlan && !ultraPlan.fullRootReview && ultraStableFullIterations >= 3
+            && lastFullDepth >= 8 && probeDepth >= 12 && secondBestGap >= 150
+            && prevScore >= 75 && floor >= 45) break;
           continue;
         }
         // Try every root move at the current ply before opening a wider window.
@@ -619,10 +626,14 @@
         iterSecondScore = memI32[outBase + 2];
 
         if (iterBestScore <= alpha && alpha > -INF) {
-          alpha = delta >= 160 ? -INF : Math.max(-INF, alpha - delta);
+          // Ultra uses the fail-soft bound to jump over already-disproved
+          // windows. The next search still runs at this same depth.
+          const lower = ultraPlan ? Math.min(alpha - delta, iterBestScore - delta) : alpha - delta;
+          alpha = delta >= 160 ? -INF : Math.max(-INF, lower);
           delta *= 3;
         } else if (iterBestScore >= beta && beta < INF) {
-          beta = delta >= 160 ? INF : Math.min(INF, beta + delta);
+          const upper = ultraPlan ? Math.max(beta + delta, iterBestScore + delta) : beta + delta;
+          beta = delta >= 160 ? INF : Math.min(INF, upper);
           delta *= 3;
         } else {
           break;
@@ -631,6 +642,10 @@
 
       if (aborted) break;
 
+      if (ultraPlan) {
+        ultraStableFullIterations = iterBestMove === bestMove && Math.abs(iterBestScore - prevScore) <= 18
+          ? ultraStableFullIterations + 1 : 0;
+      }
       prevPrevScore = prevScore;
       prevBestMove = bestMove;
       bestMove = iterBestMove;
