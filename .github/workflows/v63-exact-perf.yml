@@ -20,6 +20,8 @@ jobs:
           - corrected typed endgame skip empty evaluation compact
           - corrected typed endgame global repetition flag
           - corrected typed endgame global repetition compiler
+          - corrected typed endgame root history mask
+          - corrected typed endgame root history mask combined
           - corrected typed endgame streamline evaluator combined
           - corrected typed endgame combined root repetition
     steps:
