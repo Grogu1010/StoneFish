@@ -137,6 +137,22 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // The picker changes only address arithmetic; keep the exact first-maximum tie rule.
+  const helperA=oldSearch.indexOf('function pickHighestScoreScalar()');
+  const helperB=oldSearch.indexOf('function addSearchFuncs(');
+  const helperC=newSearch.indexOf('function pickHighestScoreScalar()');
+  const helperD=newSearch.indexOf('function addSearchFuncs(');
+  let exactSearch=oldSearch.slice(0,helperA)+newSearch.slice(helperC,helperD)+oldSearch.slice(helperB);
+  for(const name of ['pickNextMove','scoreMoves','scoreQuietMoves','hasNonPawnMaterial']) exactSearch=transplant(exactSearch,newSearch,name);
+  buildVariant('magic pawn and exact score picker',{...pawnBase,'wasm_v61_search.cjs':exactSearch});
+  // Qsearch's new pointer and transposition-load paths leave its move order intact.
+  const optimizedQ=transplant(exactSearch,oldEvalSearch,'qsearch');
+  buildVariant('magic pawn and exact picker plus qsearch',{...pawnBase,'wasm_v61_search.cjs':optimizedQ});
+  buildVariant('combined ordered movegen and exact picker',{...pawnBase,'wasm_v61_search.cjs':optimizedQ,'wasm_v61_movegen.cjs':combined});
+  // Alternative: keep branchless score comparisons on small move lists.
+  const branchless=exactSearch.replace("    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [\n      d.set('bestSc', d.get('sc')),\n      d.set('bestPtr', d.get('p'))\n    ])","    d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),\n    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),\n    d.set('bestPtr', d.select(d.get('p'), d.get('bestPtr'), d.get('better')))");
+  buildVariant('magic pawn and branchless exact score picker',{...pawnBase,'wasm_v61_search.cjs':branchless});
+
 
 
 }
