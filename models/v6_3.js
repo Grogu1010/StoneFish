@@ -34,7 +34,7 @@
       fixedWork: nodeLimit !== null,
       softNodes: nodeLimit ?? 9000000,
       hardNodes: nodeLimit ?? 12000000,
-      ultraPlan: (position, packedPhase, score) => scope.ARMX_1_5_ULTRA.plan(position, { phase: packedPhase & 255, pieces: packedPhase >>> 8 }, score, options.ultraMode ?? 'balanced')
+      ultraPlan: (position, packedPhase, score) => scope.ARMX_1_5_ULTRA.plan(position, { phase: packedPhase & 255, pieces: packedPhase >>> 8 }, score)
     });
     scope.SF63_LAST_SEARCH = {
       ...engine.SF62_LAST_SEARCH,
