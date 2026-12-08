@@ -565,6 +565,24 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Compare two path hashes per iteration without changing repetition
+  // counts or the historical position boundary. A repeated position
+  // is still recognised at precisely the same node.
+  const repStart=qfast.indexOf("    d.while_(d.ge(d.get('i'), d.get('minIdx')),",qfast.indexOf("b.addFunc('isExactDraw'"));
+  const repEnd=qfast.indexOf("    // Irreversible moves",repStart);
+  if(repStart>=0&&repEnd>repStart){
+    const scan=qfast.slice(repStart,repEnd);
+    const doubleScan="    d.while_(d.ge(d.sub(d.get('i'),d.i32(2)),d.get('minIdx')),\n"+
+      "      d.set('count',d.add(d.get('count'),d.add(d.i64_eq(h.ld64A(M.repPathHash,d.get('i')),d.get('curHash')),d.i64_eq(h.ld64A(M.repPathHash,d.sub(d.get('i'),d.i32(2))),d.get('curHash'))))),\n"+
+      "      d.if_(d.ge(d.get('count'),d.i32(2)),[d.ret(d.i32(1))]),\n"+
+      "      d.set('i',d.sub(d.get('i'),d.i32(4)))\n"+
+      "    ),\n"+
+      "    d.if_(d.ge(d.get('i'),d.get('minIdx')),[d.set('count',d.add(d.get('count'),d.i64_eq(h.ld64A(M.repPathHash,d.get('i')),d.get('curHash')))),d.if_(d.ge(d.get('count'),d.i32(2)),[d.ret(d.i32(1))])]),\n";
+    const repSearch=qfast.slice(0,repStart)+doubleScan+qfast.slice(repEnd);
+    buildVariant('corrected typed stack unrolled exact repetitions',{...pinFoundation,'wasm_v61_search.cjs':repSearch},['-O3']);
+    buildVariant('corrected typed stack unrolled exact repetitions and quiet kings',{...pinFoundation,'wasm_v61_search.cjs':repSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  }
+
   buildVariant('corrected typed stack quiet king with pins',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing},['-O3']);
   buildVariant('corrected typed stack quiet king with pins and trade',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinTrade},['-O3']);
   buildVariant('corrected typed stack quiet king with pins and king zones',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinHome},['-O3']);
