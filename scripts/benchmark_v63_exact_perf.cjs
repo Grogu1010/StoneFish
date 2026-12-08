@@ -386,6 +386,34 @@ if(old['wasm_v61_search.cjs']){
   // Retest each inexpensive exact optimization on the actual released
   // qsearch/O3 foundation rather than on the earlier O4 foundation.
   const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  // Typed bitboards encode the home-square piece identity already;
+  // compute these four counts without re-reading mailbox bytes.
+  let homeEval=newEval;
+  for(const side of ['w','b']){
+    const shift=side==='w'?0n:56n;
+    const nMask=((1n<<1n)|(1n<<6n))<<shift;
+    const bMask=((1n<<2n)|(1n<<5n))<<shift;
+    const key="    d.set('"+side+"MinorsHome',";
+    const p=homeEval.indexOf(key,homeEval.indexOf("b.addFunc('evaluateMiss'"));
+    const end=homeEval.indexOf("\n",homeEval.indexOf("))),",p)+4);
+    // Original statement spans two lines; use next line break after both.
+    const first=homeEval.indexOf("\n",p);
+    const stop=homeEval.indexOf("\n",first+1);
+    if(p<0||!homeEval.slice(p,stop).includes("h.getBoard"))throw Error('home count anchor missing');
+    const replacement=key+"d.add(d.popcnt64(d.i64_and(d.gget('"+side+"Knights'),d.i64("+nMask+"n))),d.popcnt64(d.i64_and(d.gget('"+side+"Bishops'),d.i64("+bMask+"n))))),";
+    homeEval=homeEval.slice(0,p)+replacement+homeEval.slice(stop);
+  }
+  buildVariant('corrected typed release home counts',{...releaseOpts,'wasm_armx15_eval.cjs':homeEval},['-O3']);
+  // King zone score updates use the same arithmetic for zero/nonzero hits.
+  let branchlessMob=homeEval;
+  let hitReplacements=0;
+  branchlessMob=branchlessMob.replace(/d\.if_\(d\.gt\(d\.get\('hits'\), d\.i32\(0\)\), \[\n\s*d\.set\('([wb]AtkCnt)', d\.add\(d\.get\('\1'\), d\.i32\(1\)\)\),\n\s*d\.set\('([wb]AtkWt)', d\.add\(d\.get\('\2'\), d\.add\(d\.i32\((\d+)\), d\.mul\(d\.get\('hits'\), d\.i32\((\d+)\)\)\)\)\)\n\s*\]\)/g,(_,cnt,wt,c,k)=>{
+    hitReplacements++;
+    return "d.set('"+cnt+"',d.add(d.get('"+cnt+"'),d.gt(d.get('hits'),d.i32(0)))),\n        d.set('"+wt+"',d.add(d.get('"+wt+"'),d.add(d.mul(d.get('hits'),d.i32("+k+")),d.select(d.i32("+c+"),d.i32(0),d.gt(d.get('hits'),d.i32(0))))))";
+  });
+  if(hitReplacements===8)buildVariant('corrected typed release branchless king zone',{...releaseOpts,'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
+  else console.log('SKIP unexpected king-zone replacements',hitReplacements);
+
   const combinedUndo=pairMove.replace(newMovegen.slice(unA,unB),undoXor);
   // XOR and pair changes touch the same function, so transplant only the
   // independent makeMove hash reuse into the XOR variant.
