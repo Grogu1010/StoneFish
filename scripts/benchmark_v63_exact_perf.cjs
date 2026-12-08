@@ -703,6 +703,22 @@ if(old['wasm_v61_search.cjs']){
   // Combine exact cache-probe and draw improvements with the
   // interleaved TT after checking each source substitution.
   const combinedEndSearch=interleaveTT(transplant(bitPawnSearch,drawFast,'isInsufficientMaterial'));
+  // If the root has no position with two historical occurrences, a
+  // search position with zero path occurrences cannot reach threefold.
+  // Precompute that fact once, preserving the full original lookup
+  // whenever it might affect the result, including hash collisions.
+  function rootRepetitionFast(src){
+    const flagAddress=0x63308;
+    const init="    d.gset('rootHistLen', d.get('rhCount')),";
+    const lookup="    // Irreversible moves below the root make the historical positions unreachable.";
+    if(!src.includes(init)||!src.includes(lookup))throw Error('repetition anchor');
+    src=src.replace(init,init+"\n    d.st32(d.i32("+flagAddress+"),d.i32(0),0),\n    d.if_(d.gget('exactRepetition'),[d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('rhCount')),d.add(d.get('i'),d.i32(1)),d.if_(d.ge(h.ld8uA(M.rootHistCounts,d.get('i')),d.i32(2)),[d.st32(d.i32("+flagAddress+"),d.i32(1),0)]))]),");
+    return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
+  }
+  const repRoot=rootRepetitionFast(qfast);
+  buildVariant('corrected typed endgame root repetition skip',{...pinFoundation,'wasm_v61_search.cjs':repRoot},['-O3']);
+  buildVariant('corrected typed endgame combined root repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
   // For the separate fixed-work engine, resetting a table can be
   // represented by its existing search age rather than clearing every
   // payload. Every hit must still have the same key and a valid flag.
