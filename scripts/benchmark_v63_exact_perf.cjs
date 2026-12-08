@@ -808,6 +808,23 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // The evaluation cache index uses the same folded hash as TT, with
+  // one fewer index bit. Reuse the already-computed index in both
+  // search entry points. Neither cache's index or collision policy changes.
+  function reuseFoldedIndex(src){
+    for(const name of ['qsearch','alphaBeta']){
+      const [a,b]=functionBlock(src,name);
+      const block=src.slice(a,b);
+      const next=block.replaceAll("h.evalCacheIdx()","d.and(d.get('ttIdx'),d.i32(M.EVAL_CACHE_MASK))");
+      if(next===block)throw Error('missing cache index in '+name);
+      src=src.slice(0,a)+next+src.slice(b);
+    }
+    return src;
+  }
+  const foldedSearch=reuseFoldedIndex(rootRepetitionFast(combinedEndSearch));
+  buildVariant('corrected typed endgame folded cache index',{...pinFoundation,'wasm_v61_search.cjs':foldedSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  buildVariant('corrected typed endgame folded index compact pawn',{...pinFoundation,'wasm_v61_search.cjs':foldedSearch,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinPawn},['-O3']);
+
   // A per-ply same-side Bloom mask proves that a path cannot contain
   // the current hash in the common case. Collisions are only false
   // positives: always run the original exact scan when the bit is set.
