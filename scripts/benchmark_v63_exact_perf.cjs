@@ -204,7 +204,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed stack (quiet king with pins|unrolled exact repetitions|branchless opening and king zones)/.test(name))return;
+  if(!/corrected typed compiler|corrected typed stack (quiet king with pins and king zones|unrolled exact repetitions and quiet kings)/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -621,6 +621,14 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Test the same engine semantics with compiler-only variations.
+  const pinOriginal={...typedOpts,'wasm_armx15_eval.cjs':pinEval};
+  buildVariant('corrected typed compiler pin O2',pinOriginal,['-O2']);
+  buildVariant('corrected typed compiler pin O4',pinOriginal,['-O4']);
+  buildVariant('corrected typed compiler pin converge O3',pinOriginal,['-O3','--converge']);
+  buildVariant('corrected typed compiler pin converge O4',pinOriginal,['-O4','--converge']);
+  buildVariant('corrected typed compiler quiet king converge O3',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing},['-O3','--converge']);
+
   // Quiet moves perform four independent PST loads. Precombine the
   // immutable per-piece values into adjacent i32 pairs for locality.
   // Preserve all values and the exact signed arithmetic.
