@@ -652,8 +652,8 @@ if(old['wasm_v61_search.cjs']){
     if(/h\.(ld64A|st64A)\(TT_KEYS/.test(src))throw Error('unconverted TT key access');
     return src;
   }
-  const packedTT=interleaveTT(qfast);
-  buildVariant('corrected typed endgame interleaved TT',{...pinFoundation,'wasm_v61_search.cjs':packedTT},['-O3']);
+  const interleavedTTSearch=interleaveTT(qfast);
+  buildVariant('corrected typed endgame interleaved TT',{...pinFoundation,'wasm_v61_search.cjs':interleavedTTSearch},['-O3']);
   buildVariant('corrected typed endgame interleaved TT pin original',{...typedOpts,'wasm_armx15_eval.cjs':pinEval,'wasm_v61_search.cjs':interleaveTT(hybrid)},['-O3']);
 
   // Insufficient material is a pure function of the current piece
