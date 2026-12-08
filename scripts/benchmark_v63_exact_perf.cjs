@@ -386,6 +386,25 @@ if(old['wasm_v61_search.cjs']){
   // Retest each inexpensive exact optimization on the actual released
   // qsearch/O3 foundation rather than on the earlier O4 foundation.
   const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  // Table of exact original floating-point trade-discipline scores.
+  // Compute the table in JS using the same ordered IEEE-754 operations.
+  // Preserve the original float path for values outside the table.
+  const tradeBytes=[];
+  for(const factor of [2.6,2.8])for(let phase=0;phase<=24;phase++)for(let diff=120;diff<=456;diff++){
+    const score=Math.round(phase*Math.min(2.2,(diff-60)/180)*factor);
+    tradeBytes.push(score&255);
+  }
+  const tradeBase=0x70000;
+  let tradeEval=newEval.replace("function addEvalFuncs(b) {","function addEvalFuncs(b) {\n  b.addDataSegment("+tradeBase+",Uint8Array.from("+JSON.stringify(tradeBytes)+"));");
+  for(const [factor,raw,offset] of [[2.6,"d.get('rawDiff')",0],[2.8,"d.neg(d.get('rawDiff'))",25*337]]){
+    const original="d.set('adj', mathRoundF64ToI32(d.f64_mul(d.f64_mul(d.f64_from_i32(d.get('tradedPhase')), d.get('scaleF')), d.f64("+factor+")))),";
+    const idx="d.add(d.mul(d.get('tradedPhase'),d.i32(337)),d.sub(d.min32("+raw+",d.i32(456)),d.i32(120)))";
+    const replacement="d.set('adj',d.ifVal(d.leu(d.get('tradedPhase'),d.i32(24)),T_I32,h.ld8uA("+ (tradeBase+offset)+","+idx+"),mathRoundF64ToI32(d.f64_mul(d.f64_mul(d.f64_from_i32(d.get('tradedPhase')),d.get('scaleF')),d.f64("+factor+"))))),";
+    if(!tradeEval.includes(original))throw Error('trade adjustment anchor');
+    tradeEval=tradeEval.replace(original,replacement);
+  }
+  buildVariant('corrected typed release exact trade table',{...releaseOpts,'wasm_armx15_eval.cjs':tradeEval},['-O3']);
+
   // Quiet king relocations have the same net piece-square and hash
   // updates as other quiet moves, plus the original king/castling state.
   const quietStart=newMovegen.indexOf("    d.if_(d.and(d.and(d.eqz(d.get('capPiece')), d.lt(d.get('piece'), d.i32(6))),");
