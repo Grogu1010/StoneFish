@@ -365,14 +365,15 @@ function setTestControlsDisabled(disabled) {
   testModelCheckboxes.forEach(box => { box.disabled = disabled; });
 }
 function getTestWorker() { if (!testWorker) testWorker = new Worker(`test-worker.js?v=${Date.now()}`); return testWorker; }
-function runWorkerGame(worker, job) {
+function runWorkerGame(worker, job, onProgress = null) {
   return new Promise((resolve, reject) => {
     const handler = event => {
       if (event.data.jobId !== job.jobId) return;
+      if (event.data.progress) { if (onProgress) onProgress(event.data.progress); return; }
       worker.removeEventListener('message', handler);
       if (event.data.error) reject(new Error(event.data.error)); else resolve(event.data.result);
     };
-    worker.addEventListener('message', handler); worker.postMessage(job);
+    worker.addEventListener('message', handler); worker.postMessage({ ...job, liveProgress: !!onProgress });
   });
 }
 
@@ -719,12 +720,14 @@ function stonefishFormatDuration(ms) {
   return `${ms.toFixed(2)} ms`;
 }
 
-function stonefishPerformanceSummary(perf, games) {
+function stonefishPerformanceSummary(perf, games, live = null) {
   const moves = perf && Number.isFinite(perf.moves) ? perf.moves : 0;
   const thinkMs = perf && Number.isFinite(perf.thinkMs) ? perf.thinkMs : 0;
-  const avgTimePerMove = moves ? thinkMs / moves : 0;
+  const liveMoves = moves + (live?.moves || 0);
+  const liveThinkMs = thinkMs + (live?.thinkMs || 0);
+  const avgTimePerMove = liveMoves ? liveThinkMs / liveMoves : 0;
   const avgMovesPerGame = games ? moves / games : 0;
-  const avgEngineTimePerGame = avgTimePerMove * avgMovesPerGame;
+  const avgEngineTimePerGame = games ? thinkMs / games : 0;
   return {
     avgTimePerMove,
     avgMovesPerGame,
@@ -734,9 +737,18 @@ function stonefishPerformanceSummary(perf, games) {
 }
 
 function stonefishTimedRenderRoundRobin(stats, selectedKeys, completed, total, done = false) {
+  const liveFor = (key, matchupKey = null) => {
+    const result = { moves: 0, thinkMs: 0 };
+    for (const { job, metrics } of (stats.liveGames || new Map()).values()) {
+      if (matchupKey !== null && pairKey(job.a, job.b) !== matchupKey) continue;
+      const m = metrics[key];
+      if (m) { result.moves += Number(m.moves) || 0; result.thinkMs += Number(m.thinkMs) || 0; }
+    }
+    return result;
+  };
   const overallRows = selectedKeys.map(key => {
     const s = stats.overall[key];
-    const performance = stonefishPerformanceSummary(s, s.games);
+    const performance = stonefishPerformanceSummary(s, s.games, liveFor(key));
     const backend = (key === 'v55' || key === 'v55artemis')
       ? `<span>ARMX backend: ${s.nativeKernelNo ? 'JS fallback detected' : 'compiled WASM available'} · compiled-search moves ${s.compiledMoves} · fallback/base moves ${s.fallbackMoves}</span>`
       : '';
@@ -746,13 +758,13 @@ function stonefishTimedRenderRoundRobin(stats, selectedKeys, completed, total, d
   const matchupRows = Object.values(stats.matchups).map(m => {
     const aLosses = m.games - m.aWins - m.draws;
     const bLosses = m.games - m.bWins - m.draws;
-    const aPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.a] : null, m.games);
-    const bPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.b] : null, m.games);
+    const aPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.a] : null, m.games, liveFor(m.a, pairKey(m.a, m.b)));
+    const bPerformance = stonefishPerformanceSummary(m.performance ? m.performance[m.b] : null, m.games, liveFor(m.b, pairKey(m.a, m.b)));
     return `<div class="matchup-row"><strong>${modelDisplayName(m.a)} vs ${modelDisplayName(m.b)}</strong><span>${m.games}/${m.targetGames} games</span><span>${modelDisplayName(m.a)}: ${m.aWins}W · ${aLosses}L · ${m.draws}D — W ${percent(m.aWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${aPerformance.text}</span><span>${modelDisplayName(m.b)}: ${m.bWins}W · ${bLosses}L · ${m.draws}D — W ${percent(m.bWins, m.games)} · D ${percent(m.draws, m.games)}</span><span>${bPerformance.text}</span></div>`;
   }).join('');
 
   const workers = stats.workerCount || 1;
-  testResults.innerHTML = `<div class="test-progress-heading">${done ? 'Final' : 'Running'} — ${completed} / ${total} total games</div><div class="developer-note">Games use mirrored varied openings: each opening is replayed with colors swapped before moving to the next seed. Timing excludes opponent think time, but it is wall-clock timing under ${workers} concurrent worker${workers === 1 ? '' : 's'}; multi-worker CPU contention can change timing ratios. Engine time/game = average time/move × average moves/game.</div><div class="results-section-title">Overall</div>${overallRows}<div class="results-section-title">Matchups</div>${matchupRows}`;
+  testResults.innerHTML = `<div class="test-progress-heading">${done ? 'Final' : 'Running'} — ${completed} / ${total} total games</div><div class="developer-note">Games use mirrored varied openings: each opening is replayed with colors swapped before moving to the next seed. Timing excludes opponent think time, but it is wall-clock timing under ${workers} concurrent worker${workers === 1 ? '' : 's'}; multi-worker CPU contention can change timing ratios. Time/move includes active games and refreshes at most every 5 seconds. Moves/game and engine time/game use completed games only.</div><div class="results-section-title">Overall</div>${overallRows}<div class="results-section-title">Matchups</div>${matchupRows}`;
 }
 
 createStats = stonefishTimedCreateStats;
@@ -803,6 +815,9 @@ async function stonefishParallelRoundRobinTest() {
   stats.workerCount = workerCount;
   let nextJobIndex = 0;
   let completed = 0;
+  stats.liveGames = new Map();
+  let liveDirty = false;
+  let liveTimer = null;
 
   testing = true;
   setTestControlsDisabled(true);
@@ -812,6 +827,11 @@ async function stonefishParallelRoundRobinTest() {
   stonefishParallelWorkerPool = Array.from({ length: workerCount }, () => new Worker(`test-worker.js?v=${assetVersion}`));
 
   try {
+    liveTimer = setInterval(() => {
+      if (!liveDirty) return;
+      liveDirty = false;
+      renderRoundRobin(stats, selectedKeys, completed, schedule.length);
+    }, 5000);
     async function runQueue(worker) {
       while (true) {
         const scheduleIndex = nextJobIndex;
@@ -825,11 +845,15 @@ async function stonefishParallelRoundRobinTest() {
           blackModelKey: job.blackModelKey,
           maxPlies: 360,
           openingIndex: job.openingIndex
+        }, metrics => {
+          stats.liveGames.set(scheduleIndex, { job, metrics });
+          liveDirty = true;
         });
 
+        stats.liveGames.delete(scheduleIndex);
         applyResult(stats, job, result);
         completed += 1;
-        renderRoundRobin(stats, selectedKeys, completed, schedule.length);
+        liveDirty = true;
       }
     }
 
@@ -838,6 +862,7 @@ async function stonefishParallelRoundRobinTest() {
   } catch (error) {
     testResults.textContent = `Test stopped: ${error.message}`;
   } finally {
+    if (liveTimer !== null) clearInterval(liveTimer);
     stonefishCloseParallelWorkers();
     if (testWorker) testWorker.terminate();
     testWorker = null;
