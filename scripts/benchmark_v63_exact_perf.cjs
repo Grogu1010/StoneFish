@@ -386,6 +386,13 @@ if(old['wasm_v61_search.cjs']){
   // Retest each inexpensive exact optimization on the actual released
   // qsearch/O3 foundation rather than on the earlier O4 foundation.
   const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  const ttPair=qfast.replace("      d.st32(d.get('ptr'), d.get('move'), 0),\n      d.st32(d.get('ptr'), d.get('storeVal'), 4),",
+    "      d.st64(d.get('ptr'),d.i64_or(d.ext_u(d.get('move')),d.i64_shl(d.ext_u(d.get('storeVal')),d.i64(32n))),0),");
+  const ttBoth=ttPair.replace("      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),\n      d.st8(d.get('ptr'), d.get('depth'), 10),\n      d.st8(d.get('ptr'), d.get('flag'), 11),",
+    "      d.st32(d.get('ptr'),d.or(d.and(d.get('staticEvalVal'),d.i32(65535)),d.or(d.shl(d.and(d.get('depth'),d.i32(255)),d.i32(16)),d.shl(d.get('flag'),d.i32(24)))),8),");
+  if(ttPair!==qfast)buildVariant('corrected typed release paired TT stores',{...releaseOpts,'wasm_v61_search.cjs':ttPair},['-O3']);
+  if(ttBoth!==ttPair)buildVariant('corrected typed release packed TT records',{...releaseOpts,'wasm_v61_search.cjs':ttBoth},['-O3']);
+
   // Table of exact original floating-point trade-discipline scores.
   // Compute the table in JS using the same ordered IEEE-754 operations.
   // Preserve the original float path for values outside the table.
