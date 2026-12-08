@@ -493,6 +493,22 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Replace conditional constant score updates with equivalent boolean
+  // multiplication. Every matched condition is a pure 0/1 predicate.
+  const openingStart=pinEval.indexOf("  b.addFunc('evaluateOpeningAndShield'");
+  const openingEnd=pinEval.indexOf("  // 7. evaluatePassedKingRace",openingStart);
+  if(openingStart<0||openingEnd<0)throw Error('opening section not found');
+  let openingCount=0;
+  const openingBody=pinEval.slice(openingStart,openingEnd).replace(/^([ ]*)d\.if_\((.+), \[d\.set\('mg', d\.(add|sub)\(d\.get\('mg'\), d\.i32\((\d+)\)\)\)\]\),$/gm,(_,indent,cond,op,n)=>{
+    openingCount++;
+    return indent+"d.set('mg',d."+op+"(d.get('mg'),d.mul(d.i32("+n+"),"+cond+"))),";
+  });
+  if(openingCount>=20){
+    const branchlessOpening=pinEval.slice(0,openingStart)+openingBody+pinEval.slice(openingEnd);
+    buildVariant('corrected typed stack branchless opening',{...pinFoundation,'wasm_armx15_eval.cjs':branchlessOpening},['-O3']);
+    buildVariant('corrected typed stack branchless opening and king zones',{...pinFoundation,'wasm_armx15_eval.cjs':transplant(pinHome,branchlessOpening,'evaluateOpeningAndShield')},['-O3']);
+  }else console.log('SKIP opening count',openingCount);
+
   buildVariant('corrected typed stack reference',pinFoundation,['-O3']);
   buildVariant('corrected typed stack pin and trade',{...pinFoundation,'wasm_armx15_eval.cjs':pinTrade},['-O3']);
   buildVariant('corrected typed stack pin and pawn cache',{...pinFoundation,'wasm_armx15_eval.cjs':pinPawn},['-O3']);
