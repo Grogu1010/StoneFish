@@ -53,6 +53,39 @@ if(process.argv.includes('--profile')){
   for(let round=0;round<4;round++)for(const fen of fens)run(pctx,fen,524288,20);
   process.exit(0);
 }
+if(process.argv.includes('--verify-main')){
+  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+  const mainSha=execFileSync('git',['rev-parse','FETCH_HEAD'],{encoding:'utf8'}).trim();
+  const published=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+  const ctx=runtime(Buffer.from(published.match(marker)[1],'base64'));
+  // Additional independently seeded positions, sampled from legal games.
+  for(let g=0;g<12;g++){
+    const game=new base.Chess();
+    for(let ply=0;ply<55;ply++){
+      const moves=game.fastMoves();
+      if(!moves.length||game.game_over())break;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      game.fastApply(moves[seed%moves.length]);
+      if(ply>=11&&ply%6===5)fens.push(game.fen());
+    }
+  }
+  for(const fen of fens.slice(0,4)){run(base,fen,131072);run(ctx,fen,131072);}
+  let bt=0,ct=0,matched=0;
+  const sample=[];
+  for(let round=0;round<2;round++){
+    let rb=0,rc=0;
+    const budget=round===0?65536:262144;
+    for(let i=0;i<fens.length;i++){
+      const fen=fens[i];
+      const [a,b]=(round+i)%2?[run(base,fen,budget),run(ctx,fen,budget)]:[run(ctx,fen,budget),run(base,fen,budget)].reverse();
+      if(a.signature!==b.signature)throw Error('MAIN PARITY MISMATCH '+fen+' '+a.signature+' '+b.signature);
+      rb+=a.elapsed;rc+=b.elapsed;matched++;
+    }
+    sample.push(rb/rc);bt+=rb;ct+=rc;
+  }
+  console.log('VERIFIED_MAIN',JSON.stringify({mainSha,positions:fens.length,matched,baselineMs:bt,candidateMs:ct,speed:bt/ct,roundSpeeds:sample}));
+  process.exit(0);
+}
 const candidates=[];
 fs.writeFileSync('/tmp/stonefish-base.wasm',baseline);
 const opt=process.argv[2];
