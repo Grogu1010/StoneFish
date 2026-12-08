@@ -700,6 +700,12 @@ if(old['wasm_v61_search.cjs']){
   // allow lazy checks to use the already-maintained pawn bitboards.
   const bitPawnSearch=directEval.replaceAll("d.gt(h.getPCnt(d.i32(1)), d.i32(0))","d.eqz(d.i64_eqz(d.gget('wPawns')))").replaceAll("d.gt(h.getPCnt(d.i32(8)), d.i32(0))","d.eqz(d.i64_eqz(d.gget('bPawns')))");
   buildVariant('corrected typed endgame direct alpha and pawn predicates',{...pinFoundation,'wasm_v61_search.cjs':bitPawnSearch},['-O3']);
+  // Combine exact cache-probe and draw improvements with the
+  // interleaved TT after checking each source substitution.
+  const combinedEndSearch=interleaveTT(transplant(bitPawnSearch,drawFast,'isInsufficientMaterial'));
+  buildVariant('corrected typed endgame combined search',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch},['-O3']);
+  buildVariant('corrected typed endgame combined search quiet king',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
 
   // Captured pieces have the opposite sign to the moving side, and
   // moving pieces have the same sign. Multiplying by that invariant
@@ -764,8 +770,8 @@ if(old['wasm_v61_search.cjs']){
 
   // Fixed-work entry resets all history before prepareSearch. Avoid
   // immediately walking 57,344 known-zero history elements. The marker
-  // lives in unused IO memory and is cleared on every preparation.
-  const markerAddress=0x00fc;
+  // lives just beyond the undo-null-ply stack and is cleared on every preparation.
+  const markerAddress=0x63300;
   let resetSearch=qfast.replace("b.addFunc('clearSearchTables', [], T_VOID, [], () => d.seq(","b.addFunc('clearSearchTables', [], T_VOID, [], () => d.seq(\n    d.st32(d.i32("+markerAddress+"),d.i32(1),0),");
   const decayA=resetSearch.indexOf("    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)),",resetSearch.indexOf("b.addFunc('prepareSearch'"));
   const decayB=resetSearch.indexOf("    h.st64A(M.repPathHash, d.i32(0),",decayA);
