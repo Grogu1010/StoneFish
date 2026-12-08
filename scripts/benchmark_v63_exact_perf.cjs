@@ -142,6 +142,23 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // A qsearch cache miss has no intervening recursive calls before its
+  // full evaluation. Avoid the redundant probe there, but keep alphaBeta
+  // unchanged because recursive null searches can fill the cache.
+  const splitSource=pawnBase['wasm_armx15_eval.cjs'];
+  const evalA=splitSource.indexOf("  b.addFunc('evaluate',");
+  const evalB=splitSource.indexOf("    d.set('mg', d.gget('incMg')),",evalA);
+  const evalC=splitSource.indexOf("  // 10. computeLazyEval",evalB);
+  const missHead=splitSource.slice(evalA,evalB).replace("b.addFunc('evaluate', [], T_I32, [","b.addFunc('evaluateMiss', [['entryPtr', T_I32]], T_I32, [").replace("['cacheIdx', T_I32], ['entryPtr', T_I32], ","");
+  const missBodyStart=missHead.indexOf("    d.set('cacheIdx',");
+  const missFn=missHead.slice(0,missBodyStart)+"    d.if_(d.gget('evalCacheEnabled'), [d.gset('evalCacheMisses', d.add(d.gget('evalCacheMisses'), d.i32(1)))]),\n"+splitSource.slice(evalB,evalC).replace("  ), true);","  ));");
+  const wrapperStart=newEval.indexOf("  b.addFunc('evaluate',");
+  const wrapperEnd=newEval.indexOf("  // 10. computeLazyEval",wrapperStart);
+  // newEval is defined just above pawnBase; wrapper does the old exact probe.
+  const splitEval=splitSource.slice(0,evalA)+missFn+newEval.slice(wrapperStart,wrapperEnd)+splitSource.slice(evalC);
+  const splitSearch=oldSearch.replace("d.set('standPat', d.call('evaluate'))","d.set('standPat', d.call('evaluateMiss', d.get('ePtr')))");
+  buildVariant('combined with exact qsearch evaluation cache miss fast path',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_armx15_eval.cjs':splitEval,'wasm_v61_search.cjs':splitSearch});
+
   // Combine exact PST delta loads into a single 64-bit lookup, preserving
   // signed i32 arithmetic independently for both scores.
   let deltaMovegen=combined.replace("function addMovegenFuncs(b) {","function addMovegenFuncs(b) {\n  b.addGlobal('pstDeltasReady', T_I32, true, 0);");
