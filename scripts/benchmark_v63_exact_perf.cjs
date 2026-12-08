@@ -149,6 +149,17 @@ if(old['wasm_v61_search.cjs']){
   const optimizedQ=transplant(exactSearch,oldEvalSearch,'qsearch');
   buildVariant('magic pawn and exact picker plus qsearch',{...pawnBase,'wasm_v61_search.cjs':optimizedQ});
   buildVariant('combined ordered movegen and exact picker',{...pawnBase,'wasm_v61_search.cjs':optimizedQ,'wasm_v61_movegen.cjs':combined});
+  // Maintain piece-type occupancy with the newer move implementation but
+  // retain the released evaluation and search policy. Test the complete
+  // make/unmake pair, not independent half implementations.
+  const typedSearch=transplant(optimizedQ,newSearch,'preparePosition');
+  buildVariant('typed bitboards with original evaluator and exact picker',{...pawnBase,'wasm_v61_search.cjs':typedSearch,'wasm_v61_movegen.cjs':newMovegen});
+  // Keep original alpha-beta and qsearch for a second independent variant.
+  buildVariant('typed bitboards with original search and evaluation',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
+  // Fast direct evaluator uses the same scoring terms, but only keep if
+  // exact search parity succeeds with the old search control flow.
+  buildVariant('typed bitboards and new evaluator, old search',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
+
   // Alternative: keep branchless score comparisons on small move lists.
   const branchless=exactSearch.replace("    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [\n      d.set('bestSc', d.get('sc')),\n      d.set('bestPtr', d.get('p'))\n    ])","    d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),\n    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),\n    d.set('bestPtr', d.select(d.get('p'), d.get('bestPtr'), d.get('better')))");
   buildVariant('magic pawn and branchless exact score picker',{...pawnBase,'wasm_v61_search.cjs':branchless});
