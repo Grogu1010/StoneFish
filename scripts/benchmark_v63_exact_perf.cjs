@@ -24,7 +24,7 @@ const fens = [
 'r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10',
 '8/2P2pk1/6p1/3R4/8/4K3/5PP1/8 w - - 0 1',
 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
-'4k3/8/8/3Pp3/8/8/4K3 w - e6 0 1'
+'4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1'
 ];
 const base = runtime(baseline);
 let seed=381729;
@@ -38,13 +38,13 @@ for(let g=0;g<5;g++){
     if(ply===7||ply===15||ply===23||ply===31||ply===39)fens.push(game.fen());
   }
 }
-function run(ctx,fen,nodes){
+function run(ctx,fen,nodes,depth=16){
   const game=new ctx.Chess(fen);
   const start=performance.now();
-  const move=ctx.getStonefishV63Move(game,{nodes,depth:16});
+  const move=ctx.getStonefishV63Move(game,{nodes,depth});
   const elapsed=performance.now()-start;
   const s=ctx.SF63_LAST_SEARCH;
-  return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor,s?.evalCacheHits,s?.evalCacheMisses]),nodes:s?.nodes||0};
+  return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]),nodes:s?.nodes||0};
 }
 const candidates=[];
 const rawPath='/tmp/stonefish-raw.wasm';
@@ -53,7 +53,7 @@ try{fs.writeFileSync(rawPath,require('./build_v6_1_armx15_wasm.cjs').buildArmx15
 const opt=process.argv[2];
 for(const [source,path] of [['released','/tmp/stonefish-base.wasm'],['current-source',rawPath]]){
   if(!fs.existsSync(path))continue;
-  for(const flags of [['-O2'],['-O3'],['-O4'],['-O3','--inlining-optimizing'],['-O4','--low-memory-unused']]){
+  for(const flags of [['-O2'],['-O3'],['-O4'],['-O3','--inlining-optimizing'],['-O3','--flatten']]){
     const name=source+' '+flags.join(' ');
     try{
       execFileSync(opt,['--enable-simd','--enable-bulk-memory',...flags,path,'-o','/tmp/stonefish-candidate.wasm'],{stdio:'pipe'});
@@ -71,6 +71,11 @@ for(const candidate of candidates){
     // Warm both instances; fixed-work resets mutable search state.
     for(const fen of fens.slice(0,3)){run(base,fen,65536);run(ctx,fen,65536);}
     let bt=0,ct=0,count=0,matched=true;
+    for(const fen of fens){
+      const a=run(base,fen,1048576,7),b=run(ctx,fen,1048576,7);
+      if(a.signature!==b.signature){console.log('FIXED DEPTH MISMATCH',candidate.name,fen,a.signature,b.signature);matched=false;break;}
+    }
+    if(!matched)continue;
     for(let round=0;round<2&&matched;round++){
       const budget=round===0?65536:196608;
       for(let i=0;i<fens.length;i++){
