@@ -19,6 +19,70 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Build faster exact-work v6.3 candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/stonefish-binaryen" --no-audit --no-fund binaryen@123.0.0
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const path = 'scripts/wasm_v61_search.cjs';
+          let s = fs.readFileSync(path, 'utf8');
+          const a = s.indexOf('function pickHighestScoreScalar() {');
+          const b = s.indexOf('function pickHighestScoreVector()', a);
+          assert.ok(a >= 0 && b > a);
+          s = s.slice(0,a) + [
+            "function pickHighestScoreScalar() {",
+            "  const pick = offset => [",
+            "    d.set('sc', d.ld32(d.get('p'), 0x10000 + offset)),",
+            "    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [",
+            "      d.set('bestSc', d.get('sc')),",
+            "      d.set('bestPtr', d.add(d.get('p'), d.i32(offset)))",
+            "    ])",
+            "  ];",
+            "  return d.seq(",
+            "    d.set('p', d.add(d.get('startPtr'), d.i32(4))),",
+            "    d.while_(d.leu(d.add(d.get('p'), d.i32(16)), d.get('endPtr')),",
+            "      ...pick(0), ...pick(4), ...pick(8), ...pick(12),",
+            "      d.set('p', d.add(d.get('p'), d.i32(16)))",
+            "    ),",
+            "    d.while_(d.ltu(d.get('p'), d.get('endPtr')),",
+            "      ...pick(0), d.set('p', d.add(d.get('p'), d.i32(4)))",
+            "    )",
+            "  );",
+            "}",
+            "",
+            ""
+          ].join('\n') + s.slice(b);
+          const old = "      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),\n      d.st8(d.get('ptr'), d.get('depth'), 10),\n      d.st8(d.get('ptr'), d.get('flag'), 11),";
+          const packed = "      d.st32(d.get('ptr'), d.or(d.and(d.get('staticEvalVal'), d.i32(65535)), d.or(d.shl(d.and(d.get('depth'),d.i32(255)),d.i32(16)),d.shl(d.and(d.get('flag'),d.i32(255)),d.i32(24)))), 8),";
+          assert.equal(s.split(old).length, 2);
+          fs.writeFileSync(path, s.replace(old, packed));
+          const bytes = require('./scripts/build_v6_1_armx15_wasm.cjs').buildArmx15WasmBytes(true);
+          assert.ok(WebAssembly.validate(bytes));
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/stonefish-raw.wasm', bytes);
+          NODE
+          "$RUNNER_TEMP/stonefish-binaryen/node_modules/.bin/wasm-opt" --enable-simd --enable-bulk-memory -O4 --converge "$RUNNER_TEMP/stonefish-raw.wasm" -o "$RUNNER_TEMP/stonefish-fast.wasm"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const path = 'models/v6_3.js';
+          const wasm = fs.readFileSync(process.env.RUNNER_TEMP + '/stonefish-fast.wasm');
+          assert.ok(WebAssembly.validate(wasm));
+          const s = fs.readFileSync(path, 'utf8');
+          const marker = /\/\* __WASM_B64_START__ \*\/ '[^']*'/;
+          assert.ok(marker.test(s));
+          fs.writeFileSync(path, s.replace(marker, "/* __WASM_B64_START__ */ '" + wasm.toString('base64') + "'"));
+          console.log('Optimized candidate:', wasm.length, 'bytes; clock, depth, and search policy unchanged');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: matrix.game == 1
+        with:
+          name: candidate-v63
+          path: |
+            models/v6_3.js
+            scripts/wasm_v61_search.cjs
       - run: node benchmarks/v6_3_exact_20.cjs ${{ matrix.game }}
       - uses: actions/upload-artifact@v4
         with:
