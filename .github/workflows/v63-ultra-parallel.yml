@@ -1,0 +1,62 @@
+name: Ultra parallel 20-game gate
+on:
+  push:
+    branches: ['perf/v63-ultra-strength']
+    paths: ['.github/workflows/v63-ultra-parallel.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ultra-parallel-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build candidate
+        run: |
+          npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
+          node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+      - name: Run two mirrored opening pairs
+        env:
+          STONEFISH_SHARD_COUNT: '5'
+          STONEFISH_SHARD_INDEX: ${{ matrix.shard }}
+        run: node scripts/benchmark_v63_ultra.cjs
+      - name: Collect identical tested sources
+        run: |
+          mkdir -p /tmp/ultra-shard
+          cp /tmp/stonefish-ultra-result.json /tmp/ultra-shard/result.json
+          cp models/v6_3.js models/v6_2.js ARMX/ARMX_1_5_Ultra.js /tmp/ultra-shard/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: /tmp/ultra-shard/
+  aggregate:
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: /tmp/ultra-results
+      - run: node scripts/aggregate_v63_ultra.cjs /tmp/ultra-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aggregate-result
+          path: /tmp/ultra-aggregate.json
