@@ -102,6 +102,25 @@ if(process.argv.includes('--verify-20-games')){
   if(result.speed<1.2||result.meanGameSpeed<1.2)process.exitCode=1;
   process.exit();
 }
+if(process.argv.includes('--profile-games')){
+  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+  const source=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+  const ctx=runtime(Buffer.from(source.match(marker)[1],'base64'));
+  let seed=20261208;
+  for(let g=0;g<4;g++){
+    const game=new ctx.Chess();
+    for(let p=0;p<4;p++){
+      const legal=game.moves({verbose:true});
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      game.move(legal[seed%legal.length]);
+    }
+    for(let ply=0;ply<600&&!game.game_over();ply++){
+      const move=ctx.getStonefishV63Move(game,{nodes:65536,depth:16});
+      if(!move||!game.move(move))throw Error('profile move failed');
+    }
+  }
+  process.exit(0);
+}
 if(process.argv.includes('--profile')){
   execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
   const published=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
@@ -661,7 +680,8 @@ if(old['wasm_v61_search.cjs']){
     const replacement=block.slice(0,seq)+"() => d.seq(\n    d.if_(d.eq(d.get('bySide'),d.i32(1)),["+specialize(true)+"],[ "+specialize(false)+"]),\n    d.i32(0)\n  "+block.slice(close);
     return src.slice(0,start)+replacement+src.slice(end);
   }
-  const sideAttack=specializedAttacks(newMovegen);
+  let sideAttack=newMovegen;
+  try{sideAttack=specializedAttacks(newMovegen);}catch(e){console.log('SKIP attack specialization',e.message);}
   const sideAttackQuiet=transplant(quietKing,sideAttack,'isSquareAttacked');
   buildVariant('corrected typed compiler color specialized attacks',{...pinFoundation,'wasm_v61_movegen.cjs':sideAttack},['-O3']);
   buildVariant('corrected typed compiler color specialized attacks quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':sideAttackQuiet},['-O3']);
