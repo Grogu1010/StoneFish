@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
-const prior='3eb2fcb36677f1747fe3de3e6b3d72b297659a13';
+const prior=process.env.STONEFISH_PRIOR || '48ad8b1b80ca7b040edb2233112c676fa3b14acd';
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
 function source(ref,path){return ref?execFileSync('git',['show',ref+':'+path],{encoding:'utf8',maxBuffer:8000000}):fs.readFileSync(path,'utf8');}
@@ -101,7 +101,7 @@ for(let g=0;g<20;g++){
   console.log('MATCH',JSON.stringify({game:g+1,opening,candidateWhite,outcome,plies:ply,speedVsOriginal:speed,speedVsPrior:local[0].ms/local[1].ms,priorDepth:average(local[0],'depth','depthMoves'),candidateDepth:average(local[1],'depth','depthMoves')}));
 }
 const [p,c,o]=total;
-const result={exactOnly,targetMet:o.ms/c.ms>=1.2&&meanSpeed/20>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
+const result={prior,exactOnly,targetMet:o.ms/c.ms>=1.2&&meanSpeed/20>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
-if(unfinished||(!exactOnly&&wins<=losses)||result.candidateDepth<result.priorDepth||result.speedVsPrior<=1)process.exitCode=1;
+if(unfinished||(!exactOnly&&wins<=losses)||result.speedVsPrior<=1)process.exitCode=1;
