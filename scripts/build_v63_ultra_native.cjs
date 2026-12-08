@@ -146,6 +146,38 @@ for(let raw=120;raw<=1000;raw++)for(let phase=0;phase<=24;phase++)for(const [fac
 evaluation=evaluation.slice(0,ea)+eBody+evaluation.slice(eb);
 console.log('ULTRA_MOBILITY_OPTIMIZATIONS',JSON.stringify({hitBranches,knightOutpostMasks:2}));
 console.log('ULTRA_EVAL_OPTIMIZATIONS',JSON.stringify({openingBranches:converted,skipHomeMetadata:true,deferMopupPawnAttacks:true}));
+// Co-locate the undo record for each ply. The former arrays require
+// separate cache lines for every saved field. Preserve every width,
+// value and conditional write, including special and null moves.
+const undoOffsets={undoHash:0,undoPawnHash:8,undoState:16,undoHalf:20,undoMg:24,undoEg:28,undoPhases:32,undoWRaw:36,undoBRaw:40,undoNullPly:44,undoCap:48};
+// 0x6d000..0x6dfff is outside the 0x64000..0x6bfff king cache
+// and below the 0x80000 pawn cache. Each 64-byte record is aligned.
+const undoPtr="d.addNoWrap(d.i32(0x6d000),d.shl(d.get('ply'),d.i32(6)))";
+let undoLoads=0,undoStores=0;
+movegen=movegen.replace(/h\.ld(8s|32|64)A\(M\.(undo\w+), d\.get\('ply'\)\)/g,(_,width,field)=>{
+  if(undoOffsets[field]===undefined)throw Error('Unknown undo field '+field);
+  undoLoads++;
+  return "d.ld"+width+"("+undoPtr+","+undoOffsets[field]+")";
+});
+const storePattern=/h\.st(8|32|64)A\(M\.(undo\w+), d\.get\('ply'\), /g;
+let rebuilt='',cursor=0,m;
+while((m=storePattern.exec(movegen))){
+  if(undoOffsets[m[2]]===undefined)throw Error('Unknown undo store '+m[2]);
+  const start=storePattern.lastIndex;
+  let end=start,depth=1;
+  for(;end<movegen.length;end++){
+    if(movegen[end]==='(')depth++;
+    if(movegen[end]===')'&&--depth===0)break;
+  }
+  if(depth!==0)throw Error('Unbalanced undo store');
+  rebuilt+=movegen.slice(cursor,m.index)+"d.st"+m[1]+"("+undoPtr+","+movegen.slice(start,end)+","+undoOffsets[m[2]]+")";
+  cursor=end+1;
+  storePattern.lastIndex=cursor;
+  undoStores++;
+}
+movegen=rebuilt+movegen.slice(cursor);
+if(undoLoads!==15||undoStores<17||/h\.(ld|st)\w+A\(M\.undo/.test(movegen))throw Error('Incomplete packed undo conversion '+undoLoads+'/'+undoStores);
+console.log('ULTRA_UNDO_LAYOUT',JSON.stringify({undoLoads,undoStores,recordBytes:64}));
 const opts={'wasm_v61_search.cjs':search,'wasm_v61_movegen.cjs':movegen,'wasm_armx15_eval.cjs':evaluation,'build_v6_1_armx15_wasm.cjs':old('build_v6_1_armx15_wasm.cjs'),'build_v6_1_wasm.cjs':old('build_v6_1_wasm.cjs')};
 let binary;
 try{
