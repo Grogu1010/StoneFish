@@ -92,6 +92,25 @@ for(const side of ['w','b']){
   body=replace(body,old,"d.i64_ne(d.i64_and(d.bit64(d.get('sq')),d.i64("+mask+"n)),d.i64(0n))");
   mobility=mobility.slice(0,start)+body+mobility.slice(end);
 }
+// Replace the three-iteration open-file king-danger loop by direct
+// tests of the three packed file counts. Off-board neighbors contribute
+// nothing, and every nonempty nibble retains the original result.
+for(const [side,king,files] of [['w','bk','bFiles'],['b','wk','wFiles']]){
+  const start=mobility.indexOf("      d.set('kf', d.and(d.gget('"+king+"'), d.i32(7))),",mobility.indexOf('// King safety danger evaluation'));
+  const stop=mobility.indexOf("      d.set('danger', d.min32",start);
+  if(start<0||stop<=start)throw Error('Missing king danger loop '+side);
+  const emptyFile=f=>"d.eqz(d.and(d.shru(d.get('"+files+"'),d.shl("+f+",d.i32(2))),d.i32(15)))";
+  const k="d.get('kf')";
+  const center=emptyFile(k),left=emptyFile("d.sub("+k+",d.i32(1))"),right=emptyFile("d.add("+k+",d.i32(1))");
+  const bonus="d.add(d.mul(d.i32(12),"+center+"),d.mul(d.i32(8),d.add(d.and(d.gt("+k+",d.i32(0)),"+left+"),d.and(d.lt("+k+",d.i32(7)),"+right+"))))";
+  mobility=mobility.slice(0,start)+"      d.set('kf',d.and(d.gget('"+king+"'),d.i32(7))),\n      d.set('"+side+"AtkWt',d.add(d.get('"+side+"AtkWt'),"+bonus+")),\n"+mobility.slice(stop);
+}
+for(let k=0;k<8;k++)for(let occupied=0;occupied<256;occupied++){
+  let ref=0;
+  for(let offset=-1;offset<=1;offset++)if(k+offset>=0&&k+offset<8&&!(occupied&(1<<(k+offset))))ref+=offset===0?12:8;
+  const fast=12*Number(!(occupied&(1<<k)))+8*(Number(k>0&&!(occupied&(1<<(k-1))))+Number(k<7&&!(occupied&(1<<(k+1)))));
+  if(ref!==fast)throw Error('King-danger arithmetic mismatch');
+}
 evaluation=evaluation.slice(0,ma)+mobility+evaluation.slice(mb);
 // Move floating-point trade discipline onto integer arithmetic.
 // Only exact half ties require the original floating-point path,
