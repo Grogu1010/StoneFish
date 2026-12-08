@@ -866,8 +866,11 @@
             const threshold = bestVerified+review.margin;
             // Null-window test in opponent perspective. A fail-high in
             // root perspective must then survive a full-window check.
-            const sc = W.evalCandidate(i,checkDepth-1,-threshold-1,-threshold,cap);
-            if (sc===-INF || W.getNodeCount()>=cap) break;
+            const remainingRivals=Math.min(rootLen,review.count)-i-(leaderIndex>i?1:0);
+            const probeCap=Math.min(cap,W.getNodeCount()+Math.max(2048,Math.floor((cap-W.getNodeCount())/Math.max(1,remainingRivals))));
+            const sc = W.evalCandidate(i,checkDepth-1,-threshold-1,-threshold,probeCap);
+            if (W.getNodeCount()>=cap) break;
+            if (sc===-INF || W.getNodeCount()>=probeCap) continue;
             verifiedRivals++;
             if (sc>threshold) {
               const exact=W.evalCandidate(i,checkDepth-1,-INF,INF,cap);
