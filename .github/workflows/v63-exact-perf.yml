@@ -84,25 +84,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - candidate: corrected typed endgame aligned TT root repetition
-            precomputed: '0'
-          - candidate: corrected typed endgame aligned TT combined
-            precomputed: '0'
-          - candidate: corrected typed endgame repetition bloom
-            precomputed: '0'
-          - candidate: corrected typed endgame combined repetition bloom
-            precomputed: '0'
-          - candidate: corrected typed endgame folded cache index
-            precomputed: '0'
-          - candidate: corrected typed endgame folded index compact pawn
-            precomputed: '0'
-          - candidate: corrected typed endgame unrolled quiet rays
-            precomputed: '0'
-          - candidate: corrected typed endgame unrolled capture rays
-            precomputed: '0'
-          - candidate: corrected typed endgame folded index compact pawn
-            precomputed: '1'
+        candidate:
+          - corrected typed endgame folded cache index
+          - corrected typed endgame folded index compact pawn
+          - corrected typed endgame precomputed quiet PST deltas
+          - corrected typed endgame combined root repetition
+          - corrected typed endgame combined mobility repetition
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -113,20 +100,4 @@ jobs:
       - name: Twenty full games for one candidate
         env:
           STONEFISH_FULL_CANDIDATE: ${{ matrix.candidate }}
-          STONEFISH_PRECOMPUTED_ENDINGS: ${{ matrix.precomputed }}
         run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
-  precomputed-endings:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Test exact precomputed endgames independently
-        run: node scripts/benchmark_v63_exact_perf.cjs --precomputed-endings
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: exact-endgame-tables
-          path: /tmp/stonefish-precomputed-endings.json
