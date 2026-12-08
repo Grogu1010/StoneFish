@@ -640,6 +640,21 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Captured pieces have the opposite sign to the moving side, and
+  // moving pieces have the same sign. Multiplying by that invariant
+  // sign avoids abs expansion in the hot move generation loops.
+  let signMove=newMovegen;
+  for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves']){
+    const [a,b]=functionBlock(signMove,name);
+    let fn=signMove.slice(a,b);
+    fn=fn.replaceAll("d.abs32(h.getBoard(d.get('from')))","d.mul(d.get('us'),h.getBoard(d.get('from')))");
+    fn=fn.replaceAll("d.abs32(h.getBoard(d.get('to')))","d.mul(d.neg(d.get('us')),h.getBoard(d.get('to')))");
+    fn=fn.replaceAll("d.eq(d.ifVal(d.gt(d.get('t'), d.i32(0)), T_I32, d.i32(1), d.i32(-1)), d.neg(d.get('us')))","d.lt(d.mul(d.get('t'),d.get('us')),d.i32(0))");
+    signMove=signMove.slice(0,a)+fn+signMove.slice(b);
+  }
+  buildVariant('corrected typed compiler signed move generation',{...pinFoundation,'wasm_v61_movegen.cjs':signMove},['-O3']);
+  buildVariant('corrected typed compiler signed move generation quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
+
   // Specialize attack queries once on color instead of selecting a
   // different bitboard at each pawn, knight and slider test.
   function splitTopArgs(str){
