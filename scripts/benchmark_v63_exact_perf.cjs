@@ -148,7 +148,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed stack/.test(name))return;
+  if(!/corrected typed stack (quiet king with pins|unrolled exact repetitions|branchless opening and king zones)/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -756,7 +756,37 @@ else{
     if(a.signature!==b.signature)throw Error('Current main parity mismatch '+fens[i]);
     mt+=a.elapsed;nt+=b.elapsed;
   }
-  console.log('CURRENT_MAIN',JSON.stringify({speed:mt/nt,matched:fens.length*2}));
+  const comparedMain=execFileSync('git',['rev-parse','FETCH_HEAD'],{encoding:'utf8'}).trim();
+  console.log('CURRENT_MAIN',JSON.stringify({speed:mt/nt,matched:fens.length*2,comparedMain}));
+  // Larger release gate: rotate baseline, current main and candidate.
+  for(let g=0;g<12;g++){
+    const game=new base.Chess();
+    for(let ply=0;ply<55;ply++){
+      const moves=game.fastMoves();
+      if(!moves.length||game.game_over())break;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      game.fastApply(moves[seed%moves.length]);
+      if(ply>=11&&ply%6===5)fens.push(game.fen());
+    }
+  }
+  const engines=[base,mainCtx,ctx],times=[0,0,0],rounds=[];
+  for(const engine of engines)for(const fen of fens.slice(0,6))run(engine,fen,262144);
+  for(let round=0;round<3;round++){
+    const rt=[0,0,0],budget=[65536,262144,131072][round];
+    for(let i=0;i<fens.length;i++){
+      const results=[];
+      for(let j=0;j<3;j++){
+        const idx=(i+round+j)%3;
+        results[idx]=run(engines[idx],fens[i],budget);
+      }
+      if(results.some(x=>x.signature!==results[0].signature))throw Error('Expanded parity mismatch '+fens[i]);
+      results.forEach((x,j)=>rt[j]+=x.elapsed);
+    }
+    rt.forEach((x,j)=>times[j]+=x);
+    rounds.push({original:rt[0]/rt[2],main:rt[1]/rt[2]});
+  }
+  console.log('EXPANDED_GATE',JSON.stringify({name:best.name,comparedMain,positions:fens.length,matched:fens.length*3,original:times[0]/times[2],main:times[1]/times[2],rounds}));
+  if(times[1]/times[2]<=1.003)throw Error('Expanded benchmark rejects candidate');
   if(mt/nt<=1.003)throw Error('No measured improvement over current main');
   fs.writeFileSync(file,original.replace(marker,()=> "/* __WASM_B64_START__ */ '"+best.binary.toString('base64')+"'"));
   fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify(result,null,2));
