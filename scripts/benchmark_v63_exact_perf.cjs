@@ -88,21 +88,36 @@ function compile(name,path,flags){
     candidates.push({name,binary});
   }catch(e){console.log('SKIP',name,e.message);}
 }
-compile('released -O4','/tmp/stonefish-base.wasm',['-O4']);
-buildVariant('current-source -O4',{});
+
 if(old['wasm_v61_search.cjs']){
   const oldSearch=old['wasm_v61_search.cjs'];
   const newSearch=current['wasm_v61_search.cjs'];
-  buildVariant('old-source -O4',old);
+
   const hybrid=transplant(oldSearch,newSearch,'preparePosition');
-  buildVariant('new bitboards/eval, old search',{'wasm_v61_search.cjs':hybrid});
+
   let oldEvalSearch=newSearch;
   oldEvalSearch=oldEvalSearch.replaceAll("d.call('evaluateMiss', d.get('ePtr'))","d.call('evaluate')");
   // Restore original pruning snapshot and original search control path.
   const reverted=transplant(oldEvalSearch,oldSearch,'alphaBeta');
-  buildVariant('new bitboards/eval, old alphaBeta',{'wasm_v61_search.cjs':reverted});
+
   // A reference source build with only compiler/DSL optimizations.
-  buildVariant('old-source new DSL', {...old,'wasm_dsl.cjs':current['wasm_dsl.cjs']});
+
+  const oldMovegen=old['wasm_v61_movegen.cjs'];
+  const oldEval=old['wasm_armx15_eval.cjs'];
+  const magicMovegen=oldMovegen.replace('function addMovegenFuncs(b) {',"function addMovegenFuncs(b) {\n  require('./wasm_magic.cjs').registerMagicTables(b);");
+  const evalStart=oldEval.indexOf('  // Specialize the ray directions for each piece.');
+  const evalEnd=oldEval.indexOf('  // Pawn storms can become dangerous',evalStart);
+  if(evalStart<0||evalEnd<0)throw Error('missing mobility block');
+  const alias=(name,fn)=>"  b.addFunc('"+name+"', [['sq', T_I32], ['allOcc', T_I64]], T_I64, [], () => d.call('"+fn+"', d.get('sq'), d.get('allOcc')), false, { inline: true });\n";
+  const magicEval=oldEval.slice(0,evalStart)+alias('bishopMobilityAttacks','bishopAttacks')+alias('rookMobilityAttacks','rookAttacks')+alias('queenMobilityAttacks','queenAttacks')+oldEval.slice(evalEnd);
+  const magicBase={...old,'wasm_v61_layout.cjs':current['wasm_v61_layout.cjs'],'wasm_dsl.cjs':current['wasm_dsl.cjs'],'wasm_v61_movegen.cjs':magicMovegen,'wasm_armx15_eval.cjs':magicEval};
+  buildVariant('old-source exact magic mobility',magicBase);
+  // Isolate changes to the evaluator from move generation; use a mailbox
+  // scan only to form piece-specific bitboards in the existing evaluation.
+  const newEval=current['wasm_armx15_eval.cjs'];
+  const pawnOnly=transplant(oldEval,newEval,'evaluatePawnStruct');
+  buildVariant('old-source exact pawn masks',{...magicBase,'wasm_armx15_eval.cjs':transplant(magicEval,pawnOnly,'evaluatePawnStruct')});
+
 }
 let best=null;
 for(const candidate of candidates){
