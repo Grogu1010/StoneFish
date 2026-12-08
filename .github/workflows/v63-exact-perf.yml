@@ -84,16 +84,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        candidate:
-          - corrected typed endgame interleaved TT
-          - corrected typed endgame bitboard material draws
-          - corrected typed compiler color specialized attacks quiet king
-          - corrected typed compiler signed move generation quiet king
-          - corrected typed endgame combined signed movegen
-          - corrected typed endgame exact TT epoch reset
-          - corrected typed endgame exact TT epoch reset combined
-          - corrected typed endgame root repetition skip
-          - corrected typed endgame combined root repetition
+        include:
+          - candidate: corrected typed endgame combined signed movegen
+            precomputed: '0'
+          - candidate: corrected typed endgame root repetition skip
+            precomputed: '0'
+          - candidate: corrected typed endgame combined root repetition
+            precomputed: '0'
+          - candidate: corrected typed endgame branchless mobility
+            precomputed: '0'
+          - candidate: corrected typed endgame combined mobility repetition
+            precomputed: '0'
+          - candidate: corrected typed endgame combined mobility repetition
+            precomputed: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -104,4 +107,20 @@ jobs:
       - name: Twenty full games for one candidate
         env:
           STONEFISH_FULL_CANDIDATE: ${{ matrix.candidate }}
+          STONEFISH_PRECOMPUTED_ENDINGS: ${{ matrix.precomputed }}
         run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+  precomputed-endings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test exact precomputed endgames independently
+        run: node scripts/benchmark_v63_exact_perf.cjs --precomputed-endings
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-endgame-tables
+          path: /tmp/stonefish-precomputed-endings.json
