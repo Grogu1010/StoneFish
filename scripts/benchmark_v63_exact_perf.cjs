@@ -75,6 +75,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
+  if(!/corrected typed|preserving all original attack/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -123,7 +124,7 @@ if(old['wasm_v61_search.cjs']){
   const pawnOnly=transplant(oldEval,newEval,'evaluatePawnStruct');
 
   const pawnBase={...magicBase,'wasm_armx15_eval.cjs':transplant(magicEval,pawnOnly,'evaluatePawnStruct')};
-  const newMovegen=current['wasm_v61_movegen.cjs'];
+  const newMovegen=current['wasm_v61_movegen.cjs'].replace("d.if_(d.and(d.gget('castling'),","d.if_(d.and(d.ne(d.gget('castling'), d.i32(0)),");
   const helperStart=newMovegen.indexOf('function sliderAttacksExpr(');
   const helperEnd=newMovegen.indexOf('function changesMaterial()',helperStart);
   const sliderHelper=newMovegen.slice(helperStart,helperEnd);
@@ -257,6 +258,9 @@ if(old['wasm_v61_search.cjs']){
   // retain the released evaluation and search policy. Test the complete
   // make/unmake pair, not independent half implementations.
   const typedSearch=transplant(optimizedQ,newSearch,'preparePosition');
+  buildVariant('corrected typed bitboards original evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
+  buildVariant('corrected typed bitboards new evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
+  buildVariant('corrected typed bitboards optimized search',{...pawnBase,'wasm_v61_search.cjs':oldEvalSearch,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   // Keep original alpha-beta and qsearch for a second independent variant.
   // Fast direct evaluator uses the same scoring terms, but only keep if
   // exact search parity succeeds with the old search control flow.
