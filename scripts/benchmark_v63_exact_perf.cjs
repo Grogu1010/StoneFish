@@ -498,6 +498,13 @@ if(old['wasm_v61_search.cjs']){
 
 
 }
+// Compare each candidate against the same current main binary as well
+// as the original baseline; choose based on direct measured improvement.
+execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+const publishedSource=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+const publishedBinary=Buffer.from(publishedSource.match(marker)[1],'base64');
+const publishedCtx=runtime(publishedBinary);
+const directResults=[];
 let best=null;
 for(const candidate of candidates){
   try{
@@ -523,7 +530,20 @@ for(const candidate of candidates){
     if(!matched)continue;
     const speed=bt/ct;
     console.log('RESULT',JSON.stringify({name:candidate.name,count,baselineMs:bt,candidateMs:ct,speed}));
-    if(!best||speed>best.speed)best={...candidate,speed,count};
+    if(candidate.binary.equals(publishedBinary)){console.log('ALREADY_MAIN',candidate.name);continue;}
+    for(const fen of fens.slice(0,3))run(publishedCtx,fen,65536);
+    let pt=0,nt=0;
+    for(let round=0;round<2;round++)for(let i=0;i<fens.length;i++){
+      let a,b;
+      if((round+i)%2){a=run(publishedCtx,fens[i],262144);b=run(ctx,fens[i],262144);}
+      else{b=run(ctx,fens[i],262144);a=run(publishedCtx,fens[i],262144);}
+      if(a.signature!==b.signature)throw Error('Direct parity mismatch '+fens[i]);
+      pt+=a.elapsed;nt+=b.elapsed;
+    }
+    const direct=pt/nt;
+    console.log('DIRECT',JSON.stringify({name:candidate.name,speed:direct,matched:fens.length*2}));
+    directResults.push({name:candidate.name,speed:direct});
+    if(direct>1.003&&(!best||direct>best.direct))best={...candidate,speed,count,direct};
   }catch(e){console.log('CANDIDATE FAILED',candidate.name,e.stack);}
 }
 if(!best){console.log('NO EQUIVALENT CANDIDATE');process.exitCode=1;}
