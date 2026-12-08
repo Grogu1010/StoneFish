@@ -35,11 +35,14 @@ async function evaluate(data) {
     game.historyStack = Array.isArray(historyStack) ? historyStack : [];
     game.armxObservationStartPly = Number(armxObservationStartPly) || 0;
 
+    // Capture the root side before running any mutable search.
+    const rootSide = game.side;
     const staticScore = stonefishV62EvaluateRaw(game);
     globalThis.SF62_ZERO_LAST_SEARCH = null;
     const started = performance.now();
     const bestMove = getStonefishV62ZeroMove(game);
     const search = globalThis.SF62_ZERO_LAST_SEARCH;
+    if (game.side !== rootSide || game.fen() !== fen) throw new Error('Evaluation search changed the root position');
     const score = search?.score;
     const sideToMoveScore = Number.isFinite(score)
       ? score
@@ -49,7 +52,8 @@ async function evaluate(data) {
       requestId,
       key,
       fen,
-      whiteScore: Math.round(sideToMoveScore * game.side),
+      whiteScore: Math.round(sideToMoveScore * rootSide),
+      rootSide,
       source: Number.isFinite(score) ? 'search' : 'static',
       depth: search && Number.isFinite(search.depth) ? search.depth : 0,
       nodes: search && Number.isFinite(search.nodes) ? search.nodes : 0,
