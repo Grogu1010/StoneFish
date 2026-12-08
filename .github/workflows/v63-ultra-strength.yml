@@ -19,6 +19,8 @@ jobs:
             args: ''
           - test: exact-root-setup
             args: '--exact-only'
+          - test: native-ultra
+            args: ''
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +34,11 @@ jobs:
           node --check models/v6_2.js
           node --check models/v6_3.js
           git diff --exit-code 3eb2fcb36677f1747fe3de3e6b3d72b297659a13 -- ARMX/ARMX_1_5.js models/v6_2_zero.js
+      - name: Build isolated native Ultra evaluator
+        if: matrix.test == 'native-ultra'
+        run: |
+          npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
+          node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
       - name: Twenty paired openings against prior v6.3
         run: node scripts/benchmark_v63_ultra.cjs ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
@@ -39,3 +46,8 @@ jobs:
         with:
           name: ultra-${{ matrix.test }}-results
           path: /tmp/stonefish-ultra-result.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: verified-ultra-${{ matrix.test }}
+          path: models/v6_3.js
