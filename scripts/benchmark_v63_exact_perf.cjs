@@ -808,6 +808,20 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // Compare an aligned 32-byte TT record against the compact 24-byte
+  // record. Each key and payload then fits entirely inside a cache line.
+  // Relocate only the private native TT, preserving every public offset.
+  const layoutAligned=current['wasm_v61_layout.cjs']
+    .replace(/const MEM_PAGES = \d+;/,'const MEM_PAGES = 160;')
+    .replace(/ttTable: 0x[0-9A-Fa-f]+,/,'ttTable: 0x600000,')
+    .replace('  addr24:','  addr32: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(5))),\n  addr24:');
+  function alignedTT(src){
+    return interleaveTT(src).replaceAll('h.addr24(M.ttTable,','h.addr32(M.ttTable,')
+      .replace('d.memoryClear(M.ttTable, M.TT_SIZE * 24)','d.memoryClear(M.ttTable, M.TT_SIZE * 32)');
+  }
+  buildVariant('corrected typed endgame aligned TT root repetition',{...pinFoundation,'wasm_v61_layout.cjs':layoutAligned,'wasm_v61_search.cjs':alignedTT(repRoot)},['-O3']);
+  buildVariant('corrected typed endgame aligned TT combined',{...pinFoundation,'wasm_v61_layout.cjs':layoutAligned,'wasm_v61_search.cjs':alignedTT(rootRepetitionFast(transplant(bitPawnSearch,drawFast,'isInsufficientMaterial'))),'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
   buildVariant('corrected typed endgame root repetition skip',{...pinFoundation,'wasm_v61_search.cjs':repRoot},['-O3']);
   buildVariant('corrected typed endgame combined root repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':quietKing},['-O3']);
 
