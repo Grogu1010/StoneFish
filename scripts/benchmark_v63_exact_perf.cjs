@@ -184,6 +184,24 @@ if(old['wasm_v61_search.cjs']){
     maskMob=maskMob.slice(0,loopStart)+"            d.set('threat',d.i64_ne(d.i64_and(d.gget('"+opposite+"'),h.ld64A(M."+table+",d.get('sq'))),d.i64(0n))),\n"+maskMob.slice(loopEnd);
   }
   buildVariant('combined with exact outpost bit masks',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_armx15_eval.cjs':maskMob});
+  // Reconstruct typed bitboards from the authoritative mailbox only at
+  // full evaluation. This isolates the newer evaluator from the typed
+  // make/unmake implementation which failed the exact-work gate.
+  let mailboxEval=newEval;
+  const missStart=mailboxEval.indexOf("  b.addFunc('evaluateMiss'");
+  const missInsert=mailboxEval.indexOf("    d.set('mg', d.gget('incMg')),",missStart);
+  if(missStart<0||missInsert<0)throw Error('missing evaluateMiss');
+  const maskFor=p=>{
+    const terms=[0,16,32,48].map(offset=>{
+      const val="d.ext_u(d.i8x16Mask(d.i8x16Equal(d.v128Load(d.i32(M.board),"+offset+"),d.i8x16Splat(d.i32("+p+")))))";
+      return offset?"d.i64_shl("+val+",d.i64("+offset+"n))":val;
+    });
+    return terms.reduce((a,b)=>"d.i64_or("+a+","+b+")");
+  };
+  const typedInit=['w','b'].flatMap(side=>['Knights','Bishops','Rooks','Queens'].map((type,i)=>"    d.gset('"+side+type+"',"+maskFor((side==='w'?1:-1)*(i+2))+"),")).join('\n')+'\n';
+  mailboxEval=mailboxEval.slice(0,missInsert)+typedInit+mailboxEval.slice(missInsert);
+  buildVariant('combined with exact mailbox reconstructed typed evaluation',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_armx15_eval.cjs':mailboxEval});
+
 
   // A qsearch cache miss has no intervening recursive calls before its
   // full evaluation. Avoid the redundant probe there, but keep alphaBeta
