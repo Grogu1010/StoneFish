@@ -621,6 +621,51 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Specialize attack queries once on color instead of selecting a
+  // different bitboard at each pawn, knight and slider test.
+  function splitTopArgs(str){
+    const args=[];let depth=0,start=0,quote=null;
+    for(let i=0;i<str.length;i++){
+      const ch=str[i];
+      if(quote){if(ch===quote&&str[i-1]!=='\\')quote=null;continue;}
+      if(ch==="'"||ch==='"'){quote=ch;continue;}
+      if(ch==='('||ch==='['||ch==='{')depth++;
+      if(ch===')'||ch===']'||ch==='}')depth--;
+      if(ch===','&&depth===0){args.push(str.slice(start,i).trim());start=i+1;}
+    }
+    args.push(str.slice(start).trim());return args;
+  }
+  function specializedAttacks(src){
+    const [start,end]=functionBlock(src,'isSquareAttacked');
+    const block=src.slice(start,end);
+    const seq=block.indexOf("() => d.seq(");
+    const close=block.lastIndexOf("), true);");
+    if(seq<0||close<seq)throw Error('attack body anchor');
+    const body=block.slice(seq+"() => d.seq(".length,close);
+    function specialize(white){
+      let out=body;const key="d.ifVal(d.get('white'),";
+      let i=out.indexOf(key),count=0;
+      while(i>=0){
+        const argStart=i+"d.ifVal(".length;
+        let n=1,j=argStart;
+        // Find the matching close by simple balanced parentheses.
+        n=1;j=argStart;
+        for(;j<out.length;j++){if(out[j]==='(')n++;else if(out[j]===')'&&--n===0)break;}
+        const args=splitTopArgs(out.slice(argStart,j));
+        if(args.length!==4)throw Error('attack arguments '+args.length);
+        out=out.slice(0,i)+args[white?2:3]+out.slice(j+1);count++;i=out.indexOf(key);
+      }
+      if(count<5)throw Error('attack specialization incomplete '+count);
+      return out.replace("    d.set('white', d.eq(d.get('bySide'), d.i32(1))),","").replace(/,?\s*d\.i32\(0\)\s*$/,'');
+    }
+    const replacement=block.slice(0,seq)+"() => d.seq(\n    d.if_(d.eq(d.get('bySide'),d.i32(1)),["+specialize(true)+"],[ "+specialize(false)+"]),\n    d.i32(0)\n  "+block.slice(close);
+    return src.slice(0,start)+replacement+src.slice(end);
+  }
+  const sideAttack=specializedAttacks(newMovegen);
+  const sideAttackQuiet=transplant(quietKing,sideAttack,'isSquareAttacked');
+  buildVariant('corrected typed compiler color specialized attacks',{...pinFoundation,'wasm_v61_movegen.cjs':sideAttack},['-O3']);
+  buildVariant('corrected typed compiler color specialized attacks quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':sideAttackQuiet},['-O3']);
+
   // Fixed-work entry resets all history before prepareSearch. Avoid
   // immediately walking 57,344 known-zero history elements. The marker
   // lives in unused IO memory and is cleared on every preparation.
