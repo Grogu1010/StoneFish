@@ -89,7 +89,11 @@ jobs:
           - corrected typed endgame bitboard material draws
           - corrected typed compiler color specialized attacks quiet king
           - corrected typed compiler signed move generation quiet king
-          - corrected typed endgame direct alpha and pawn predicates
+          - corrected typed endgame combined signed movegen
+          - corrected typed endgame exact TT epoch reset
+          - corrected typed endgame exact TT epoch reset combined
+          - corrected typed endgame root repetition skip
+          - corrected typed endgame combined root repetition
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
