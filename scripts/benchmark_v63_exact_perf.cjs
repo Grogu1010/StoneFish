@@ -897,6 +897,36 @@ if(old['wasm_v61_search.cjs']){
   }
   buildVariant('corrected typed compiler signed move generation',{...pinFoundation,'wasm_v61_movegen.cjs':signMove},['-O3']);
   buildVariant('corrected typed compiler signed move generation quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
+  // Direction-specialized slider emission removes the dynamic ray
+  // address and direction loop, but retains the exact original order.
+  function unrollSliderRays(src,names){
+    for(const name of names){
+      const [a,b]=functionBlock(src,name);
+      let block=src.slice(a,b);
+      const loopStart=block.indexOf("d.for_('dir', d.get('dStart')");
+      if(loopStart<0)throw Error('missing slider loop '+name);
+      const argStart=loopStart+"d.for_(".length;
+      let depth=1,close=argStart;
+      for(;close<block.length;close++){
+        if(block[close]==='(')depth++;
+        else if(block[close]===')'&&--depth===0)break;
+      }
+      const args=splitTopArgs(block.slice(argStart,close));
+      if(args.length<5)throw Error('invalid slider arguments '+name);
+      const body=args.slice(4).join(',\n');
+      const group=(first,last)=>Array.from({length:last-first},(_,i)=>body.replaceAll("d.get('dir')","d.i32("+(first+i)+")")).join(',\n');
+      const replacement="d.seq(d.if_(d.ne(d.get('type'),d.i32(4)),["+group(0,4)+"]),d.if_(d.ne(d.get('type'),d.i32(3)),["+group(4,8)+"]))";
+      block=block.slice(0,loopStart)+replacement+block.slice(close+1);
+      block=block.replace(/\s*d\.set\('dStart', d\.ifVal\(d\.eq\(d\.get\('type'\), d\.i32\(4\)\), T_I32, d\.i32\(4\), d\.i32\(0\)\)\),\n\s*d\.set\('dEnd', d\.ifVal\(d\.eq\(d\.get\('type'\), d\.i32\(3\)\), T_I32, d\.i32\(4\), d\.i32\(8\)\)\),/g,'');
+      src=src.slice(0,a)+block+src.slice(b);
+    }
+    return src;
+  }
+  const unrolledQuietRays=unrollSliderRays(quietKing,['generateQuietMoves']);
+  const unrolledCaptureRays=unrollSliderRays(quietKing,['generateCaptures']);
+  buildVariant('corrected typed endgame unrolled quiet rays',{...pinFoundation,'wasm_v61_search.cjs':repRoot,'wasm_v61_movegen.cjs':unrolledQuietRays},['-O3']);
+  buildVariant('corrected typed endgame unrolled capture rays',{...pinFoundation,'wasm_v61_search.cjs':foldedSearch,'wasm_v61_movegen.cjs':unrolledCaptureRays},['-O3']);
+
   buildVariant('corrected typed endgame combined signed movegen',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
   if(mobCountV2===8)buildVariant('corrected typed endgame combined mobility repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves'),'wasm_armx15_eval.cjs':branchlessMobV2},['-O3']);
 
