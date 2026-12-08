@@ -17,6 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4]
+        test: [native-exact, combined]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +33,12 @@ jobs:
         env:
           STONEFISH_SHARD_COUNT: '5'
           STONEFISH_SHARD_INDEX: ${{ matrix.shard }}
-        run: node scripts/benchmark_v63_ultra.cjs
+        run: |
+          if [ '${{ matrix.test }}' = native-exact ]; then
+            node scripts/benchmark_v63_ultra.cjs --native-exact
+          else
+            node scripts/benchmark_v63_ultra.cjs
+          fi
       - name: Collect identical tested sources
         run: |
           mkdir -p /tmp/ultra-shard
@@ -40,11 +46,16 @@ jobs:
           cp models/v6_3.js models/v6_2.js ARMX/ARMX_1_5_Ultra.js /tmp/ultra-shard/
       - uses: actions/upload-artifact@v4
         with:
-          name: shard-${{ matrix.shard }}
+          name: ${{ matrix.test }}-shard-${{ matrix.shard }}
           path: /tmp/ultra-shard/
   aggregate:
     needs: match
+    if: always()
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [native-exact, combined]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,11 +63,15 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: shard-*
+          pattern: ${{ matrix.test }}-shard-*
           path: /tmp/ultra-results
-      - run: node scripts/aggregate_v63_ultra.cjs /tmp/ultra-results
+      - run: |
+          cd /tmp/ultra-results
+          for d in '${{ matrix.test }}'-shard-*; do mv "$d" "${d#${{ matrix.test }}-}"; done
+          cd "$GITHUB_WORKSPACE"
+          node scripts/aggregate_v63_ultra.cjs /tmp/ultra-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: aggregate-result
+          name: aggregate-result-${{ matrix.test }}
           path: /tmp/ultra-aggregate.json
