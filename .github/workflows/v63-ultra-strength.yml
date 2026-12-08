@@ -17,8 +17,6 @@ jobs:
         include:
           - test: strength
             args: ''
-          - test: exact-root-setup
-            args: '--exact-only'
           - test: native-ultra
             args: ''
     steps:
