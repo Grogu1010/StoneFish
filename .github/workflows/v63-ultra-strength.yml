@@ -6,6 +6,7 @@ on:
       - '.github/workflows/v63-ultra-strength.yml'
       - 'scripts/wasm_v63_ultra_foundation.cjs'
       - 'scripts/build_v63_ultra_native.cjs'
+      - 'models/v6_2.js'
   workflow_dispatch:
 permissions:
   contents: read
