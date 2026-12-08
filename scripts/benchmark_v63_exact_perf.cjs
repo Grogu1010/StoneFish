@@ -47,7 +47,9 @@ function run(ctx,fen,nodes,depth=16){
   return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]),nodes:s?.nodes||0};
 }
 if(process.argv.includes('--profile')){
-  const pctx=runtime(baseline);
+  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+  const published=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+  const pctx=runtime(Buffer.from(published.match(marker)[1],'base64'));
   for(let round=0;round<4;round++)for(const fen of fens)run(pctx,fen,524288,20);
   process.exit(0);
 }
