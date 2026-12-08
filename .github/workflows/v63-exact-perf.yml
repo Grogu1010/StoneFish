@@ -87,7 +87,9 @@ jobs:
         candidate:
           - corrected typed endgame folded cache index
           - corrected typed endgame folded index compact pawn
-          - corrected typed endgame precomputed quiet PST deltas
+          - corrected typed runtime quiet PST deltas
+          - corrected typed endgame lazy cache key load
+          - corrected typed endgame lazy cache and material
           - corrected typed endgame combined root repetition
           - corrected typed endgame combined mobility repetition
     steps:
