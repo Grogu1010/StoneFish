@@ -111,12 +111,33 @@ if(old['wasm_v61_search.cjs']){
   const alias=(name,fn)=>"  b.addFunc('"+name+"', [['sq', T_I32], ['allOcc', T_I64]], T_I64, [], () => d.call('"+fn+"', d.get('sq'), d.get('allOcc')), false, { inline: true });\n";
   const magicEval=oldEval.slice(0,evalStart)+alias('bishopMobilityAttacks','bishopAttacks')+alias('rookMobilityAttacks','rookAttacks')+alias('queenMobilityAttacks','queenAttacks')+oldEval.slice(evalEnd);
   const magicBase={...old,'wasm_v61_layout.cjs':current['wasm_v61_layout.cjs'],'wasm_dsl.cjs':current['wasm_dsl.cjs'],'wasm_v61_movegen.cjs':magicMovegen,'wasm_armx15_eval.cjs':magicEval};
-  buildVariant('old-source exact magic mobility',magicBase);
+
   // Isolate changes to the evaluator from move generation; use a mailbox
   // scan only to form piece-specific bitboards in the existing evaluation.
   const newEval=current['wasm_armx15_eval.cjs'];
   const pawnOnly=transplant(oldEval,newEval,'evaluatePawnStruct');
-  buildVariant('old-source exact pawn masks',{...magicBase,'wasm_armx15_eval.cjs':transplant(magicEval,pawnOnly,'evaluatePawnStruct')});
+
+  const pawnBase={...magicBase,'wasm_armx15_eval.cjs':transplant(magicEval,pawnOnly,'evaluatePawnStruct')};
+  const newMovegen=current['wasm_v61_movegen.cjs'];
+  const helperStart=newMovegen.indexOf('function sliderAttacksExpr(');
+  const helperEnd=newMovegen.indexOf('function changesMaterial()',helperStart);
+  const sliderHelper=newMovegen.slice(helperStart,helperEnd);
+  let exactGen=magicMovegen.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
+  for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])exactGen=transplant(exactGen,newMovegen,name);
+  buildVariant('magic pawn and ordered move generation',{...pawnBase,'wasm_v61_movegen.cjs':exactGen});
+  // Keep all original search operations and only replace attack boolean queries.
+  const attackStart=magicMovegen.indexOf('    // Diagonal sliders',magicMovegen.indexOf("b.addFunc('isSquareAttacked'"));
+  const attackEnd=magicMovegen.indexOf('    d.i32(0)',attackStart);
+  const attackSide=(type,mask,fn,count)=>"    d.if_(d.ne(d.and(d.get('counts'), d.i32("+count+")), d.i32(0)), [\n"+
+    "      d.set('nMask', d.i64_and(d.call('"+fn+"', d.get('sq'), d.get('allOcc')), d.get('oppNp'))),\n"+
+    "      d.set('"+type+"', d.mul(d.get('bySide'), d.i32("+mask+"))),\n"+
+    "      d.while_(d.eqz(d.i64_eqz(d.get('nMask'))), h.popLsb('nMask','nsq'), d.set('p', h.getBoard(d.get('nsq'))), d.if_(d.or(d.eq(d.get('p'),d.get('"+type+"')),d.eq(d.get('p'),d.get('qs'))),[d.ret(d.i32(1))]))\n    ]),\n";
+  const magicAttack=magicMovegen.slice(0,attackStart)+attackSide('bs',3,'bishopAttacks','0xFF00FF00')+attackSide('rs',4,'rookAttacks','0xFFFF0000')+magicMovegen.slice(attackEnd);
+  buildVariant('magic pawn and exact attack queries',{...pawnBase,'wasm_v61_movegen.cjs':magicAttack});
+  let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
+  for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
+  buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+
 
 }
 let best=null;
