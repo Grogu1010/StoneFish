@@ -77,7 +77,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed release|corrected typed qsearch O3/.test(name))return;
+  if(!/corrected typed stack/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -487,6 +487,21 @@ if(old['wasm_v61_search.cjs']){
   // XOR and pair changes touch the same function, so transplant only the
   // independent makeMove hash reuse into the XOR variant.
   const hashXor=transplant(xorMovegen,reuseHash,'makeMove');
+  // Stack independent candidates on the published pin geometry baseline.
+  const pinTrade=transplant(tradeEval,pinEval,'evaluatePins');
+  const pinHome=transplant(branchlessMob,pinEval,'evaluatePins');
+  const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
+  const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
+  const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  buildVariant('corrected typed stack reference',pinFoundation,['-O3']);
+  buildVariant('corrected typed stack pin and trade',{...pinFoundation,'wasm_armx15_eval.cjs':pinTrade},['-O3']);
+  buildVariant('corrected typed stack pin and pawn cache',{...pinFoundation,'wasm_armx15_eval.cjs':pinPawn},['-O3']);
+  buildVariant('corrected typed stack pin and king zones',{...pinFoundation,'wasm_armx15_eval.cjs':pinHome},['-O3']);
+  buildVariant('corrected typed stack trade pawn TT',{...pinFoundation,'wasm_armx15_eval.cjs':pinTradePawn,'wasm_v61_search.cjs':ttBoth},['-O3']);
+  buildVariant('corrected typed stack trade pawn TT undo',{...pinFoundation,'wasm_armx15_eval.cjs':pinTradePawn,'wasm_v61_search.cjs':ttBoth,'wasm_v61_movegen.cjs':pairMove},['-O3']);
+  buildVariant('corrected typed stack pin and TT',{...pinFoundation,'wasm_v61_search.cjs':ttBoth},['-O3']);
+  buildVariant('corrected typed stack pin and hash undo',{...pinFoundation,'wasm_v61_movegen.cjs':hashXor},['-O3']);
+
   buildVariant('corrected typed release XOR and hash',{...releaseOpts,'wasm_v61_movegen.cjs':hashXor},['-O3']);
   buildVariant('corrected typed release packed scores',{...releaseOpts,'wasm_v61_movegen.cjs':pairMove},['-O3']);
   buildVariant('corrected typed release pin geometry',{...releaseOpts,'wasm_armx15_eval.cjs':pinEval},['-O3']);
