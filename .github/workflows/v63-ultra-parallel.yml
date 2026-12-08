@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4]
-        test: [native-exact, combined]
+        test: [controller]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,24 +25,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build candidate
-        run: |
-          npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
-          if [ '${{ matrix.test }}' = combined ]; then
-            node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt --root-order
-          else
-            node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
-          fi
       - name: Run two mirrored opening pairs
         env:
           STONEFISH_SHARD_COUNT: '5'
           STONEFISH_SHARD_INDEX: ${{ matrix.shard }}
-        run: |
-          if [ '${{ matrix.test }}' = native-exact ]; then
-            node scripts/benchmark_v63_ultra.cjs --native-exact
-          else
-            node scripts/benchmark_v63_ultra.cjs
-          fi
+        run: node scripts/benchmark_v63_ultra.cjs
       - name: Collect identical tested sources
         run: |
           mkdir -p /tmp/ultra-shard
@@ -59,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [native-exact, combined]
+        test: [controller]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
