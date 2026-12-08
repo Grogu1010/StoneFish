@@ -640,6 +640,21 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Insufficient material is a pure function of the current piece
+  // bitboards. Same-color bishops need no per-square mailbox scan.
+  const [drawA,drawB]=functionBlock(qfast,'isInsufficientMaterial');
+  const drawFast=qfast.slice(0,drawA)+
+    "  b.addFunc('isInsufficientMaterial',[],T_I32,[['minors',T_I64],['knights',T_I64],['bishops',T_I64]],()=>d.seq(\n"+
+    "    d.if_(d.i64_ne(d.i64_or(d.i64_or(d.gget('wPawns'),d.gget('bPawns')),d.i64_or(d.i64_or(d.gget('wRooks'),d.gget('bRooks')),d.i64_or(d.gget('wQueens'),d.gget('bQueens')))),d.i64(0n)),[d.ret(d.i32(0))]),\n"+
+    "    d.set('knights',d.i64_or(d.gget('wKnights'),d.gget('bKnights'))),\n"+
+    "    d.set('bishops',d.i64_or(d.gget('wBishops'),d.gget('bBishops'))),\n"+
+    "    d.set('minors',d.i64_or(d.get('knights'),d.get('bishops'))),\n"+
+    "    d.if_(d.i64_eqz(d.i64_and(d.get('minors'),d.i64_sub(d.get('minors'),d.i64(1n)))),[d.ret(d.i32(1))]),\n"+
+    "    d.if_(d.i64_ne(d.get('knights'),d.i64(0n)),[d.ret(d.i32(0))]),\n"+
+    "    d.or(d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(0x55aa55aa55aa55aan))),d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(0xaa55aa55aa55aa55n))))\n"+
+    "  ));\n"+qfast.slice(drawB);
+  buildVariant('corrected typed endgame bitboard material draws',{...pinFoundation,'wasm_v61_search.cjs':drawFast},['-O3']);
+
   // Compute the exact same mopup king geometry once per square pair,
   // and store the small signed result in a read-only i16 table.
   const mopBase=0x66000,mopBytes=[];
