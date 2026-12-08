@@ -69,6 +69,31 @@ const p=evaluation.indexOf("    d.set('wPawnAtk',",evaluation.indexOf("b.addFunc
 const q=evaluation.indexOf("    d.set('wmc',",p),z=evaluation.indexOf("    d.set('wQueensL',",q);
 if(p<0||q<=p||z<=q)throw Error('Mopup anchors');
 evaluation=evaluation.slice(0,p)+evaluation.slice(q,z)+evaluation.slice(p,q)+evaluation.slice(z);
+// Reduce the per-piece hot loop's conditional king-pressure updates.
+// Positive hit counts add the same weight; zero hits contribute zero.
+const [ma,mb]=block(evaluation,'evaluateMobility');
+let mobility=evaluation.slice(ma,mb),hitBranches=0;
+mobility=mobility.replace(/d\.if_\(d\.gt\(d\.get\('hits'\), d\.i32\(0\)\), \[\n\s*d\.set\('([wb]AtkCnt)', d\.add\(d\.get\('\1'\), d\.i32\(1\)\)\),\n\s*d\.set\('([wb]AtkWt)', d\.add\(d\.get\('\2'\), d\.add\(d\.i32\((\d+)\), d\.mul\(d\.get\('hits'\), d\.i32\((\d+)\)\)\)\)\)\n\s*\]\)/g,(_,cnt,wt,c,k)=>{
+  hitBranches++;
+  return "d.set('"+cnt+"',d.add(d.get('"+cnt+"'),d.gt(d.get('hits'),d.i32(0)))),\n        d.set('"+wt+"',d.add(d.get('"+wt+"'),d.add(d.mul(d.get('hits'),d.i32("+k+")),d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32("+c+")))))";
+});
+if(hitBranches!==8)throw Error('Expected eight mobility pressure branches, got '+hitBranches);
+// Evaluate knight outpost geometry as a single bitboard membership test.
+// Pawn attack and enemy pawn threat requirements are unchanged.
+for(const side of ['w','b']){
+  const rankStart=side==='w'?3:2;
+  let mask=0n;
+  for(let rank=rankStart;rank<=rankStart+2;rank++)for(let file=1;file<=6;file++)mask|=1n<<BigInt(rank*8+file);
+  const start=mobility.indexOf("      // "+(side==='w'?'White':'Black')+" knights");
+  const end=mobility.indexOf("      // "+(side==='w'?'White':'Black')+" bishops",start);
+  if(start<0||end<start)throw Error('Missing knight loops');
+  let body=mobility.slice(start,end);
+  const old="d.and(d.and(d.ge(d.get('r'), d.i32("+rankStart+")), d.le(d.get('r'), d.i32("+(rankStart+2)+"))),\n          d.and(d.ge(d.get('f'), d.i32(1)), d.le(d.get('f'), d.i32(6))))";
+  body=replace(body,old,"d.i64_ne(d.i64_and(d.bit64(d.get('sq')),d.i64("+mask+"n)),d.i64(0n))");
+  mobility=mobility.slice(0,start)+body+mobility.slice(end);
+}
+evaluation=evaluation.slice(0,ma)+mobility+evaluation.slice(mb);
+console.log('ULTRA_MOBILITY_OPTIMIZATIONS',JSON.stringify({hitBranches,knightOutpostMasks:2}));
 console.log('ULTRA_EVAL_OPTIMIZATIONS',JSON.stringify({openingBranches:converted,skipHomeMetadata:true,deferMopupPawnAttacks:true}));
 const opts={'wasm_v61_search.cjs':search,'wasm_v61_movegen.cjs':movegen,'wasm_armx15_eval.cjs':evaluation,'build_v6_1_armx15_wasm.cjs':old('build_v6_1_armx15_wasm.cjs'),'build_v6_1_wasm.cjs':old('build_v6_1_wasm.cjs')};
 let binary;
