@@ -733,6 +733,23 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // A cache epoch mismatch proves a cache miss before the key is
+  // loaded. Preserve all counters, cache keys and evaluation results.
+  function lazyCacheKeyLoads(src){
+    const p="d.and(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash')))";
+    const replacement="d.ifVal(d.eq(d.ld32(d.get('ePtr'),12),d.gget('evalCacheEpochCount')),T_I32,d.i64_eq(d.ld64(d.get('ePtr'),0),d.gget('hash')),d.i32(0))";
+    if(!src.includes(p))throw Error('missing cache predicate');
+    return src.replaceAll(p,replacement);
+  }
+  const lazyKeySearch=lazyCacheKeyLoads(repRoot);
+  buildVariant('corrected typed endgame lazy cache key load',{...pinFoundation,'wasm_v61_search.cjs':lazyKeySearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  // Use the material counts already maintained by make/unmake.
+  // If both sides have non-pawn material, the pawn test is redundant.
+  const bothMaterial="d.or(\n          d.and(d.gt(d.gget('incWPhase'), d.i32(0)), d.gt(d.gget('incBPhase'), d.i32(0))),\n          d.and(d.gt(h.getPCnt(d.i32(1)), d.i32(0)), d.gt(h.getPCnt(d.i32(8)), d.i32(0)))\n        )";
+  const lazyMaterial="d.ifVal(d.and(d.gt(d.gget('incWPhase'),d.i32(0)),d.gt(d.gget('incBPhase'),d.i32(0))),T_I32,d.i32(1),d.and(d.gt(h.getPCnt(d.i32(1)),d.i32(0)),d.gt(h.getPCnt(d.i32(8)),d.i32(0))))";
+  const lazyMatSearch=lazyKeySearch.replaceAll(bothMaterial,lazyMaterial);
+  if(lazyMatSearch!==lazyKeySearch)buildVariant('corrected typed endgame lazy cache and material',{...pinFoundation,'wasm_v61_search.cjs':lazyMatSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
   // The evaluation cache index uses the same folded hash as TT, with
   // one fewer index bit. Reuse the already-computed index in both
   // search entry points. Neither cache's index or collision policy changes.
