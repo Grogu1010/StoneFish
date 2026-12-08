@@ -667,7 +667,7 @@ if(old['wasm_v61_search.cjs']){
     "    d.set('minors',d.i64_or(d.get('knights'),d.get('bishops'))),\n"+
     "    d.if_(d.i64_eqz(d.i64_and(d.get('minors'),d.i64_sub(d.get('minors'),d.i64(1n)))),[d.ret(d.i32(1))]),\n"+
     "    d.if_(d.i64_ne(d.get('knights'),d.i64(0n)),[d.ret(d.i32(0))]),\n"+
-    "    d.or(d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(0x55aa55aa55aa55aan))),d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(0xaa55aa55aa55aa55n))))\n"+
+    "    d.or(d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(0x55aa55aa55aa55aan))),d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(BigInt.asIntN(64,0xaa55aa55aa55aa55n)))))\n"+
     "  ));\n"+qfast.slice(drawB);
   buildVariant('corrected typed endgame bitboard material draws',{...pinFoundation,'wasm_v61_search.cjs':drawFast},['-O3']);
 
@@ -737,6 +737,7 @@ if(old['wasm_v61_search.cjs']){
   }
   buildVariant('corrected typed compiler signed move generation',{...pinFoundation,'wasm_v61_movegen.cjs':signMove},['-O3']);
   buildVariant('corrected typed compiler signed move generation quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
+  buildVariant('corrected typed endgame combined signed movegen',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
 
   // Specialize attack queries once on color instead of selecting a
   // different bitboard at each pawn, knight and slider test.
