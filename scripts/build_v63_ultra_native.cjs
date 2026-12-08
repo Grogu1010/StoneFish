@@ -42,9 +42,6 @@ for(const side of [1,-1])for(let rank=1;rank<=6;rank++)for(let file=0;file<8;fil
   const end=side===1?7:0;
   if(scan!==(dist(end)<=tempo+Math.abs(end-rank)-1))throw Error('Analytical race mismatch');
 }
-// Repair the original tempo inversion: a defender gets the first
-// opportunity to intercept when it is actually that defender's turn.
-evaluation=replace(evaluation,"d.set('tempo', d.add(d.i32(1), d.eq(d.gget('side'), d.neg(d.get('side'))))),","d.set('tempo', d.eq(d.gget('side'), d.neg(d.get('side')))),");
 // Preserve the original scoring terms, with exact early exits for
 // empty mobility sets and constant-time queen square lookup.
 for(const side of ['w','b']){
@@ -64,4 +61,4 @@ try{
 const path='models/v6_3.js',src=fs.readFileSync(path,'utf8'),marker=/\/\* __WASM_B64_START__ \*\/ '[^']*'/;
 if(!marker.test(src))throw Error('Missing WASM marker');
 fs.writeFileSync(path,src.replace(marker,()=> "/* __WASM_B64_START__ */ '"+binary.toString('base64')+"'"));
-console.log('ULTRA_NATIVE_BUILD',JSON.stringify({bytes:binary.length,analyticalRace:true,sideToMoveCorrected:true}));
+console.log('ULTRA_NATIVE_BUILD',JSON.stringify({bytes:binary.length,analyticalRace:true,sideToMovePreserved:true}));
