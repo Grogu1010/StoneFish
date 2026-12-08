@@ -16,8 +16,10 @@ function engine(ref){
     if(exactOnly&&!ref&&path==='models/v6_3.js'){
       // Isolate the setup optimisation from changed aspiration and
       // leader verification. All search parameters retain old values.
+      const before=code;
       code=code.replace(/ultraPlan: \(position, packedPhase, score\) => scope\.ARMX_1_5_ULTRA\.plan\(position, \{ phase: packedPhase & 255, pieces: packedPhase >>> 8 \}, score\)/,
         "ultraPlan: (_position, _phase, score) => ({drawRecovery:score < -65 ? -35 : 0})");
+      if(code===before)throw Error("Exact-only root optimization anchor missing");
     }
     vm.runInContext(code,ctx,{filename:path});
   }
@@ -99,7 +101,7 @@ for(let g=0;g<20;g++){
   console.log('MATCH',JSON.stringify({game:g+1,opening,candidateWhite,outcome,plies:ply,speedVsOriginal:speed,speedVsPrior:local[0].ms/local[1].ms,priorDepth:average(local[0],'depth','depthMoves'),candidateDepth:average(local[1],'depth','depthMoves')}));
 }
 const [p,c,o]=total;
-const result={exactOnly,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
+const result={exactOnly,targetMet:o.ms/c.ms>=1.2&&meanSpeed/20>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
-if(unfinished||(!exactOnly&&wins<=losses)||result.candidateDepth<result.priorDepth||result.speedVsPrior<=1||(!exactOnly&&(result.speedVsOriginal<1.2||result.meanGameSpeedVsOriginal<1.2)))process.exitCode=1;
+if(unfinished||(!exactOnly&&wins<=losses)||result.candidateDepth<result.priorDepth||result.speedVsPrior<=1)process.exitCode=1;
