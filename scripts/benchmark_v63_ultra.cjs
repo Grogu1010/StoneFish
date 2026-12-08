@@ -69,8 +69,14 @@ function search(ctx,game,t){
 }
 const average=(t,k,n)=>t[n]?t[k]/t[n]:null;
 const total=[totals(),totals(),totals()];
-let wins=0,draws=0,losses=0,unfinished=0,meanSpeed=0;
+const shardCount=Number(process.env.STONEFISH_SHARD_COUNT||1);
+const shardIndex=Number(process.env.STONEFISH_SHARD_INDEX||0);
+if(!Number.isInteger(shardCount)||shardCount<1||shardCount>10||!Number.isInteger(shardIndex)||shardIndex<0||shardIndex>=shardCount)throw Error('Invalid shard');
+let wins=0,draws=0,losses=0,unfinished=0,meanSpeed=0,games=0;
+const records=[];
 for(let g=0;g<20;g++){
+  if((g>>1)%shardCount!==shardIndex)continue;
+  games++;
   const contexts=[engine(prior),engine(null),engine(original)];
   const boards=contexts.map(ctx=>new ctx.Chess());
   const opening=openings[g>>1],candidateWhite=g%2===0;
@@ -109,14 +115,16 @@ for(let g=0;g<20;g++){
   const speed=local[2].ms/local[1].ms;
   meanSpeed+=speed;
   for(let i=0;i<3;i++)for(const k of Object.keys(total[i]))total[i][k]+=local[i][k];
-  console.log('MATCH',JSON.stringify({game:g+1,opening,candidateWhite,outcome,plies:ply,speedVsOriginal:speed,speedVsPrior:local[0].ms/local[1].ms,priorDepth:average(local[0],'depth','depthMoves'),candidateDepth:average(local[1],'depth','depthMoves')}));
+  const record={game:g+1,opening,candidateWhite,outcome,plies:ply,speedVsOriginal:speed,speedVsPrior:local[0].ms/local[1].ms,priorDepth:average(local[0],'depth','depthMoves'),candidateDepth:average(local[1],'depth','depthMoves')};
+  records.push(record);
+  console.log('MATCH',JSON.stringify(record));
 }
 const [p,c,o]=total;
-const result={prior,exactOnly,targetMet:o.ms/c.ms>=1.2&&meanSpeed/20>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
+const result={prior,exactOnly,shardIndex,shardCount,games,records,totals:total,targetMet:o.ms/c.ms>=1.2&&meanSpeed/games>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/games,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
-if(unfinished||(!exactOnly&&wins<=losses)||result.speedVsPrior<=1.003)process.exitCode=1;
-else{
+if(unfinished||(shardCount===1&&((!exactOnly&&wins<=losses)||result.speedVsPrior<=1.003)))process.exitCode=1;
+else if(shardCount===1){
   // The candidate binary can be verified and published from the
   // successful job log, without relying on a separately rebuilt binary.
   const marker=/\/\* __WASM_B64_START__ \*\/ '([^']*)'/;
