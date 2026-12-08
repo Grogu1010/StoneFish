@@ -526,6 +526,32 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Precompute exactly the two existing king-zone expressions for each
+  // king square. No chess weights or board-state logic change.
+  const zoneBytes=[];
+  for(const direction of [-1,1])for(let sq=0;sq<64;sq++){
+    let mask=0n;const f=sq&7,r=sq>>3;
+    for(let df=-1;df<=1;df++)for(let dr=-1;dr<=1;dr++){
+      const x=f+df,y=r+dr;if(x>=0&&x<8&&y>=0&&y<8)mask|=1n<<BigInt(y*8+x);
+    }
+    mask=BigInt.asUintN(64,mask|(direction===-1?mask>>8n:mask<<8n));
+    for(let k=0;k<8;k++)zoneBytes.push(Number((mask>>BigInt(k*8))&255n));
+  }
+  let zones=pinEval.replace("function addEvalFuncs(b) {","function addEvalFuncs(b) {\n  b.addDataSegment(0xf800,Uint8Array.from("+JSON.stringify(zoneBytes)+"));");
+  for(const [side,king,addr,shift] of [['w','bkL',0xf800,'i64_shru'],['b','wkL',0xfa00,'i64_shl']]){
+    const a="    d.set('"+side+"KZone', d.i64_or(h.ld64A(M.KING_ATK, d.get('"+king+"')), d.bit64(d.get('"+king+"')))),\n    d.set('"+side+"KZone', d.i64_or(d.get('"+side+"KZone'), d."+shift+"(d.get('"+side+"KZone'), d.i64(8n)))),";
+    if(!zones.includes(a))throw Error('king-zone anchor '+side);
+    zones=zones.replace(a,"    d.set('"+side+"KZone',h.ld64A("+addr+",d.get('"+king+"'))),");
+  }
+  let regionEval=zones;
+  for(const [lo,hi] of [[3,5],[2,4]]){
+    let mask=0n;for(let rank=lo;rank<=hi;rank++)mask|=126n<<BigInt(rank*8);
+    const a="d.and(d.and(d.ge(d.get('r'), d.i32("+lo+")), d.le(d.get('r'), d.i32("+hi+"))),\n          d.and(d.ge(d.get('f'), d.i32(1)), d.le(d.get('f'), d.i32(6))))";
+    regionEval=regionEval.replaceAll(a,"d.i64_ne(d.i64_and(d.bit64(d.get('sq')),d.i64("+mask+"n)),d.i64(0n))");
+  }
+  buildVariant('corrected typed stack king-zone lookup',{...pinFoundation,'wasm_armx15_eval.cjs':zones},['-O3']);
+  buildVariant('corrected typed stack king-zone lookup and outpost region',{...pinFoundation,'wasm_armx15_eval.cjs':regionEval},['-O3']);
+
   // Replace conditional constant score updates with equivalent boolean
   // multiplication. Every matched condition is a pure 0/1 predicate.
   const openingStart=pinEval.indexOf("  b.addFunc('evaluateOpeningAndShield'");
