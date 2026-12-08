@@ -621,6 +621,21 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Fixed-work entry resets all history before prepareSearch. Avoid
+  // immediately walking 57,344 known-zero history elements. The marker
+  // lives in unused IO memory and is cleared on every preparation.
+  const markerAddress=0x00fc;
+  let resetSearch=qfast.replace("b.addFunc('clearSearchTables', [], T_VOID, [], () => d.seq(","b.addFunc('clearSearchTables', [], T_VOID, [], () => d.seq(\n    d.st32(d.i32("+markerAddress+"),d.i32(1),0),");
+  const decayA=resetSearch.indexOf("    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)),",resetSearch.indexOf("b.addFunc('prepareSearch'"));
+  const decayB=resetSearch.indexOf("    h.st64A(M.repPathHash, d.i32(0),",decayA);
+  if(decayA>=0&&decayB>decayA){
+    resetSearch=resetSearch.slice(0,decayA)+"    d.if_(d.eqz(d.ld32(d.i32("+markerAddress+"),0)),[\n"+resetSearch.slice(decayA,decayB)+"    ]),\n    d.st32(d.i32("+markerAddress+"),d.i32(0),0),\n"+resetSearch.slice(decayB);
+    // A one-legal-move preparation can return before touching history;
+    // retaining the marker is safe until a real search begins.
+    buildVariant('corrected typed compiler skip zero history decay',{...pinFoundation,'wasm_v61_search.cjs':resetSearch},['-O3']);
+    buildVariant('corrected typed compiler skip zero history decay quiet king',{...pinFoundation,'wasm_v61_search.cjs':resetSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  }
+
   // Test the same engine semantics with compiler-only variations.
   const pinOriginal={...typedOpts,'wasm_armx15_eval.cjs':pinEval};
   buildVariant('corrected typed compiler pin O2',pinOriginal,['-O2']);
