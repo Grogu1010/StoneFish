@@ -1,7 +1,7 @@
 name: v6.3 exact moves and 20-game speed
 on:
   push:
-    branches: [perf/v63-identical-20]
+    branches: [perf/v63-30pct-target]
   workflow_dispatch:
 permissions:
   contents: read
@@ -59,6 +59,60 @@ jobs:
           const packed = "      d.st32(d.get('ptr'), d.or(d.and(d.get('staticEvalVal'), d.i32(65535)), d.or(d.shl(d.and(d.get('depth'),d.i32(255)),d.i32(16)),d.shl(d.and(d.get('flag'),d.i32(255)),d.i32(24)))), 8),";
           assert.equal(s.split(old).length, 2);
           fs.writeFileSync(path, s.replace(old, packed));
+          // Hot paths: strictly preserve the original stable ordering and bit patterns.
+          const replaceOne = (src, a, b) => {
+            assert.equal(src.split(a).length, 2, 'Unexpected source anchor: ' + a.slice(0,100));
+            return src.replace(a,b);
+          };
+          let search = fs.readFileSync(path,'utf8');
+          const shiftAnchor = "        d.set('j', d.sub(d.get('posEnd'), d.i32(1))),\n";
+          const shiftPair = [
+            "        d.while_(andThen(d.ge(d.get('j'), d.i32(1)), d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))), d.get('hv'))),",
+            "          d.st64(h.addr4(M.moveBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.moveBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),",
+            "          d.st64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),",
+            "          d.set('j', d.sub(d.get('j'), d.i32(2)))",
+            "        ),",
+            ""
+          ].join('\n');
+          search = replaceOne(search,shiftAnchor,shiftAnchor+shiftPair);
+          search = replaceOne(search,
+            "      d.st32(d.get('ptr'), d.get('move'), 0),\n      d.st32(d.get('ptr'), d.get('storeVal'), 4),",
+            "      d.st64(d.get('ptr'), d.i64_or(d.ext_u(d.get('move')), d.i64_shl(d.ext_u(d.get('storeVal')), d.i64(32n))), 0),");
+          const cacheHit = "d.and(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash')))";
+          assert.equal(search.split(cacheHit).length,3);
+          search = search.replaceAll(cacheHit,cacheHit.replace('d.and(','andThen('));
+          fs.writeFileSync(path, search);
+          const movePath = 'scripts/wasm_v61_movegen.cjs';
+          let move = fs.readFileSync(movePath,'utf8');
+          // These relocations always have a set source and empty destination
+          // in the moving side/piece bitboard, including castling and undo.
+          move = replaceOne(move,
+            "return d.gset(gName, d.i64_and(d.i64_or(d.gget(gName), setBit), d.not64(clrBit)));",
+            "return d.gset(gName, d.i64_xor(d.gget(gName), d.i64_or(setBit, clrBit)));");
+          const moveStart = move.indexOf("b.addFunc('makeMove',");
+          assert.ok(moveStart >= 0);
+          let head = move.slice(0,moveStart), tail = move.slice(moveStart);
+          tail = replaceOne(tail,"['hKey', T_I64], ['changedSquares', T_I64],",
+            "['hKey', T_I64], ['fromHash', T_I64], ['changedSquares', T_I64],");
+          const fromKey = "h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))";
+          assert.equal(tail.split(fromKey).length,3);
+          tail = tail.replaceAll(fromKey,"d.get('fromHash')");
+          tail = replaceOne(tail,"    d.set('hKey', d.i64_xor(d.gget('hash'),\n",
+            "    d.set('fromHash', "+fromKey+"),\n    d.set('hKey', d.i64_xor(d.gget('hash'),\n");
+          move = head+tail;
+          fs.writeFileSync(movePath,move);
+          const evalPath = 'scripts/wasm_armx15_eval.cjs';
+          let ev = fs.readFileSync(evalPath,'utf8');
+          ev = replaceOne(ev,
+            "d.and(\n        d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')),\n        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash'))\n      )",
+            "d.ifVal(d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')), T_I32,\n        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash')), d.i32(0))");
+          ev = replaceOne(ev,
+            "d.and(h.ld8uA(M.pawnTTValid, d.get('pIdx')),\n      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')))",
+            "d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,\n      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(0))");
+          ev = replaceOne(ev,
+            "d.or(d.eqz(h.ld8uA(M.pawnTTValid, d.get('pIdx'))),\n      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')))",
+            "d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,\n      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(1))");
+          fs.writeFileSync(evalPath,ev);
           const bytes = require('./scripts/build_v6_1_armx15_wasm.cjs').buildArmx15WasmBytes(true);
           assert.ok(WebAssembly.validate(bytes));
           fs.writeFileSync(process.env.RUNNER_TEMP + '/stonefish-raw.wasm', bytes);
@@ -83,6 +137,8 @@ jobs:
           path: |
             models/v6_3.js
             scripts/wasm_v61_search.cjs
+            scripts/wasm_v61_movegen.cjs
+            scripts/wasm_armx15_eval.cjs
       - run: node benchmarks/v6_3_exact_20.cjs ${{ matrix.game }}
       - uses: actions/upload-artifact@v4
         with:
