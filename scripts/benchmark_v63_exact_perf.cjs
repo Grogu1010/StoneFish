@@ -301,6 +301,22 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed bitboards original evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
   buildVariant('corrected typed bitboards new evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   const typedOpts={...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval};
+  // Reuse the from-square Zobrist key already loaded for the main hash.
+  const reuseHash=newMovegen
+    .replace("['hKey', T_I64], ['changedSquares', T_I64]","['hKey', T_I64], ['fromKey', T_I64], ['changedSquares', T_I64]")
+    .replace("    d.set('hKey', d.i64_xor(d.gget('hash'),\n      d.i64_xor(d.gget('zSide'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))))),",
+      "    d.set('fromKey',h.ld64A(M.Z_PIECE,zPieceIdx(d.get('moving'),d.get('from')))),\n    d.set('hKey',d.i64_xor(d.gget('hash'),d.i64_xor(d.gget('zSide'),d.get('fromKey')))),")
+    .replace("h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from'))))))\n      ]),","d.get('fromKey'))))\n      ]),");
+  // Store the two saved 32-bit evaluation accumulators in one 8-byte
+  // record. The existing pair of arrays occupies exactly 512 bytes.
+  let pairMove=reuseHash.replace("['fromBit', T_I64], ['toBit', T_I64]\n  ], () => d.seq(\n    d.set('from',", "['fromBit', T_I64], ['toBit', T_I64], ['scorePair', T_I64]\n  ], () => d.seq(\n    d.set('from',")
+    .replace("    d.gset('incMg', h.ld32A(M.undoMg, d.get('ply'))),\n    d.gset('incEg', h.ld32A(M.undoEg, d.get('ply'))),",
+      "    d.set('scorePair', h.ld64A(M.undoMg, d.get('ply'))),\n    d.gset('incMg',d.wrap(d.get('scorePair'))),\n    d.gset('incEg',d.wrap(d.i64_shru(d.get('scorePair'),d.i64(32n)))),")
+    .replace("    h.st32A(M.undoMg, d.get('ply'), d.gget('incMg')),\n    h.st32A(M.undoEg, d.get('ply'), d.gget('incEg')),",
+      "    h.st64A(M.undoMg,d.get('ply'),d.i64_or(d.ext_u(d.gget('incMg')),d.i64_shl(d.ext_u(d.gget('incEg')),d.i64(32n)))),");
+  buildVariant('corrected typed reuse Zobrist key',{...typedOpts,'wasm_v61_movegen.cjs':reuseHash});
+  buildVariant('corrected typed packed undo scores',{...typedOpts,'wasm_v61_movegen.cjs':pairMove});
+
   // Filter pin candidates by piece-specific ray geometry before scanning;
   // keep the same ascending candidate order and original scoring checks.
   let pinEval=newEval;
