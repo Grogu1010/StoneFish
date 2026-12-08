@@ -75,7 +75,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed/.test(name))return;
+  if(!/corrected typed release|corrected typed qsearch O3/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -381,6 +381,20 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed larger inline budget',typedOpts,['-O4','--one-caller-inline-max-size=500','--flexible-inline-max-size=100']);
   buildVariant('corrected typed optimize for size',typedOpts,['-Os']);
   buildVariant('corrected typed qsearch O3',{...typedOpts,'wasm_v61_search.cjs':qfast},['-O3']);
+  // Retest each inexpensive exact optimization on the actual released
+  // qsearch/O3 foundation rather than on the earlier O4 foundation.
+  const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  const combinedUndo=pairMove.replace(newMovegen.slice(unA,unB),undoXor);
+  // XOR and pair changes touch the same function, so transplant only the
+  // independent makeMove hash reuse into the XOR variant.
+  const hashXor=transplant(xorMovegen,reuseHash,'makeMove');
+  buildVariant('corrected typed release XOR and hash',{...releaseOpts,'wasm_v61_movegen.cjs':hashXor},['-O3']);
+  buildVariant('corrected typed release packed scores',{...releaseOpts,'wasm_v61_movegen.cjs':pairMove},['-O3']);
+  buildVariant('corrected typed release pin geometry',{...releaseOpts,'wasm_armx15_eval.cjs':pinEval},['-O3']);
+  buildVariant('corrected typed release combined hash XOR pins',{...releaseOpts,'wasm_v61_movegen.cjs':hashXor,'wasm_armx15_eval.cjs':pinEval},['-O3']);
+  if(castleCount===2)buildVariant('corrected typed release castle pins',{...releaseOpts,'wasm_v61_movegen.cjs':castleMove,'wasm_armx15_eval.cjs':pinEval},['-O3']);
+  buildVariant('corrected typed release size tuning',releaseOpts,['-Os']);
+
   buildVariant('corrected typed bitboards optimized search',{...pawnBase,'wasm_v61_search.cjs':oldEvalSearch,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   // Keep original alpha-beta and qsearch for a second independent variant.
   // Fast direct evaluator uses the same scoring terms, but only keep if
