@@ -137,6 +137,32 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // Combine exact PST delta loads into a single 64-bit lookup, preserving
+  // signed i32 arithmetic independently for both scores.
+  let deltaMovegen=combined.replace("function addMovegenFuncs(b) {","function addMovegenFuncs(b) {\n  b.addGlobal('pstDeltasReady', T_I32, true, 0);");
+  const deltaInit="  b.addFunc('initPstDeltas', [], T_VOID, [['p',T_I32],['from',T_I32],['to',T_I32],['a',T_I32],['b',T_I32],['mg',T_I32],['eg',T_I32]], () => d.seq(\n"+
+    "    d.if_(d.gget('pstDeltasReady'), [d.ret()]),\n"+
+    "    d.for_('p',d.i32(1),d.lt(d.get('p'),d.i32(7)),d.add(d.get('p'),d.i32(1)),\n"+
+    "      d.for_('from',d.i32(0),d.lt(d.get('from'),d.i32(64)),d.add(d.get('from'),d.i32(1)),\n"+
+    "        d.for_('to',d.i32(0),d.lt(d.get('to'),d.i32(64)),d.add(d.get('to'),d.i32(1)),\n"+
+    "          d.set('a',d.or(d.shl(d.get('p'),d.i32(6)),d.get('from'))),d.set('b',d.or(d.shl(d.get('p'),d.i32(6)),d.get('to'))),\n"+
+    "          d.set('mg',d.sub(h.ld32A(M.MG_PST,d.get('b')),h.ld32A(M.MG_PST,d.get('a')))),d.set('eg',d.sub(h.ld32A(M.EG_PST,d.get('b')),h.ld32A(M.EG_PST,d.get('a')))),\n"+
+    "          h.st64A(0x600000,d.or(d.shl(d.get('a'),d.i32(6)),d.get('to')),d.i64_or(d.ext_u(d.get('mg')),d.i64_shl(d.ext_u(d.get('eg')),d.i64(32n))))\n"+
+    "        )\n      )\n    ), d.gset('pstDeltasReady',d.i32(1))\n  ));\n";
+  deltaMovegen=deltaMovegen.replace("  require('./wasm_magic.cjs').registerMagicTables(b);","  require('./wasm_magic.cjs').registerMagicTables(b);\n"+deltaInit);
+  const before=deltaMovegen.indexOf("b.addFunc('makeMove'");
+  const after=deltaMovegen.indexOf("\n  b.addFunc('",before+12);
+  let make=deltaMovegen.slice(before,after);
+  make=make.replace("['hKey', T_I64],", "['pstDelta', T_I64], ['hKey', T_I64],");
+  const oldPst="      d.gset('incMg', d.add(d.gget('incMg'), d.sub(h.ld32A(M.MG_PST, d.get('pTo')), h.ld32A(M.MG_PST, d.get('pFrom'))))),\n      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom'))))),";
+  const newPst="      d.set('pstDelta',h.ld64A(0x600000,d.or(d.shl(d.get('pFrom'),d.i32(6)),d.and(d.get('pTo'),d.i32(63))))),\n      d.gset('incMg',d.add(d.gget('incMg'),d.wrap(d.get('pstDelta')))),\n      d.gset('incEg',d.add(d.gget('incEg'),d.wrap(d.i64_shru(d.get('pstDelta'),d.i64(32n))))),";
+  if(make.includes(oldPst)&&make.includes("['pstDelta', T_I64]")){
+    make=make.replace(oldPst,newPst);
+    deltaMovegen=deltaMovegen.slice(0,before)+make+deltaMovegen.slice(after);
+    const deltaSearch=oldSearch.replace("    d.gset('side', h.ld32A(M.params, d.i32(0))),","    d.call('initPstDeltas'),\n    d.gset('side', h.ld32A(M.params, d.i32(0))),");
+    buildVariant('combined with exact packed PST deltas',{...pawnBase,'wasm_v61_movegen.cjs':deltaMovegen,'wasm_v61_search.cjs':deltaSearch});
+  }
+
   // The picker changes only address arithmetic; keep the exact first-maximum tie rule.
   const helperA=oldSearch.indexOf('function pickHighestScoreScalar()');
   const helperB=oldSearch.indexOf('function addSearchFuncs(');
