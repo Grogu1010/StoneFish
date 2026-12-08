@@ -46,6 +46,11 @@ function run(ctx,fen,nodes,depth=16){
   const s=ctx.SF63_LAST_SEARCH;
   return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]),nodes:s?.nodes||0};
 }
+if(process.argv.includes('--profile')){
+  const pctx=runtime(baseline);
+  for(let round=0;round<4;round++)for(const fen of fens)run(pctx,fen,524288,20);
+  process.exit(0);
+}
 const candidates=[];
 fs.writeFileSync('/tmp/stonefish-base.wasm',baseline);
 const opt=process.argv[2];
