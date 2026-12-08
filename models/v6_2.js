@@ -468,6 +468,10 @@
     const evalHitsBefore = W.getEvalHits();
     const evalMissesBefore = W.getEvalMisses();
     loadFromGame(game, 1, options?.drawRecovery);
+    // Only v6.3 Ultra supplies this callback. Its static score reuses the
+    // freshly loaded root rather than preparing the same position twice.
+    const ultraPlan = reduceRootMoves && typeof options?.ultraPlan === 'function'
+      ? options.ultraPlan(game, W.getPhaseInfo(), W.evaluate()) : null;
 
     const rootLen = W.prepareSearch();
     if (!rootLen) return null;
@@ -508,7 +512,7 @@
     if (options && options.softNodes) softNodeLimit = options.softNodes;
     if (options && options.hardNodes) hardNodeLimit = options.hardNodes;
 
-    W.setContempt((options?.drawRecovery ?? armx11Contempt) | 0);
+    W.setContempt((ultraPlan?.drawRecovery ?? options?.drawRecovery ?? armx11Contempt) | 0);
 
     const startTime = performance.now();
     const searchDeadline = startTime + maxTimeMs;
@@ -545,14 +549,14 @@
       let delta = 60;
       if (depth >= 4 && Math.abs(prevScore) < MATE_BOUND) {
         const osc = Math.abs(prevScore - prevPrevScore);
-        delta = Math.max(60, Math.min(130, osc + 25));
+        delta = Math.max(ultraPlan?.aspirationMin ?? 60, Math.min(ultraPlan?.aspirationMax ?? 130, osc + (ultraPlan?.aspirationPad ?? 25)));
         alpha = prevScore - delta;
         beta = prevScore + delta;
       }
 
       // Try to preserve the previous evaluation at the full new depth.
       // A fail-low reopens the ordinary root search at that same depth.
-      const stableLeader = reduceRootMoves && bestMove === prevBestMove && prevScore >= -30
+      const stableLeader = reduceRootMoves && !ultraPlan?.fullRootReview && bestMove === prevBestMove && prevScore >= -30
         && Math.abs(prevScore - prevPrevScore) <= 22 && depth - lastFullDepth <= 4;
       if ((verifyLeadingMove || stableLeader) && depth >= (stableLeader ? 9 : 12)
         && Math.abs(prevScore) < MATE_BOUND && memI32[rootMoveBase] === bestMove) {

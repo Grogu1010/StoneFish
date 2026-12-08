@@ -105,7 +105,7 @@ async function run() {
   assert.ok(suite.length && (!ids.length || ids.length === suite.length), 'Invalid or duplicate game IDs');
   const sources = {
     baseline: readSource(common, baselineRef),
-    candidate: readSource([...common, 'models/v6_3.js'])
+    candidate: readSource([...common, 'ARMX/ARMX_1_5_Ultra.js', 'models/v6_3.js'])
   };
   const sourceHash = createHash('sha256').update(sources.candidate).digest('hex');
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? Math.min(8, os.availableParallelism())));

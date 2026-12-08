@@ -25,7 +25,6 @@
 
     const engine = nodeLimit === null ? (timedEngine ||= createEngine()) : (fixedEngine ||= createEngine());
     if (nodeLimit !== null) engine.stonefishV62ResetSearch();
-    const staticScore = engine.stonefishV62EvaluateRaw(game);
     const depth = options.depth ?? (material.endgame ? 32 : 28);
     engine.SF62_LAST_SEARCH = null;
     const move = engine.getStonefishV62Move(game, {
@@ -35,7 +34,7 @@
       fixedWork: nodeLimit !== null,
       softNodes: nodeLimit ?? 9000000,
       hardNodes: nodeLimit ?? 12000000,
-      drawRecovery: staticScore < -65 ? -35 : 0
+      ultraPlan: (position, packedPhase, score) => scope.ARMX_1_5_ULTRA.plan(position, { phase: packedPhase & 255, pieces: packedPhase >>> 8 }, score)
     });
     scope.SF63_LAST_SEARCH = {
       ...engine.SF62_LAST_SEARCH,
