@@ -46,3 +46,13 @@ jobs:
           node-version: '22'
       - name: Compare current release with original v6.3
         run: node scripts/benchmark_v63_exact_perf.cjs --verify-main
+  compare-releases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Direct head-to-head release comparison
+        run: node scripts/benchmark_v63_exact_perf.cjs --compare-releases
