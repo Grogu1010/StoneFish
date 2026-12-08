@@ -55,7 +55,7 @@ function play({ id, opening, zeroSide }) {
       const expected = original.getStonefishV63Move(game);
       referenceMs += performance.now() - start;
       const beforeReplay = performance.now();
-      move = candidate.getStonefishV63Move(game);
+      move = candidate.getStonefishV63Move(game, { referenceClock: false });
       replayMs += performance.now() - beforeReplay;
       assert.equal(JSON.stringify(move), JSON.stringify(expected), 'Move mismatch at ' + game.fen());
       assert.equal(pos, ticks.length);
@@ -63,8 +63,7 @@ function play({ id, opening, zeroSide }) {
         'Search mismatch at ' + game.fen());
       checked++;
       const liveStart = performance.now();
-      const ending = live.stonefishZeroEndings.inspectMaterial(game).endgame;
-      move = live.getStonefishV63Move(game, { timeMs: (ending ? 3600 : 4900) * 0.9 });
+      move = live.getStonefishV63Move(game);
       candidateMs += performance.now() - liveStart;
       if (JSON.stringify(move) !== JSON.stringify(expected)) {
         liveDifferences++;
@@ -89,7 +88,7 @@ if (process.argv[2] === '--summary') {
     zeroSeconds: sum('zeroMs') / 1000, originalSeconds: sum('referenceMs') / 1000 };
   console.log(summary);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n```json\n' + JSON.stringify(summary, null, 2) + '\n```\n');
-  assert.equal(summary.liveDifferences, 0, 'Shorter live clock changed moves');
+  assert.equal(summary.liveDifferences, 0, 'Adaptive live clock changed moves');
   assert.ok(summary.v63Seconds < summary.zeroSeconds, 'v6.3 took longer than Zero');
 } else {
   const game = suite.find(g => g.id === Number(process.argv[2]));

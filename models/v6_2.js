@@ -522,7 +522,9 @@
 
     W.setContempt((ultraPlan?.preserveStandard ? armx11Contempt : ultraContempt ?? options?.drawRecovery ?? armx11Contempt) | 0);
 
-    const startTime = performance.now();
+    let savedSearchMs = 0;
+    const searchNow = () => performance.now() + savedSearchMs;
+    const startTime = searchNow();
     let searchDeadline = startTime + maxTimeMs;
     const timePolicy = ultraPlan?.timePolicy;
     const selectiveGuard = ultraPlan?.selectiveGuard;
@@ -577,14 +579,14 @@
             ? (timePolicy.closeFraction ?? timePolicy.fraction) : timePolicy.fraction) : 1;
         if (stable) budgetLimitedIterations++;
         searchDeadline = startTime + maxTimeMs * fraction;
-        if (performance.now() >= searchDeadline) {
+        if (searchNow() >= searchDeadline) {
           // A small reserve can be spent checking rival moves after the
           // main iteration, rather than blindly launching a full new ply.
           budgetExit = stable;
           break;
         }
       }
-      if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && performance.now() >= startTime + (searchDeadline - startTime) * breakFrac))) {
+      if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && searchNow() >= startTime + (searchDeadline - startTime) * breakFrac))) {
         break;
       }
 
@@ -603,7 +605,7 @@
         && ultraStableFullIterations >= 2 && secondBestGap >= ultraPlan.adaptiveStop.gap
         && Math.abs(prevScore) < MATE_BOUND && prevScore >= 0
         && previousIterationNodes > 0) {
-        const elapsed = performance.now() - startTime;
+        const elapsed = searchNow() - startTime;
         const remaining = maxTimeMs - elapsed;
         const projectedMs = previousIterationNodes * ultraPlan.adaptiveStop.growth / Math.max(100, estNodesPerMs);
         if (elapsed >= maxTimeMs * ultraPlan.adaptiveStop.fraction && projectedMs > remaining) break;
@@ -631,7 +633,7 @@
         const floor = prevScore - margin;
         const probeDepth = Math.min(targetDepth, depth + 2);
         const remainingNodes = Math.max(2048, fixedWork ? hardNodeLimit - curNodes
-          : Math.floor((searchDeadline - performance.now()) * estNodesPerMs));
+          : Math.floor((searchDeadline - searchNow()) * estNodesPerMs));
         const probeLimit = Math.min(hardNodeLimit, curNodes + Math.max(1024, remainingNodes >>> 2));
         const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);
         if (bound >= floor) {
@@ -654,9 +656,9 @@
           if (early && !fixedWork && !options?.requireFullDepth && rootLen > 1
             && ultraStableFullIterations >= 2 && lastFullDepth >= 8
             && probeDepth >= 11 && secondBestGap >= early.gap && floor >= early.floor
-            && performance.now() - startTime >= maxTimeMs * early.fraction) {
+            && searchNow() - startTime >= maxTimeMs * early.fraction) {
             const rivalLimit = Math.min(hardNodeLimit, W.getNodeCount() + Math.max(1024,
-              Math.floor((searchDeadline - performance.now()) * estNodesPerMs / 5)));
+              Math.floor((searchDeadline - searchNow()) * estNodesPerMs / 5)));
             const threshold = floor - 12;
             const rivalScore = W.evalCandidate(1, probeDepth - 1, -threshold - 1, -threshold, rivalLimit);
             if (rivalScore > -INF && rivalScore <= threshold && W.getNodeCount() < rivalLimit) break;
@@ -687,7 +689,7 @@
       let aborted = false;
 
       while (true) {
-        const now = fixedWork ? 0 : performance.now();
+        const now = fixedWork ? 0 : searchNow();
         const remMs = searchDeadline - now;
         if (fixedWork ? W.getNodeCount() >= hardNodeLimit : remMs <= 0) {
           aborted = true;
@@ -700,7 +702,12 @@
         const iterationLeader = memI32[rootMoveBase];
         aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
 
-        const dt = fixedWork ? 0 : performance.now() - now;
+        let dt = fixedWork ? 0 : searchNow() - now;
+        if (options?.referenceTimeFactor && !fixedWork) {
+          const saved = dt * (options.referenceTimeFactor(depth) - 1);
+          savedSearchMs += saved;
+          dt += saved;
+        }
         const dn = W.getNodeCount() - nodesBefore;
         if (dt >= 0.4 && dn >= 400) {
           const instRate = Math.min(3500, Math.max(100, dn / dt));
@@ -708,7 +715,7 @@
         }
 
         if (aborted && !fixedWork && timePolicy && searchDeadline < startTime + maxTimeMs
-          && W.getNodeCount() < hardNodeLimit && performance.now() < startTime + maxTimeMs * 0.88) {
+          && W.getNodeCount() < hardNodeLimit && searchNow() < startTime + maxTimeMs * 0.88) {
           // A partially searched challenger can invalidate our confidence.
           // Do not play the incomplete result: reopen this same iteration
           // with the original deadline and let native search verify it.
@@ -851,7 +858,7 @@
       // or accept unfinished/fail-low results as exact evaluations.
       const checkDepth = Math.max(lastFullDepth, recoveredDepth, completedDepth);
       const remaining = Math.max(0, Math.min(maxTimeMs * review.reserve,
-        startTime + maxTimeMs - performance.now()));
+        startTime + maxTimeMs - searchNow()));
       const cap = Math.min(hardNodeLimit, W.getNodeCount() + Math.floor(remaining * estNodesPerMs));
       const leaderIndex = memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(chosenMove);
       if (leaderIndex >= 0 && cap - W.getNodeCount() >= 4096) {
