@@ -703,7 +703,7 @@ if(old['wasm_v61_search.cjs']){
     hitReplacements++;
     return "d.set('"+cnt+"',d.add(d.get('"+cnt+"'),d.gt(d.get('hits'),d.i32(0)))),\n        d.set('"+wt+"',d.add(d.get('"+wt+"'),d.add(d.mul(d.get('hits'),d.i32("+k+")),d.select(d.i32("+c+"),d.i32(0),d.gt(d.get('hits'),d.i32(0))))))";
   });
-  if(hitReplacements===8)buildVariant('corrected typed release branchless king zone',{...releaseOpts,'wasm_armx15_eval.cjs':branchlessMobV2},['-O3']);
+  if(hitReplacements===8)buildVariant('corrected typed release branchless king zone',{...releaseOpts,'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
   else console.log('SKIP unexpected king-zone replacements',hitReplacements);
 
   const combinedUndo=pairMove.replace(newMovegen.slice(unA,unB),undoXor);
@@ -846,7 +846,7 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed compiler signed move generation',{...pinFoundation,'wasm_v61_movegen.cjs':signMove},['-O3']);
   buildVariant('corrected typed compiler signed move generation quiet king',{...pinFoundation,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
   buildVariant('corrected typed endgame combined signed movegen',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves')},['-O3']);
-  if(mobCountV2===8)buildVariant('corrected typed endgame combined mobility repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves'),'wasm_armx15_eval.cjs':branchlessMob},['-O3']);
+  if(mobCountV2===8)buildVariant('corrected typed endgame combined mobility repetition',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_v61_movegen.cjs':transplant(transplant(transplant(quietKing,signMove,'generateCaptures'),signMove,'generatePseudoMoves'),signMove,'generateQuietMoves'),'wasm_armx15_eval.cjs':branchlessMobV2},['-O3']);
 
   // Specialize attack queries once on color instead of selecting a
   // different bitboard at each pawn, knight and slider test.
