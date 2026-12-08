@@ -870,7 +870,7 @@ function addSearchFuncs(b, vectorPicker = false) {
     ['ttVal', T_I32], ['flag', T_I32], ['myKing', T_I32], ['inCheck', T_I32],
     ['staticEval', T_I32], ['improving', T_I32], ['lazyFutility', T_I32], ['evalHit', T_I32],
     ['eIdx', T_I32], ['ePtr', T_I32], ['isNotMopup', T_I32], ['lazy', T_I32], ['lazyMargin', T_I32],
-    ['R', T_I32], ['score', T_I32], ['rfpBase', T_I32], ['margin', T_I32],
+    ['R', T_I32], ['score', T_I32], ['rfpBase', T_I32], ['margin', T_I32], ['triedNullR',T_I32], ['triedRazor',T_I32],
     ['legalMoves', T_I32], ['bestScore', T_I32], ['bestMove', T_I32], ['quietCount', T_I32], ['quietBase', T_I32],
     ['triedTT', T_I32], ['sIdxCur', T_I32], ['contBase', T_I32], ['staticEvalToStore', T_I32],
     ['ext', T_I32], ['destRank', T_I32], ['isPromo', T_I32], ['base', T_I32], ['mPtr', T_I32],
@@ -934,6 +934,8 @@ function addSearchFuncs(b, vectorPicker = false) {
     d.set('staticEval', d.i32(0)),
     d.set('improving', d.i32(0)),
     d.set('lazyFutility', d.i32(0)),
+    d.set('triedNullR',d.i32(-1)),
+    d.set('triedRazor',d.i32(0)),
     h.st32A(M.staticEvalStack, d.get('ply'), d.i32(-INF)),
 
     d.if_(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), [
@@ -972,6 +974,8 @@ function addSearchFuncs(b, vectorPicker = false) {
             d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
               d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
               d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
+              d.if_(d.gget('abortSearch'),[d.ret(d.get('alpha'))]),
+              d.set('triedRazor',d.i32(1)),
               d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
             ]),
             d.if_(d.and(
@@ -981,6 +985,7 @@ function addSearchFuncs(b, vectorPicker = false) {
             ), [
               d.set('R', d.add(d.ifVal(d.ge(d.get('depth'), d.i32(6)), T_I32, d.i32(3), d.i32(2)),
                 d.ifVal(d.ge(d.sub(d.sub(d.get('lazy'), d.i32(260)), d.get('beta')), d.i32(210)), T_I32, d.i32(1), d.i32(0)))),
+              d.set('triedNullR',d.get('R')),
               h.st64A(M.repPathHash, d.get('ply'), d.gget('hash')),
               d.call('makeNullMove', d.get('ply')),
               d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('R')),
@@ -1022,7 +1027,7 @@ function addSearchFuncs(b, vectorPicker = false) {
           d.and(d.le(d.add(d.get('staticEval'), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
         ]),
-        d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
+        d.if_(d.and(d.and(d.eq(d.get('depth'), d.i32(2)),d.eqz(d.get('triedRazor'))),
           d.and(d.le(d.add(d.get('staticEval'), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
           d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
@@ -1039,6 +1044,7 @@ function addSearchFuncs(b, vectorPicker = false) {
       ), [
         d.set('R', d.add(d.ifVal(d.ge(d.get('depth'), d.i32(6)), T_I32, d.i32(3), d.i32(2)),
           d.ifVal(d.ge(d.sub(d.get('staticEval'), d.get('beta')), d.i32(210)), T_I32, d.i32(1), d.i32(0)))),
+        d.if_(d.ne(d.get('R'),d.get('triedNullR')),[
         h.st64A(M.repPathHash, d.get('ply'), d.gget('hash')),
         d.call('makeNullMove', d.get('ply')),
         d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('R')),
@@ -1046,6 +1052,7 @@ function addSearchFuncs(b, vectorPicker = false) {
         d.call('unmakeNullMove', d.get('ply')),
         d.if_(d.gget('abortSearch'), [d.ret(d.get('alpha'))]),
         d.if_(d.ge(d.get('score'), d.get('beta')), [d.ret(d.get('beta'))])
+        ])
       ]),
 
       // ProbCut
