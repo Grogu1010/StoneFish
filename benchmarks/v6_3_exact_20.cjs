@@ -33,11 +33,13 @@ function play({ id, opening, zeroSide }) {
     assert.ok(pos < ticks.length, 'Candidate requested an extra clock reading');
     return ticks[pos++];
   } });
+  const live = load(false, performance);
   const zero = load(true, performance);
   const game = vm.runInContext('new Chess()', zero);
   for (const move of opening.split(' ')) {
     assert.ok(game.move({ from: move.slice(0, 2), to: move.slice(2) }));
   }
+  let replayMs = 0, liveDifferences = 0, firstDifference = null;
   let candidateMs = 0, zeroMs = 0, referenceMs = 0, checked = 0, plies = 0;
   while (!game.game_over()) {
     assert.ok(plies++ < 600, 'Game did not finish');
@@ -54,16 +56,24 @@ function play({ id, opening, zeroSide }) {
       referenceMs += performance.now() - start;
       const beforeReplay = performance.now();
       move = candidate.getStonefishV63Move(game);
-      candidateMs += performance.now() - beforeReplay;
+      replayMs += performance.now() - beforeReplay;
       assert.equal(JSON.stringify(move), JSON.stringify(expected), 'Move mismatch at ' + game.fen());
       assert.equal(pos, ticks.length);
       assert.equal(JSON.stringify(candidate.SF63_LAST_SEARCH), JSON.stringify(original.SF63_LAST_SEARCH),
         'Search mismatch at ' + game.fen());
       checked++;
+      const liveStart = performance.now();
+      const ending = live.stonefishZeroEndings.inspectMaterial(game).endgame;
+      move = live.getStonefishV63Move(game, { timeMs: (ending ? 3600 : 4900) * 0.9 });
+      candidateMs += performance.now() - liveStart;
+      if (JSON.stringify(move) !== JSON.stringify(expected)) {
+        liveDifferences++;
+        firstDifference ??= { fen: game.fen(), move, expected };
+      }
     }
     assert.ok(game.move(move));
   }
-  const result = { id, plies, checked, candidateMs, zeroMs, referenceMs };
+  const result = { id, plies, checked, liveDifferences, firstDifference, candidateMs, zeroMs, referenceMs, replayMs };
   fs.writeFileSync('game-' + id + '.json', JSON.stringify(result));
   console.log(result);
 }
@@ -75,10 +85,11 @@ if (process.argv[2] === '--summary') {
     return row;
   });
   const sum = key => rows.reduce((n, row) => n + row[key], 0);
-  const summary = { games: rows.length, identicalMoves: sum('checked'), v63Seconds: sum('candidateMs') / 1000,
+  const summary = { games: rows.length, replayIdentical: sum('checked'), liveDifferences: sum('liveDifferences'), replaySeconds: sum('replayMs') / 1000, v63Seconds: sum('candidateMs') / 1000,
     zeroSeconds: sum('zeroMs') / 1000, originalSeconds: sum('referenceMs') / 1000 };
   console.log(summary);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '\n```json\n' + JSON.stringify(summary, null, 2) + '\n```\n');
+  assert.equal(summary.liveDifferences, 0, 'Shorter live clock changed moves');
   assert.ok(summary.v63Seconds < summary.zeroSeconds, 'v6.3 took longer than Zero');
 } else {
   const game = suite.find(g => g.id === Number(process.argv[2]));
