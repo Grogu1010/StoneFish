@@ -4,6 +4,8 @@ on:
     branches: ['perf/v63-ultra-strength']
     paths:
       - '.github/workflows/v63-ultra-strength.yml'
+      - 'scripts/wasm_v63_ultra_foundation.cjs'
+      - 'scripts/build_v63_ultra_native.cjs'
   workflow_dispatch:
 permissions:
   contents: read
