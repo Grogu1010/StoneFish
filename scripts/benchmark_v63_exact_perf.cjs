@@ -46,6 +46,62 @@ function run(ctx,fen,nodes,depth=16){
   const s=ctx.SF63_LAST_SEARCH;
   return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]),nodes:s?.nodes||0};
 }
+// Full paired games preserve actual move history, repetition state,
+// opening diversity, and identical node budgets on every searched ply.
+function fullGames(binary, label){
+  const originalCtx=runtime(baseline),testCtx=runtime(binary);
+  const engines=[originalCtx,testCtx];
+  const nodes=65536,depth=16;
+  let openingSeed=20261208,totalOriginal=0,totalCandidate=0,totalPlies=0;
+  const games=[];
+  function search(ctx,game){
+    const start=performance.now();
+    const move=ctx.getStonefishV63Move(game,{nodes,depth});
+    const ms=performance.now()-start,s=ctx.SF63_LAST_SEARCH;
+    return {move,ms,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor])};
+  }
+  for(const engine of engines)for(const fen of fens.slice(0,6))run(engine,fen,nodes,depth);
+  for(let g=0;g<20;g++){
+    const boards=engines.map(e=>new e.Chess());
+    // Four deterministic opening plies; both engines replay the same moves.
+    for(let p=0;p<4;p++){
+      const legal=boards[0].moves({verbose:true});
+      if(!legal.length)throw Error('opening unexpectedly terminal');
+      openingSeed=(Math.imul(openingSeed,1664525)+1013904223)>>>0;
+      const move=legal[openingSeed%legal.length];
+      for(const board of boards)if(!board.move(move))throw Error('opening replay failed');
+    }
+    let bt=0,ct=0,plies=0;
+    while(!boards[0].game_over()){
+      if(plies>=600)throw Error('game '+(g+1)+' did not reach a legal terminal state');
+      if(boards[0].fen()!==boards[1].fen())throw Error('position divergence');
+      const results=[];
+      for(let j=0;j<2;j++){
+        const idx=(g+plies+j)%2;
+        results[idx]=search(engines[idx],boards[idx]);
+      }
+      const [a,b]=results;
+      if(a.signature!==b.signature)throw Error('GAME PARITY MISMATCH '+(g+1)+' ply '+plies+' '+boards[0].fen()+' '+a.signature+' '+b.signature);
+      if(!a.move||!b.move||!boards[0].move(a.move)||!boards[1].move(b.move))throw Error('illegal engine move');
+      bt+=a.ms;ct+=b.ms;plies++;
+    }
+    if(!boards[1].game_over()||boards[0].fen()!==boards[1].fen())throw Error('terminal mismatch');
+    const entry={game:g+1,plies,baselineMs:bt,candidateMs:ct,speed:bt/ct,result:boards[0].in_checkmate()?(boards[0].turn()==='w'?'0-1':'1-0'):'1/2-1/2'};
+    games.push(entry);totalOriginal+=bt;totalCandidate+=ct;totalPlies+=plies;
+    console.log('FULL_GAME',JSON.stringify(entry));
+  }
+  const result={label,games:games.length,matchedPlies:totalPlies,nodes,depth,baselineMs:totalOriginal,candidateMs:totalCandidate,speed:totalOriginal/totalCandidate,meanGameSpeed:games.reduce((sum,g)=>sum+g.speed,0)/games.length};
+  console.log('TWENTY_GAME_RESULT',JSON.stringify(result));
+  return result;
+}
+if(process.argv.includes('--verify-20-games')){
+  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+  const sha=execFileSync('git',['rev-parse','FETCH_HEAD'],{encoding:'utf8'}).trim();
+  const source=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+  const result=fullGames(Buffer.from(source.match(marker)[1],'base64'),sha);
+  if(result.speed<1.2||result.meanGameSpeed<1.2)process.exitCode=1;
+  process.exit();
+}
 if(process.argv.includes('--profile')){
   execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
   const published=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
@@ -810,6 +866,9 @@ else{
   console.log('EXPANDED_GATE',JSON.stringify({name:best.name,comparedMain,positions:fens.length,matched:fens.length*3,original:times[0]/times[2],main:times[1]/times[2],rounds}));
   if(times[1]/times[2]<=1.003)throw Error('Expanded benchmark rejects candidate');
   if(mt/nt<=1.003)throw Error('No measured improvement over current main');
+  const gameResult=fullGames(best.binary,best.name);
+  if(gameResult.speed<1.2||gameResult.meanGameSpeed<1.2)throw Error('20-game speed target not met');
+  result.gameResult=gameResult;
   fs.writeFileSync(file,original.replace(marker,()=> "/* __WASM_B64_START__ */ '"+best.binary.toString('base64')+"'"));
   fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify(result,null,2));
   const encoded=best.binary.toString('base64');
