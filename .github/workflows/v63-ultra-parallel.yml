@@ -28,7 +28,11 @@ jobs:
       - name: Build candidate
         run: |
           npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
-          node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+          if [ '${{ matrix.test }}' = combined ]; then
+            node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt --root-order
+          else
+            node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+          fi
       - name: Run two mirrored opening pairs
         env:
           STONEFISH_SHARD_COUNT: '5'
