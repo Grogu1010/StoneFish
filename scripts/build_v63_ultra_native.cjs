@@ -111,6 +111,15 @@ for(let k=0;k<8;k++)for(let occupied=0;occupied<256;occupied++){
   const fast=12*Number(!(occupied&(1<<k)))+8*(Number(k>0&&!(occupied&(1<<(k-1))))+Number(k<7&&!(occupied&(1<<(k+1)))));
   if(ref!==fast)throw Error('King-danger arithmetic mismatch');
 }
+// When a side has no queen, its accumulated king-zone pressure is
+// never used by the original evaluator. Bypass the hit calculation
+// and pressure updates, but retain all mobility and positional scores.
+let pressureGuards=0;
+mobility=mobility.replace(/(\s*)d\.set\('hits', d\.popcnt64\(d\.i64_and\(d\.get\('att'\), d\.get\('([wb])KZone'\)\)\)\),\n\s*d\.set\('\2AtkCnt',d\.add\(d\.get\('\2AtkCnt'\),d\.gt\(d\.get\('hits'\),d\.i32\(0\)\)\)\),\n\s*d\.set\('\2AtkWt',d\.add\(d\.get\('\2AtkWt'\),d\.add\(d\.mul\(d\.get\('hits'\),d\.i32\(\d+\)\),d\.mul\(d\.gt\(d\.get\('hits'\),d\.i32\(0\)\),d\.i32\(\d+\)\)\)\)\)/g,(all,indent,side)=>{
+  pressureGuards++;
+  return indent+"d.if_(d.ge(d.get('"+side+"QueenSq'),d.i32(0)),["+all.trim()+"])";
+});
+if(pressureGuards!==8)throw Error('Expected eight queenless pressure guards, got '+pressureGuards);
 evaluation=evaluation.slice(0,ma)+mobility+evaluation.slice(mb);
 // Move floating-point trade discipline onto integer arithmetic.
 // Only exact half ties require the original floating-point path,
