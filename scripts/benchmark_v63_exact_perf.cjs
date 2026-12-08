@@ -711,6 +711,30 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // WASM clz(0) is exactly 64, so 63-clz returns the original -1
+  // sentinel for an absent queen without a separate branch. Defer
+  // pawn attacks until the non-mopup evaluation actually needs them.
+  function streamlineEval(src){
+    const [start,end]=functionBlock(src,'evaluateMiss');
+    let body=src.slice(start,end);
+    for(const side of ['w','b']){
+      const queens=side+'QueensL';
+      const expr="d.ifVal(d.i64_eqz(d.get('"+queens+"')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('"+queens+"'))))";
+      if(!body.includes(expr))throw Error('missing queen sentinel');
+      body=body.replace(expr,"d.sub(d.i32(63),d.clz64(d.get('"+queens+"')))");
+    }
+    const p=body.indexOf("    d.set('wPawnAtk',");
+    const q=body.indexOf("    d.set('wmc',",p);
+    const z=body.indexOf("    d.set('wQueensL',",q);
+    if(p<0||q<=p||z<=q)throw Error('missing evaluator anchors');
+    const attacks=body.slice(p,q);
+    body=body.slice(0,p)+body.slice(q,z)+attacks+body.slice(z);
+    return src.slice(0,start)+body+src.slice(end);
+  }
+  const streamlinedEval=streamlineEval(pinEval);
+  buildVariant('corrected typed endgame streamline native evaluator',{...pinFoundation,'wasm_v61_search.cjs':repRoot,'wasm_armx15_eval.cjs':streamlinedEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  buildVariant('corrected typed endgame streamline evaluator combined',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_armx15_eval.cjs':streamlinedEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+
   // A cache epoch mismatch proves a cache miss before the key is
   // loaded. Preserve all counters, cache keys and evaluation results.
   function lazyCacheKeyLoads(src){
