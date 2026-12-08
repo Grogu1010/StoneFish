@@ -3,8 +3,8 @@
 const d = require('./wasm_dsl.cjs');
 const { T_I32, T_I64 } = d;
 
-// Linear memory offsets (84 pages = 5,505,024 bytes)
-const MEM_PAGES = 84;
+// Linear memory offsets (100 pages = 6,553,600 bytes)
+const MEM_PAGES = 100;
 
 const M = {
   // IO & Root buffers
@@ -90,7 +90,6 @@ const M = {
   undoNullPly: 0x63200,     // i32[64]
 
   // Hash tables
-  // PAWN_TT_SIZE = 1<<14 (16384), 40 bytes per entry -> wait align to 48 bytes? No, separate arrays are 8-byte aligned!
   PAWN_TT_SIZE: 16384,
   PAWN_TT_MASK: 16383,
   pawnTTKey: 0x80000,       // i64[16384] = 131072B -> 0xA0000
@@ -110,7 +109,18 @@ const M = {
   // TT_SIZE = 1<<17 (131072), 24B struct: key(0), move(8), score(12,i16), eval(14,i16), depth(16,i8), flag(17,u8), age(18,u16)
   TT_SIZE: 131072,
   TT_MASK: 131071,
-  ttTable: 0x220000         // 131072 * 24 = 3,145,728B -> 0x520000
+  ttTable: 0x220000,        // 131072 * 24 = 3,145,728B -> 0x520000
+
+  // WASM-initialized static bitboard & Fancy Magic Bitboard tables (>= 0x520000, untouched by JS sharedTables)
+  MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B (active Data Segment: 64 bishop + 64 rook magics)
+  B_MAGIC_META: 0x520400,   // 64 * 32B = 2048B (mask64@0, magic64@8, ptr32@16, shift64@24)
+  R_MAGIC_META: 0x520C00,   // 64 * 32B = 2048B
+  W_BEHIND_ADJ: 0x521400,   // i64[64] = 512B
+  B_BEHIND_ADJ: 0x521600,   // i64[64] = 512B
+  W_OUTPOST_THREAT: 0x521800, // i64[64] = 512B
+  B_OUTPOST_THREAT: 0x521A00, // i64[64] = 512B
+  B_MAGIC_ATT: 0x522000,    // 5248 * 8 = 41984B -> 0x52C400
+  R_MAGIC_ATT: 0x52D000     // 102400 * 8 = 819200B -> 0x5F5000
 };
 
 function addGlobals(b) {
@@ -129,27 +139,29 @@ function addGlobals(b) {
   const g64 = [
     ['wOcc', 0n], ['bOcc', 0n], ['wPawns', 0n], ['bPawns', 0n],
     ['wNonPawn', 0n], ['bNonPawn', 0n], ['hash', 0n], ['pawnHash', 0n],
-    ['mobAtt', 0n], ['zSide', 0n]
+    ['mobAtt', 0n], ['zSide', 0n],
+    ['wKnights', 0n], ['wBishops', 0n], ['wRooks', 0n], ['wQueens', 0n],
+    ['bKnights', 0n], ['bBishops', 0n], ['bRooks', 0n], ['bQueens', 0n]
   ];
   for (const [name, init] of g64) b.addGlobal(name, T_I64, true, init);
 }
 
 // Array addressing helpers
 const h = {
-  // i32[idx] at base
-  addr4: (base, idx) => d.add(d.i32(base), d.shl(idx, d.i32(2))),
-  addr8: (base, idx) => d.add(d.i32(base), d.shl(idx, d.i32(3))),
-  addr2: (base, idx) => d.add(d.i32(base), d.shl(idx, d.i32(1))),
-  addr1: (base, idx) => d.add(d.i32(base), idx),
-  addr24: (base, idx) => d.add(d.i32(base), d.mul(idx, d.i32(24))),
-  addr16: (base, idx) => d.add(d.i32(base), d.shl(idx, d.i32(4))),
+  // i32[idx] at base (idx >= 0 guaranteed by callers, enabling WASM load/store offset folding)
+  addr4: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(2))),
+  addr8: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(3))),
+  addr2: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(1))),
+  addr1: (base, idx) => d.addNoWrap(d.i32(base), idx),
+  addr24: (base, idx) => d.addNoWrap(d.i32(base), d.mul(idx, d.i32(24))),
+  addr16: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(4))),
 
-  ldBoard: (sq) => d.ld8s(d.i32(M.board), sq), //Wait: offset in ld8s is constant! Let's use addr1(M.board, sq) with offset 0!
-  getBoard: (sq) => d.ld8s(d.add(d.i32(M.board), sq), 0),
-  setBoard: (sq, v) => d.st8(d.add(d.i32(M.board), sq), v, 0),
-  getPCnt: (idx) => d.ld8s(d.add(d.i32(M.pieceCnt), idx), 0),
-  setPCnt: (idx, v) => d.st8(d.add(d.i32(M.pieceCnt), idx), v, 0),
-  incPCnt: (idx, delta) => d.st8(d.add(d.i32(M.pieceCnt), idx), d.add(d.ld8s(d.add(d.i32(M.pieceCnt), idx), 0), delta), 0),
+  ldBoard: (sq) => d.ld8s(d.i32(M.board), sq),
+  getBoard: (sq) => d.ld8s(d.addNoWrap(d.i32(M.board), sq), 0),
+  setBoard: (sq, v) => d.st8(d.addNoWrap(d.i32(M.board), sq), v, 0),
+  getPCnt: (idx) => d.ld8s(d.addNoWrap(d.i32(M.pieceCnt), idx), 0),
+  setPCnt: (idx, v) => d.st8(d.addNoWrap(d.i32(M.pieceCnt), idx), v, 0),
+  incPCnt: (idx, delta) => d.st8(d.addNoWrap(d.i32(M.pieceCnt), idx), d.add(d.ld8s(d.addNoWrap(d.i32(M.pieceCnt), idx), 0), delta), 0),
 
   ld32A: (base, idx) => d.ld32(h.addr4(base, idx), 0),
   st32A: (base, idx, v) => d.st32(h.addr4(base, idx), v, 0),

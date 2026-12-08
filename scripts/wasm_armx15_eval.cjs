@@ -39,34 +39,7 @@ function pawnShield(side) {
   ]);
 }
 
-// Two i32 hints immediately after the king-exposure cache.
-const WHITE_QUEEN_HINT = 0x6c000;
-const BLACK_QUEEN_HINT = WHITE_QUEEN_HINT + 4;
-
 function addEvalFuncs(b) {
-  b.addFunc('lastPieceSquare', [['piece', T_I32]], T_I32, [['mask', T_I32], ['target', T_V128]], () => d.seq(
-    d.set('target', d.i8x16Splat(d.get('piece'))),
-    ...[48, 32, 16, 0].map(offset => d.seq(
-      d.set('mask', d.i8x16Mask(d.i8x16Equal(d.v128Load(d.i32(M.board), offset), d.get('target')))),
-      d.if_(d.get('mask'), [d.ret(d.sub(d.i32(offset + 31), d.clz(d.get('mask'))))])
-    )),
-    d.i32(-1)
-  ));
-
-  // A queen stays on the same square through most neighboring search
-  // positions. The hint is valid only when exactly one queen exists and
-  // its board square still contains that queen.
-  b.addFunc('queenSquare', [['piece', T_I32], ['count', T_I32], ['hintAddress', T_I32]], T_I32,
-    [['square', T_I32]], () => d.seq(
-      d.if_(d.eqz(d.get('count')), [d.ret(d.i32(-1))]),
-      d.set('square', d.ld32(d.get('hintAddress'), 0)),
-      d.if_(d.and(d.eq(d.get('count'), d.i32(1)), d.eqz(d.and(d.get('square'), d.i32(-64)))), [
-        d.if_(d.eq(h.getBoard(d.get('square')), d.get('piece')), [d.ret(d.get('square'))])
-      ]),
-      d.set('square', d.call('lastPieceSquare', d.get('piece'))),
-      d.st32(d.get('hintAddress'), d.get('square'), 0),
-      d.get('square')
-    ));
 
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
@@ -161,8 +134,9 @@ function addEvalFuncs(b) {
   b.addFunc('evaluatePawnStruct', [['pIdx', T_I32], ['wPawnAtk', T_I64], ['bPawnAtk', T_I64]], T_VOID, [
     ['pMg', T_I32], ['pEg', T_I32], ['wi', T_I32], ['bi', T_I32],
     ['wFiles', T_I32], ['bFiles', T_I32], ['sq', T_I32], ['f', T_I32], ['r', T_I32], ['i', T_I32],
-    ['phalanx', T_I32], ['stopSq', T_I32], ['behind', T_I32], ['rr', T_I32], ['absR', T_I32],
-    ['isOppOpen', T_I32], ['tmp', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64]
+    ['phalanx', T_I32], ['stopSq', T_I32], ['absR', T_I32],
+    ['isOppOpen', T_I32], ['tmp', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
+    ['wPawnsL', T_I64], ['bPawnsL', T_I64], ['sqBit', T_I64]
   ], () => d.seq(
     d.set('pMg', d.i32(0)),
     d.set('pEg', d.i32(0)),
@@ -172,8 +146,10 @@ function addEvalFuncs(b) {
     d.set('bFiles', d.i32(0)),
     d.set('wPassHi', d.i64(0n)),
     d.set('bPassHi', d.i64(0n)),
+    d.set('wPawnsL', d.gget('wPawns')),
+    d.set('bPawnsL', d.gget('bPawns')),
 
-    d.set('tmp', d.gget('wPawns')),
+    d.set('tmp', d.get('wPawnsL')),
     d.while_(d.eqz(d.i64_eqz(d.get('tmp'))),
       h.popLsb('tmp', 'sq'),
       d.if_(d.lt(d.get('wi'), d.i32(16)), [
@@ -182,7 +158,7 @@ function addEvalFuncs(b) {
       ]),
       d.set('wFiles', d.add(d.get('wFiles'), d.shl(d.i32(1), d.shl(d.and(d.get('sq'), d.i32(7)), d.i32(2)))))
     ),
-    d.set('tmp', d.gget('bPawns')),
+    d.set('tmp', d.get('bPawnsL')),
     d.while_(d.eqz(d.i64_eqz(d.get('tmp'))),
       h.popLsb('tmp', 'sq'),
       d.if_(d.lt(d.get('bi'), d.i32(16)), [
@@ -195,6 +171,7 @@ function addEvalFuncs(b) {
     // White pawns
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('wi')), d.add(d.get('i'), d.i32(1)),
       d.set('sq', h.ld32A(M.evalWPawnSqs, d.get('i'))),
+      d.set('sqBit', d.bit64(d.get('sq'))),
       d.set('f', d.and(d.get('sq'), d.i32(7))),
       d.set('r', d.shr(d.get('sq'), d.i32(3))),
       d.set('isOppOpen', d.eqz(d.and(d.shru(d.get('bFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15)))),
@@ -202,15 +179,16 @@ function addEvalFuncs(b) {
         d.set('pMg', d.sub(d.get('pMg'), d.i32(12))),
         d.set('pEg', d.sub(d.get('pEg'), d.i32(17)))
       ]),
-      d.set('phalanx', d.or(
-        d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.sub(d.get('sq'), d.i32(1))), d.i32(1)), d.i32(0)),
-        d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.add(d.get('sq'), d.i32(1))), d.i32(1)), d.i32(0))
-      )),
-      d.if_(d.i64_eqz(d.i64_and(d.gget('wPawns'), h.ld64A(M.ADJ_FILE, d.get('f')))), [
+      d.set('phalanx', d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnsL'),
+        d.i64_or(
+          d.i64_shru(d.i64_and(d.get('sqBit'), d.i64(NOT_A_64)), d.i64(1n)),
+          d.i64_shl(d.i64_and(d.get('sqBit'), d.i64(NOT_H_64)), d.i64(1n))
+        ))))),
+      d.if_(d.i64_eqz(d.i64_and(d.get('wPawnsL'), h.ld64A(M.ADJ_FILE, d.get('f')))), [
         d.set('pMg', d.sub(d.get('pMg'), d.ifVal(d.get('isOppOpen'), T_I32, d.i32(16), d.i32(11)))),
         d.set('pEg', d.sub(d.get('pEg'), d.i32(16)))
       ], [
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.get('sq'))))), [
+        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.get('sqBit')))), [
           d.set('pMg', d.add(d.get('pMg'), d.i32(7))),
           d.set('pEg', d.add(d.get('pEg'), d.i32(9)))
         ], [
@@ -220,27 +198,11 @@ function addEvalFuncs(b) {
           ], [
             d.if_(d.or(
               d.get('isOppOpen'),
-              d.ifVal(d.lt(d.add(d.get('sq'), d.i32(8)), d.i32(64)), T_I32, d.ne(h.getBoard(d.add(d.get('sq'), d.i32(8))), d.i32(-1)), d.i32(0))
+              d.and(d.lt(d.get('sq'), d.i32(56)), d.i64_eqz(d.i64_and(d.get('bPawnsL'), d.i64_shl(d.get('sqBit'), d.i64(8n)))))
             ), [
               d.set('stopSq', d.add(d.get('sq'), d.i32(8))),
               d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.get('stopSq'))))), [
-                d.set('behind', d.i32(0)),
-                d.set('rr', d.i32(1)),
-                d.blockL('wBehindDone', [
-                  d.loopL('wBehindLp', [
-                    d.brIfL('wBehindDone', d.gt(d.get('rr'), d.get('r'))),
-                    d.if_(d.or(
-                      d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.sub(d.get('f'), d.i32(1)))), d.i32(1)), d.i32(0)),
-                      d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.add(d.get('f'), d.i32(1)))), d.i32(1)), d.i32(0))
-                    ), [
-                      d.set('behind', d.i32(1)),
-                      d.brL('wBehindDone')
-                    ]),
-                    d.set('rr', d.add(d.get('rr'), d.i32(1))),
-                    d.brL('wBehindLp')
-                  ])
-                ]),
-                d.if_(d.eqz(d.get('behind')), [
+                d.if_(d.i64_eqz(d.i64_and(d.get('wPawnsL'), h.ld64A(M.W_BEHIND_ADJ, d.get('sq')))), [
                   d.set('pMg', d.sub(d.get('pMg'), d.ifVal(d.get('isOppOpen'), T_I32, d.i32(11), d.i32(7)))),
                   d.set('pEg', d.sub(d.get('pEg'), d.i32(10)))
                 ])
@@ -249,11 +211,11 @@ function addEvalFuncs(b) {
           ])
         ])
       ]),
-      d.if_(d.i64_eqz(d.i64_and(d.gget('bPawns'), h.ld64A(M.PASSED_W, d.get('sq')))), [
+      d.if_(d.i64_eqz(d.i64_and(d.get('bPawnsL'), h.ld64A(M.PASSED_W, d.get('sq')))), [
         d.set('pMg', d.add(d.get('pMg'), h.ld32A(M.PASSED_MG, d.get('r')))),
         d.set('pEg', d.add(d.get('pEg'), h.ld32A(M.PASSED_EG, d.get('r')))),
-        d.if_(d.ge(d.get('r'), d.i32(3)), [d.set('wPassHi', d.i64_or(d.get('wPassHi'), d.bit64(d.get('sq'))))]),
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.get('sq'))))), [
+        d.if_(d.ge(d.get('r'), d.i32(3)), [d.set('wPassHi', d.i64_or(d.get('wPassHi'), d.get('sqBit')))]),
+        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.get('sqBit')))), [
           d.set('pMg', d.add(d.get('pMg'), d.i32(12))),
           d.set('pEg', d.add(d.get('pEg'), d.i32(22)))
         ], [
@@ -268,6 +230,7 @@ function addEvalFuncs(b) {
     // Black pawns
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('bi')), d.add(d.get('i'), d.i32(1)),
       d.set('sq', h.ld32A(M.evalBPawnSqs, d.get('i'))),
+      d.set('sqBit', d.bit64(d.get('sq'))),
       d.set('f', d.and(d.get('sq'), d.i32(7))),
       d.set('absR', d.shr(d.get('sq'), d.i32(3))),
       d.set('r', d.sub(d.i32(7), d.get('absR'))),
@@ -276,15 +239,16 @@ function addEvalFuncs(b) {
         d.set('pMg', d.add(d.get('pMg'), d.i32(12))),
         d.set('pEg', d.add(d.get('pEg'), d.i32(17)))
       ]),
-      d.set('phalanx', d.or(
-        d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.sub(d.get('sq'), d.i32(1))), d.i32(-1)), d.i32(0)),
-        d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.add(d.get('sq'), d.i32(1))), d.i32(-1)), d.i32(0))
-      )),
-      d.if_(d.i64_eqz(d.i64_and(d.gget('bPawns'), h.ld64A(M.ADJ_FILE, d.get('f')))), [
+      d.set('phalanx', d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnsL'),
+        d.i64_or(
+          d.i64_shru(d.i64_and(d.get('sqBit'), d.i64(NOT_A_64)), d.i64(1n)),
+          d.i64_shl(d.i64_and(d.get('sqBit'), d.i64(NOT_H_64)), d.i64(1n))
+        ))))),
+      d.if_(d.i64_eqz(d.i64_and(d.get('bPawnsL'), h.ld64A(M.ADJ_FILE, d.get('f')))), [
         d.set('pMg', d.add(d.get('pMg'), d.ifVal(d.get('isOppOpen'), T_I32, d.i32(16), d.i32(11)))),
         d.set('pEg', d.add(d.get('pEg'), d.i32(16)))
       ], [
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.get('sq'))))), [
+        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.get('sqBit')))), [
           d.set('pMg', d.sub(d.get('pMg'), d.i32(7))),
           d.set('pEg', d.sub(d.get('pEg'), d.i32(9)))
         ], [
@@ -294,27 +258,11 @@ function addEvalFuncs(b) {
           ], [
             d.if_(d.or(
               d.get('isOppOpen'),
-              d.ifVal(d.ge(d.sub(d.get('sq'), d.i32(8)), d.i32(0)), T_I32, d.ne(h.getBoard(d.sub(d.get('sq'), d.i32(8))), d.i32(1)), d.i32(0))
+              d.and(d.ge(d.get('sq'), d.i32(8)), d.i64_eqz(d.i64_and(d.get('wPawnsL'), d.i64_shru(d.get('sqBit'), d.i64(8n)))))
             ), [
               d.set('stopSq', d.sub(d.get('sq'), d.i32(8))),
               d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.get('stopSq'))))), [
-                d.set('behind', d.i32(0)),
-                d.set('rr', d.i32(6)),
-                d.blockL('bBehindDone', [
-                  d.loopL('bBehindLp', [
-                    d.brIfL('bBehindDone', d.lt(d.get('rr'), d.get('absR'))),
-                    d.if_(d.or(
-                      d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.sub(d.get('f'), d.i32(1)))), d.i32(-1)), d.i32(0)),
-                      d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.add(d.get('f'), d.i32(1)))), d.i32(-1)), d.i32(0))
-                    ), [
-                      d.set('behind', d.i32(1)),
-                      d.brL('bBehindDone')
-                    ]),
-                    d.set('rr', d.sub(d.get('rr'), d.i32(1))),
-                    d.brL('bBehindLp')
-                  ])
-                ]),
-                d.if_(d.eqz(d.get('behind')), [
+                d.if_(d.i64_eqz(d.i64_and(d.get('bPawnsL'), h.ld64A(M.B_BEHIND_ADJ, d.get('sq')))), [
                   d.set('pMg', d.add(d.get('pMg'), d.ifVal(d.get('isOppOpen'), T_I32, d.i32(11), d.i32(7)))),
                   d.set('pEg', d.add(d.get('pEg'), d.i32(10)))
                 ])
@@ -323,11 +271,11 @@ function addEvalFuncs(b) {
           ])
         ])
       ]),
-      d.if_(d.i64_eqz(d.i64_and(d.gget('wPawns'), h.ld64A(M.PASSED_B, d.get('sq')))), [
+      d.if_(d.i64_eqz(d.i64_and(d.get('wPawnsL'), h.ld64A(M.PASSED_B, d.get('sq')))), [
         d.set('pMg', d.sub(d.get('pMg'), h.ld32A(M.PASSED_MG, d.get('r')))),
         d.set('pEg', d.sub(d.get('pEg'), h.ld32A(M.PASSED_EG, d.get('r')))),
-        d.if_(d.ge(d.get('r'), d.i32(3)), [d.set('bPassHi', d.i64_or(d.get('bPassHi'), d.bit64(d.get('sq'))))]),
-        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.get('sq'))))), [
+        d.if_(d.ge(d.get('r'), d.i32(3)), [d.set('bPassHi', d.i64_or(d.get('bPassHi'), d.get('sqBit')))]),
+        d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.get('sqBit')))), [
           d.set('pMg', d.sub(d.get('pMg'), d.i32(12))),
           d.set('pEg', d.sub(d.get('pEg'), d.i32(22)))
         ], [
@@ -371,8 +319,9 @@ function addEvalFuncs(b) {
     d.set('queenRay', d.ifVal(d.ge(d.get('wQueenSq'), d.i32(0)), T_I64,
       h.ld64A(M.QUEEN_MASK, d.get('wQueenSq')), d.i64(0n))),
     d.set('available', d.gget('bNonPawn')),
-    d.if_(d.eq(d.get('bmc'), d.i32(16)), [
-      // Keep the first sixteen pieces, including for oversized FEN inputs.
+    d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
+      d.set('available', d.i64_or(d.gget('bBishops'), d.i64_or(d.gget('bRooks'), d.gget('bQueens'))))
+    ], [
       d.while_(d.gt(d.popcnt64(d.get('available')), d.i32(16)),
         d.set('available', d.i64_xor(d.get('available'), d.bit64(d.sub(d.i32(63), d.clz64(d.get('available'))))))
       )
@@ -437,8 +386,9 @@ function addEvalFuncs(b) {
     d.set('queenRay', d.ifVal(d.ge(d.get('bQueenSq'), d.i32(0)), T_I64,
       h.ld64A(M.QUEEN_MASK, d.get('bQueenSq')), d.i64(0n))),
     d.set('available', d.gget('wNonPawn')),
-    d.if_(d.eq(d.get('wmc'), d.i32(16)), [
-      // Keep the first sixteen pieces, including for oversized FEN inputs.
+    d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
+      d.set('available', d.i64_or(d.gget('wBishops'), d.i64_or(d.gget('wRooks'), d.gget('wQueens'))))
+    ], [
       d.while_(d.gt(d.popcnt64(d.get('available')), d.i32(16)),
         d.set('available', d.i64_xor(d.get('available'), d.bit64(d.sub(d.i32(63), d.clz64(d.get('available'))))))
       )
@@ -504,44 +454,7 @@ function addEvalFuncs(b) {
     d.gset('evalResEg', d.get('eg'))
   ));
 
-  // Specialize the ray directions for each piece. Sentinel blockers at the
-  // board endpoints have no outgoing ray, so empty rays need no branch.
-  for (const [name, first, last, rays, table] of [
-    ['bishopMobilityAttacks', 0, 4, M.DIAG_MASK, 0x6d000],
-    ['rookMobilityAttacks', 4, 8, M.ORTH_MASK, 0x6d400],
-    ['queenMobilityAttacks', 0, 8, M.QUEEN_MASK, 0x6d800]
-  ]) {
-    const cache = name === 'queenMobilityAttacks';
-    b.addFunc(name, [['sq', T_I32], ['allOcc', T_I64]], T_I64, [
-      ['blocker', T_I32], ['att', T_I64], ['ray', T_I64], ['occupied', T_I64],
-      ...(cache ? [['entry', T_I32], ['key', T_I64]] : [])
-    ], () => d.seq(
-      // Non-ray occupancy cannot change sliding attacks. Including the
-      // origin bit makes an untouched zero-filled entry a guaranteed miss.
-      ...(cache ? [d.set('entry', h.addr16(table, d.get('sq'))),
-      d.set('key', d.i64_or(d.bit64(d.get('sq')), d.i64_and(d.get('allOcc'), h.ld64A(rays, d.get('sq'))))),
-      d.if_(d.i64_eq(d.ld64(d.get('entry'), 0), d.get('key')), [
-        d.ret(d.ld64(d.get('entry'), 8))
-      ])] : []),
-      d.set('att', d.i64(0n)),
-      ...Array.from({ length: last - first }, (_, offset) => {
-        const direction = first + offset;
-        const backwards = direction % 2 !== 0;
-        const rayIndex = d.i32(direction * 64);
-        return d.seq(
-          d.set('ray', h.ld64A(M.RAY_BB, d.or(rayIndex, d.get('sq')))),
-          d.set('occupied', d.i64_and(d.get('allOcc'), d.get('ray'))),
-          d.set('blocker', backwards
-            ? d.sub(d.i32(63), d.clz64(d.i64_or(d.get('occupied'), d.i64(1n))))
-            : d.ctz64(d.i64_or(d.get('occupied'), d.i64(-9223372036854775808n)))),
-          d.set('att', d.i64_or(d.get('att'), d.i64_xor(d.get('ray'),
-            h.ld64A(M.RAY_BB, d.or(rayIndex, d.get('blocker'))))))
-        );
-      }),
-      ...(cache ? [d.st64(d.get('entry'), d.get('key'), 0), d.st64(d.get('entry'), d.get('att'), 8)] : []),
-      d.get('att')
-    ));
-  }
+  // Sliding attacks use O(1) Fancy Magic Bitboards (`bishopAttacks`, `rookAttacks`, `queenAttacks`).
 
   // Pawn storms can become dangerous before the first piece reaches the
   // king zone. Look at the nearest friendly and enemy pawn on each file
@@ -595,6 +508,127 @@ function addEvalFuncs(b) {
     d.get('penalty')
   ));
 
+  // 5a/5b. Oversized synthetic FEN fallback (>16 non-pawns) outlined for I-cache
+  const addMobFallback = (name, isWhite) => {
+    const outThreat = isWhite ? M.W_OUTPOST_THREAT : M.B_OUTPOST_THREAT;
+    const myPawnAtk = d.get('myPawnAtk');
+    const oppPawnsL = d.get('oppPawnsL');
+    const myPawnsL = d.get('myPawnsL');
+    const myFiles = d.get('myFiles');
+    const oppFiles = d.get('oppFiles');
+    const myPassHi = d.get('myPassHi');
+    const oppPassHi = d.get('oppPassHi');
+    const addScore = (mgExpr, egExpr) => isWhite
+      ? [d.set('mg', d.add(d.get('mg'), mgExpr)), d.set('eg', d.add(d.get('eg'), egExpr))]
+      : [d.set('mg', d.sub(d.get('mg'), mgExpr)), d.set('eg', d.sub(d.get('eg'), egExpr))];
+    const subScore = (mgExpr, egExpr) => isWhite
+      ? [d.set('mg', d.sub(d.get('mg'), mgExpr)), d.set('eg', d.sub(d.get('eg'), egExpr))]
+      : [d.set('mg', d.add(d.get('mg'), mgExpr)), d.set('eg', d.add(d.get('eg'), egExpr))];
+    b.addFunc(name, [
+      ['cnt', T_I32], ['pieces', T_I64], ['myFiles', T_I32], ['oppFiles', T_I32],
+      ['myPawnAtk', T_I64], ['oppPawnsL', T_I64], ['myPawnsL', T_I64],
+      ['notMyOcc', T_I64], ['notOppPawnAtk', T_I64], ['kZone', T_I64],
+      ['myPassHi', T_I64], ['oppPassHi', T_I64], ['allOcc', T_I64],
+      ['atkCnt', T_I32], ['atkWt', T_I32], ['firstRook', T_I32], ['mg', T_I32], ['eg', T_I32]
+    ], T_VOID, [
+      ['i', T_I32], ['sq', T_I32], ['t', T_I32], ['f', T_I32], ['r', T_I32],
+      ['mob', T_I32], ['bonus', T_I32], ['hits', T_I32], ['sameP', T_I32], ['idx', T_I32],
+      ['att', T_I64], ['fPass', T_I64]
+    ], () => d.seq(
+      d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('cnt')), d.add(d.get('i'), d.i32(1)),
+        h.popLsb('pieces', 'sq'),
+        d.set('t', isWhite ? h.getBoard(d.get('sq')) : d.neg(h.getBoard(d.get('sq')))),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
+        d.if_(d.eq(d.get('t'), d.i32(2)), [
+          d.if_(d.and(
+            d.and(d.ge(d.get('r'), d.i32(isWhite ? 3 : 2)), d.le(d.get('r'), d.i32(isWhite ? 5 : 4))),
+            d.and(d.ge(d.get('f'), d.i32(1)), d.le(d.get('f'), d.i32(6)))), [
+            d.if_(d.and(
+              d.eqz(d.i64_eqz(d.i64_and(myPawnAtk, d.bit64(d.get('sq'))))),
+              d.i64_eqz(d.i64_and(oppPawnsL, h.ld64A(outThreat, d.get('sq'))))
+            ), addScore(d.i32(20), d.i32(14)))
+          ]),
+          d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notMyOcc'))),
+          d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notOppPawnAtk')))),
+          d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(3)), d.i32(2))),
+          ...addScore(d.get('bonus'), d.get('bonus')),
+          d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('kZone')))),
+          d.if_(d.gt(d.get('hits'), d.i32(0)), [
+            d.set('atkCnt', d.add(d.get('atkCnt'), d.i32(1))),
+            d.set('atkWt', d.add(d.get('atkWt'), d.add(d.i32(16), d.mul(d.get('hits'), d.i32(6)))))
+          ])
+        ], [
+          d.if_(d.eq(d.get('t'), d.i32(3)), [
+            d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notMyOcc'))),
+            d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), subScore(d.i32(22), d.i32(16))),
+            d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notOppPawnAtk')))),
+            d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
+            ...addScore(d.get('bonus'), d.get('bonus')),
+            d.set('sameP', d.popcnt64(d.i64_and(myPawnsL,
+              d.ifVal(d.eqz(d.and(d.add(d.get('f'), d.get('r')), d.i32(1))), T_I64, d.i64(EVEN_SQ_64), d.i64(ODD_SQ_64))))),
+            d.if_(d.gt(d.get('sameP'), d.i32(3)),
+              subScore(d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(4)), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5)))),
+            d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('kZone')))),
+            d.if_(d.gt(d.get('hits'), d.i32(0)), [
+              d.set('atkCnt', d.add(d.get('atkCnt'), d.i32(1))),
+              d.set('atkWt', d.add(d.get('atkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
+            ])
+          ], [
+            d.if_(d.eq(d.get('t'), d.i32(4)), [
+              d.if_(d.eqz(d.and(d.shru(myFiles, d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
+                d.if_(d.eqz(d.and(d.shru(oppFiles, d.shl(d.get('f'), d.i32(2))), d.i32(15))),
+                  addScore(d.i32(28), d.i32(16)), addScore(d.i32(15), d.i32(10)))
+              ]),
+              d.if_(d.eq(d.get('r'), d.i32(isWhite ? 6 : 1)), addScore(d.i32(22), d.i32(20))),
+              d.set('fPass', d.i64_and(myPassHi, h.ld64A(M.FILE_BB, d.get('f')))),
+              d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))),
+                isWhite ? d.lt(d.get('sq'), d.ctz64(d.get('fPass'))) : d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass'))))),
+                addScore(d.i32(12), d.i32(22))),
+              d.set('fPass', d.i64_and(oppPassHi, h.ld64A(M.FILE_BB, d.get('f')))),
+              d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))),
+                isWhite ? d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass')))) : d.lt(d.get('sq'), d.ctz64(d.get('fPass')))),
+                addScore(d.i32(10), d.i32(18))),
+              d.if_(d.lt(d.get('firstRook'), d.i32(0)), [
+                d.set('firstRook', d.get('sq'))
+              ], [
+                d.set('idx', d.or(d.shl(d.get('firstRook'), d.i32(6)), d.get('sq'))),
+                d.if_(d.and(d.eq(h.ld8sA(M.LINE_TYPE, d.get('idx')), d.i32(2)),
+                  d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx'))))),
+                  addScore(d.i32(12), d.i32(10)))
+              ]),
+              d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notMyOcc'))),
+              d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notOppPawnAtk')))),
+              ...addScore(d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3))),
+              d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('kZone')))),
+              d.if_(d.gt(d.get('hits'), d.i32(0)), [
+                d.set('atkCnt', d.add(d.get('atkCnt'), d.i32(1))),
+                d.set('atkWt', d.add(d.get('atkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
+              ])
+            ], [
+              d.if_(d.eq(d.get('t'), d.i32(5)), [
+                d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notMyOcc'))),
+                d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notOppPawnAtk')))),
+                ...addScore(d.sub(d.get('mob'), d.i32(7)), d.sub(d.get('mob'), d.i32(7))),
+                d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('kZone')))),
+                d.if_(d.gt(d.get('hits'), d.i32(0)), [
+                  d.set('atkCnt', d.add(d.get('atkCnt'), d.i32(1))),
+                  d.set('atkWt', d.add(d.get('atkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
+                ])
+              ])
+            ])
+          ])
+        ])
+      ),
+      d.gset('evalResMg', d.get('mg')),
+      d.gset('evalResEg', d.get('eg')),
+      h.st32A(M.out, d.i32(26), d.get('atkCnt')),
+      h.st32A(M.out, d.i32(27), d.get('atkWt'))
+    ));
+  };
+  addMobFallback('evaluateMobilityFallbackW', true);
+  addMobFallback('evaluateMobilityFallbackB', false);
+
   // 5. evaluateMobilityAndSafety(...)
   // ARMX 1.5 Lite Upgrade:
   // - Queen mobility
@@ -609,12 +643,14 @@ function addEvalFuncs(b) {
     ['wQueenSq', T_I32], ['bQueenSq', T_I32]
   ], T_VOID, [
     ['mg', T_I32], ['eg', T_I32], ['i', T_I32], ['sq', T_I32], ['t', T_I32],
-    ['f', T_I32], ['r', T_I32], ['rr', T_I32], ['threat', T_I32], ['mob', T_I32], ['bonus', T_I32],
-    ['wFirstRook', T_I32], ['bFirstRook', T_I32], ['idx', T_I32], ['pt', T_I32],
+    ['f', T_I32], ['r', T_I32], ['mob', T_I32], ['bonus', T_I32],
+    ['wFirstRook', T_I32], ['bFirstRook', T_I32], ['idx', T_I32],
     ['wAtkCnt', T_I32], ['wAtkWt', T_I32], ['bAtkCnt', T_I32], ['bAtkWt', T_I32],
     ['hits', T_I32], ['kf', T_I32], ['df', T_I32], ['ff', T_I32], ['danger', T_I32],
-    ['sameP', T_I32], ['kScale', T_I32],
-    ['allOcc', T_I64], ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['tMask', T_I64], ['pieces', T_I64]
+    ['sameP', T_I32], ['kScale', T_I32], ['wkL', T_I32], ['bkL', T_I32],
+    ['allOcc', T_I64], ['notWOcc', T_I64], ['notBOcc', T_I64], ['notWPawnAtk', T_I64], ['notBPawnAtk', T_I64],
+    ['wPawnsL', T_I64], ['bPawnsL', T_I64],
+    ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['pieces', T_I64]
   ], () => d.seq(
     d.set('mg', d.i32(0)),
     d.set('eg', d.i32(0)),
@@ -624,47 +660,41 @@ function addEvalFuncs(b) {
     d.set('wAtkWt', d.i32(0)),
     d.set('bAtkCnt', d.i32(0)),
     d.set('bAtkWt', d.i32(0)),
+    d.set('wkL', d.gget('wk')),
+    d.set('bkL', d.gget('bk')),
+    d.set('wPawnsL', d.gget('wPawns')),
+    d.set('bPawnsL', d.gget('bPawns')),
+    d.set('notWOcc', d.not64(d.gget('wOcc'))),
+    d.set('notBOcc', d.not64(d.gget('bOcc'))),
+    d.set('notWPawnAtk', d.not64(d.get('wPawnAtk'))),
+    d.set('notBPawnAtk', d.not64(d.get('bPawnAtk'))),
     d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
-    d.set('wKZone', d.i64_or(h.ld64A(M.KING_ATK, d.gget('bk')), d.bit64(d.gget('bk')))),
+    d.set('wKZone', d.i64_or(h.ld64A(M.KING_ATK, d.get('bkL')), d.bit64(d.get('bkL')))),
     d.set('wKZone', d.i64_or(d.get('wKZone'), d.i64_shru(d.get('wKZone'), d.i64(8n)))),
-    d.set('bKZone', d.i64_or(h.ld64A(M.KING_ATK, d.gget('wk')), d.bit64(d.gget('wk')))),
+    d.set('bKZone', d.i64_or(h.ld64A(M.KING_ATK, d.get('wkL')), d.bit64(d.get('wkL')))),
     d.set('bKZone', d.i64_or(d.get('bKZone'), d.i64_shl(d.get('bKZone'), d.i64(8n)))),
 
-    // White pieces
+    // White pieces (specialized piece-type bitboard loops in all standard positions)
     d.set('pieces', d.gget('wNonPawn')),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('wmc')), d.add(d.get('i'), d.i32(1)),
-      h.popLsb('pieces', 'sq'),
-      d.set('t', h.getBoard(d.get('sq'))),
-      d.set('f', d.and(d.get('sq'), d.i32(7))),
-      d.set('r', d.shr(d.get('sq'), d.i32(3))),
-      d.if_(d.eq(d.get('t'), d.i32(2)), [
+    d.if_(d.leu(d.popcnt64(d.get('pieces')), d.i32(16)), [
+      // White knights
+      d.set('pieces', d.gget('wKnights')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
         d.if_(d.and(d.and(d.ge(d.get('r'), d.i32(3)), d.le(d.get('r'), d.i32(5))),
           d.and(d.ge(d.get('f'), d.i32(1)), d.le(d.get('f'), d.i32(6)))), [
-          d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.get('sq'))))), [
-            d.set('threat', d.i32(0)),
-            d.set('rr', d.add(d.get('r'), d.i32(1))),
-            d.blockL('wOutDone', [
-              d.loopL('wOutLp', [
-                d.brIfL('wOutDone', d.gt(d.get('rr'), d.i32(6))),
-                d.if_(d.or(
-                  d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.sub(d.get('f'), d.i32(1)))), d.i32(-1)), d.i32(0)),
-                  d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.add(d.get('f'), d.i32(1)))), d.i32(-1)), d.i32(0))
-                ), [
-                  d.set('threat', d.i32(1)),
-                  d.brL('wOutDone')
-                ]),
-                d.set('rr', d.add(d.get('rr'), d.i32(1))),
-                d.brL('wOutLp')
-              ])
-            ]),
-            d.if_(d.eqz(d.get('threat')), [
-              d.set('mg', d.add(d.get('mg'), d.i32(20))),
-              d.set('eg', d.add(d.get('eg'), d.i32(14)))
-            ])
+          d.if_(d.and(
+            d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.get('sq'))))),
+            d.i64_eqz(d.i64_and(d.get('bPawnsL'), h.ld64A(M.W_OUTPOST_THREAT, d.get('sq'))))
+          ), [
+            d.set('mg', d.add(d.get('mg'), d.i32(20))),
+            d.set('eg', d.add(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.not64(d.gget('wOcc')))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
+        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notWOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(3)), d.i32(2))),
         d.set('mg', d.add(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.add(d.get('eg'), d.get('bonus'))),
@@ -673,128 +703,131 @@ function addEvalFuncs(b) {
           d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
           d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(16), d.mul(d.get('hits'), d.i32(6)))))
         ])
-      ], [
-        d.if_(d.eq(d.get('t'), d.i32(3)), [
-          d.set('att', d.i64_and(d.call('bishopMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
-          d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
-            d.set('mg', d.sub(d.get('mg'), d.i32(22))),
-            d.set('eg', d.sub(d.get('eg'), d.i32(16)))
-          ]),
-          d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
-          d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
-          d.set('mg', d.add(d.get('mg'), d.get('bonus'))),
-          d.set('eg', d.add(d.get('eg'), d.get('bonus'))),
-          // Bad bishop penalty
-          d.set('sameP', d.popcnt64(d.i64_and(d.gget('wPawns'),
-            d.ifVal(d.eqz(d.and(d.add(d.get('f'), d.get('r')), d.i32(1))), T_I64, d.i64(EVEN_SQ_64), d.i64(ODD_SQ_64))))),
-          d.if_(d.gt(d.get('sameP'), d.i32(3)), [
-            d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(4)))),
-            d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
-          ]),
-          d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-          d.if_(d.gt(d.get('hits'), d.i32(0)), [
-            d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
-            d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
-          ])
-        ], [
-          d.if_(d.eq(d.get('t'), d.i32(4)), [
-            d.if_(d.eqz(d.and(d.shru(d.get('wFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
-              d.if_(d.eqz(d.and(d.shru(d.get('bFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
-                d.set('mg', d.add(d.get('mg'), d.i32(28))),
-                d.set('eg', d.add(d.get('eg'), d.i32(16)))
-              ], [
-                d.set('mg', d.add(d.get('mg'), d.i32(15))),
-                d.set('eg', d.add(d.get('eg'), d.i32(10)))
-              ])
-            ]),
-            d.if_(d.eq(d.get('r'), d.i32(6)), [
-              d.set('mg', d.add(d.get('mg'), d.i32(22))),
-              d.set('eg', d.add(d.get('eg'), d.i32(20)))
-            ]),
-            // Rook behind friendly/enemy passed pawn
-            d.set('fPass', d.i64_and(d.get('wPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
-            d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.lt(d.get('sq'), d.ctz64(d.get('fPass')))), [
-              d.set('mg', d.add(d.get('mg'), d.i32(12))),
-              d.set('eg', d.add(d.get('eg'), d.i32(22)))
-            ]),
-            d.set('fPass', d.i64_and(d.get('bPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
-            d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass'))))), [
-              d.set('mg', d.add(d.get('mg'), d.i32(10))),
-              d.set('eg', d.add(d.get('eg'), d.i32(18)))
-            ]),
-            // Connected rooks
-            d.if_(d.lt(d.get('wFirstRook'), d.i32(0)), [
-              d.set('wFirstRook', d.get('sq'))
-            ], [
-              d.set('idx', d.or(d.shl(d.get('wFirstRook'), d.i32(6)), d.get('sq'))),
-              d.if_(d.and(d.eq(h.ld8sA(M.LINE_TYPE, d.get('idx')), d.i32(2)),
-                d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx'))))), [
-                d.set('mg', d.add(d.get('mg'), d.i32(12))),
-                d.set('eg', d.add(d.get('eg'), d.i32(10)))
-              ])
-            ]),
-            d.set('att', d.i64_and(d.call('rookMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
-            d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
-            d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
-            d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
-            d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-            d.if_(d.gt(d.get('hits'), d.i32(0)), [
-              d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
-              d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
-            ])
-          ], [
-            // Queen mobility & king zone attack
-            d.if_(d.eq(d.get('t'), d.i32(5)), [
-              d.set('att', d.i64_and(d.call('queenMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('wOcc')))),
-              d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('bPawnAtk'))))),
-              d.set('mg', d.add(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
-              d.set('eg', d.add(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
-              d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-              d.if_(d.gt(d.get('hits'), d.i32(0)), [
-                d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
-                d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
-              ])
-            ])
-          ])
+      ),
+      // White bishops
+      d.set('pieces', d.gget('wBishops')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
+          d.set('mg', d.sub(d.get('mg'), d.i32(22))),
+          d.set('eg', d.sub(d.get('eg'), d.i32(16)))
+        ]),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
+        d.set('mg', d.add(d.get('mg'), d.get('bonus'))),
+        d.set('eg', d.add(d.get('eg'), d.get('bonus'))),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
+        d.set('sameP', d.popcnt64(d.i64_and(d.get('wPawnsL'),
+          d.ifVal(d.eqz(d.and(d.add(d.get('f'), d.get('r')), d.i32(1))), T_I64, d.i64(EVEN_SQ_64), d.i64(ODD_SQ_64))))),
+        d.if_(d.gt(d.get('sameP'), d.i32(3)), [
+          d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(4)))),
+          d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
+        ]),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
+          d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
         ])
-      ])
-    ),
+      ),
+      // White rooks
+      d.set('pieces', d.gget('wRooks')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
+        d.if_(d.eqz(d.and(d.shru(d.get('wFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
+          d.if_(d.eqz(d.and(d.shru(d.get('bFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
+            d.set('mg', d.add(d.get('mg'), d.i32(28))),
+            d.set('eg', d.add(d.get('eg'), d.i32(16)))
+          ], [
+            d.set('mg', d.add(d.get('mg'), d.i32(15))),
+            d.set('eg', d.add(d.get('eg'), d.i32(10)))
+          ])
+        ]),
+        d.if_(d.eq(d.get('r'), d.i32(6)), [
+          d.set('mg', d.add(d.get('mg'), d.i32(22))),
+          d.set('eg', d.add(d.get('eg'), d.i32(20)))
+        ]),
+        d.set('fPass', d.i64_and(d.get('wPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
+        d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.lt(d.get('sq'), d.ctz64(d.get('fPass')))), [
+          d.set('mg', d.add(d.get('mg'), d.i32(12))),
+          d.set('eg', d.add(d.get('eg'), d.i32(22)))
+        ]),
+        d.set('fPass', d.i64_and(d.get('bPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
+        d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass'))))), [
+          d.set('mg', d.add(d.get('mg'), d.i32(10))),
+          d.set('eg', d.add(d.get('eg'), d.i32(18)))
+        ]),
+        d.if_(d.lt(d.get('wFirstRook'), d.i32(0)), [
+          d.set('wFirstRook', d.get('sq'))
+        ], [
+          d.set('idx', d.or(d.shl(d.get('wFirstRook'), d.i32(6)), d.get('sq'))),
+          d.if_(d.and(d.eq(h.ld8sA(M.LINE_TYPE, d.get('idx')), d.i32(2)),
+            d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx'))))), [
+            d.set('mg', d.add(d.get('mg'), d.i32(12))),
+            d.set('eg', d.add(d.get('eg'), d.i32(10)))
+          ])
+        ]),
+        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
+        d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
+          d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
+        ])
+      ),
+      // White queens
+      d.set('pieces', d.gget('wQueens')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        d.set('mg', d.add(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
+        d.set('eg', d.add(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
+          d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
+        ])
+      )
+    ], [
+      // Oversized synthetic FEN fallback (>16 non-pawns)
+      d.call('evaluateMobilityFallbackW', d.get('wmc'), d.get('pieces'), d.get('wFiles'), d.get('bFiles'),
+        d.get('wPawnAtk'), d.get('bPawnsL'), d.get('wPawnsL'),
+        d.get('notWOcc'), d.get('notBPawnAtk'), d.get('wKZone'),
+        d.get('wPassHi'), d.get('bPassHi'), d.get('allOcc'),
+        d.get('wAtkCnt'), d.get('wAtkWt'), d.get('wFirstRook'), d.get('mg'), d.get('eg')),
+      d.set('mg', d.gget('evalResMg')),
+      d.set('eg', d.gget('evalResEg')),
+      d.set('wAtkCnt', h.ld32A(M.out, d.i32(26))),
+      d.set('wAtkWt', h.ld32A(M.out, d.i32(27)))
+    ]),
 
     // Black pieces
     d.set('pieces', d.gget('bNonPawn')),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('bmc')), d.add(d.get('i'), d.i32(1)),
-      h.popLsb('pieces', 'sq'),
-      d.set('t', d.neg(h.getBoard(d.get('sq')))),
-      d.set('f', d.and(d.get('sq'), d.i32(7))),
-      d.set('r', d.shr(d.get('sq'), d.i32(3))),
-      d.if_(d.eq(d.get('t'), d.i32(2)), [
+    d.if_(d.leu(d.popcnt64(d.get('pieces')), d.i32(16)), [
+      // Black knights
+      d.set('pieces', d.gget('bKnights')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
         d.if_(d.and(d.and(d.ge(d.get('r'), d.i32(2)), d.le(d.get('r'), d.i32(4))),
           d.and(d.ge(d.get('f'), d.i32(1)), d.le(d.get('f'), d.i32(6)))), [
-          d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.get('sq'))))), [
-            d.set('threat', d.i32(0)),
-            d.set('rr', d.sub(d.get('r'), d.i32(1))),
-            d.blockL('bOutDone', [
-              d.loopL('bOutLp', [
-                d.brIfL('bOutDone', d.lt(d.get('rr'), d.i32(1))),
-                d.if_(d.or(
-                  d.ifVal(d.gt(d.get('f'), d.i32(0)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.sub(d.get('f'), d.i32(1)))), d.i32(1)), d.i32(0)),
-                  d.ifVal(d.lt(d.get('f'), d.i32(7)), T_I32, d.eq(h.getBoard(d.or(d.shl(d.get('rr'), d.i32(3)), d.add(d.get('f'), d.i32(1)))), d.i32(1)), d.i32(0))
-                ), [
-                  d.set('threat', d.i32(1)),
-                  d.brL('bOutDone')
-                ]),
-                d.set('rr', d.sub(d.get('rr'), d.i32(1))),
-                d.brL('bOutLp')
-              ])
-            ]),
-            d.if_(d.eqz(d.get('threat')), [
-              d.set('mg', d.sub(d.get('mg'), d.i32(20))),
-              d.set('eg', d.sub(d.get('eg'), d.i32(14)))
-            ])
+          d.if_(d.and(
+            d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.get('sq'))))),
+            d.i64_eqz(d.i64_and(d.get('wPawnsL'), h.ld64A(M.B_OUTPOST_THREAT, d.get('sq'))))
+          ), [
+            d.set('mg', d.sub(d.get('mg'), d.i32(20))),
+            d.set('eg', d.sub(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.not64(d.gget('bOcc')))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
+        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notBOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(3)), d.i32(2))),
         d.set('mg', d.sub(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.sub(d.get('eg'), d.get('bonus'))),
@@ -803,98 +836,119 @@ function addEvalFuncs(b) {
           d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
           d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(16), d.mul(d.get('hits'), d.i32(6)))))
         ])
-      ], [
-        d.if_(d.eq(d.get('t'), d.i32(3)), [
-          d.set('att', d.i64_and(d.call('bishopMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
-          d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
-            d.set('mg', d.add(d.get('mg'), d.i32(22))),
-            d.set('eg', d.add(d.get('eg'), d.i32(16)))
-          ]),
-          d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
-          d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
-          d.set('mg', d.sub(d.get('mg'), d.get('bonus'))),
-          d.set('eg', d.sub(d.get('eg'), d.get('bonus'))),
-          d.set('sameP', d.popcnt64(d.i64_and(d.gget('bPawns'),
-            d.ifVal(d.eqz(d.and(d.add(d.get('f'), d.get('r')), d.i32(1))), T_I64, d.i64(EVEN_SQ_64), d.i64(ODD_SQ_64))))),
-          d.if_(d.gt(d.get('sameP'), d.i32(3)), [
-            d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(4)))),
-            d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
-          ]),
-          d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-          d.if_(d.gt(d.get('hits'), d.i32(0)), [
-            d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
-            d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
-          ])
-        ], [
-          d.if_(d.eq(d.get('t'), d.i32(4)), [
-            d.if_(d.eqz(d.and(d.shru(d.get('bFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
-              d.if_(d.eqz(d.and(d.shru(d.get('wFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
-                d.set('mg', d.sub(d.get('mg'), d.i32(28))),
-                d.set('eg', d.sub(d.get('eg'), d.i32(16)))
-              ], [
-                d.set('mg', d.sub(d.get('mg'), d.i32(15))),
-                d.set('eg', d.sub(d.get('eg'), d.i32(10)))
-              ])
-            ]),
-            d.if_(d.eq(d.get('r'), d.i32(1)), [
-              d.set('mg', d.sub(d.get('mg'), d.i32(22))),
-              d.set('eg', d.sub(d.get('eg'), d.i32(20)))
-            ]),
-            d.set('fPass', d.i64_and(d.get('bPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
-            d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass'))))), [
-              d.set('mg', d.sub(d.get('mg'), d.i32(12))),
-              d.set('eg', d.sub(d.get('eg'), d.i32(22)))
-            ]),
-            d.set('fPass', d.i64_and(d.get('wPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
-            d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.lt(d.get('sq'), d.ctz64(d.get('fPass')))), [
-              d.set('mg', d.sub(d.get('mg'), d.i32(10))),
-              d.set('eg', d.sub(d.get('eg'), d.i32(18)))
-            ]),
-            d.if_(d.lt(d.get('bFirstRook'), d.i32(0)), [
-              d.set('bFirstRook', d.get('sq'))
-            ], [
-              d.set('idx', d.or(d.shl(d.get('bFirstRook'), d.i32(6)), d.get('sq'))),
-              d.if_(d.and(d.eq(h.ld8sA(M.LINE_TYPE, d.get('idx')), d.i32(2)),
-                d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx'))))), [
-                d.set('mg', d.sub(d.get('mg'), d.i32(12))),
-                d.set('eg', d.sub(d.get('eg'), d.i32(10)))
-              ])
-            ]),
-            d.set('att', d.i64_and(d.call('rookMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
-            d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
-            d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
-            d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
-            d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-            d.if_(d.gt(d.get('hits'), d.i32(0)), [
-              d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
-              d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
-            ])
-          ], [
-            d.if_(d.eq(d.get('t'), d.i32(5)), [
-              d.set('att', d.i64_and(d.call('queenMobilityAttacks', d.get('sq'), d.get('allOcc')), d.not64(d.gget('bOcc')))),
-              d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.not64(d.get('wPawnAtk'))))),
-              d.set('mg', d.sub(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
-              d.set('eg', d.sub(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
-              d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-              d.if_(d.gt(d.get('hits'), d.i32(0)), [
-                d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
-                d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
-              ])
-            ])
-          ])
+      ),
+      // Black bishops
+      d.set('pieces', d.gget('bBishops')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
+          d.set('mg', d.add(d.get('mg'), d.i32(22))),
+          d.set('eg', d.add(d.get('eg'), d.i32(16)))
+        ]),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
+        d.set('mg', d.sub(d.get('mg'), d.get('bonus'))),
+        d.set('eg', d.sub(d.get('eg'), d.get('bonus'))),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
+        d.set('sameP', d.popcnt64(d.i64_and(d.get('bPawnsL'),
+          d.ifVal(d.eqz(d.and(d.add(d.get('f'), d.get('r')), d.i32(1))), T_I64, d.i64(EVEN_SQ_64), d.i64(ODD_SQ_64))))),
+        d.if_(d.gt(d.get('sameP'), d.i32(3)), [
+          d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(4)))),
+          d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
+        ]),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
+          d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
         ])
-      ])
-    ),
+      ),
+      // Black rooks
+      d.set('pieces', d.gget('bRooks')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('f', d.and(d.get('sq'), d.i32(7))),
+        d.set('r', d.shr(d.get('sq'), d.i32(3))),
+        d.if_(d.eqz(d.and(d.shru(d.get('bFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
+          d.if_(d.eqz(d.and(d.shru(d.get('wFiles'), d.shl(d.get('f'), d.i32(2))), d.i32(15))), [
+            d.set('mg', d.sub(d.get('mg'), d.i32(28))),
+            d.set('eg', d.sub(d.get('eg'), d.i32(16)))
+          ], [
+            d.set('mg', d.sub(d.get('mg'), d.i32(15))),
+            d.set('eg', d.sub(d.get('eg'), d.i32(10)))
+          ])
+        ]),
+        d.if_(d.eq(d.get('r'), d.i32(1)), [
+          d.set('mg', d.sub(d.get('mg'), d.i32(22))),
+          d.set('eg', d.sub(d.get('eg'), d.i32(20)))
+        ]),
+        d.set('fPass', d.i64_and(d.get('bPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
+        d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.gt(d.get('sq'), d.sub(d.i32(63), d.clz64(d.get('fPass'))))), [
+          d.set('mg', d.sub(d.get('mg'), d.i32(12))),
+          d.set('eg', d.sub(d.get('eg'), d.i32(22)))
+        ]),
+        d.set('fPass', d.i64_and(d.get('wPassHi'), h.ld64A(M.FILE_BB, d.get('f')))),
+        d.if_(d.and(d.eqz(d.i64_eqz(d.get('fPass'))), d.lt(d.get('sq'), d.ctz64(d.get('fPass')))), [
+          d.set('mg', d.sub(d.get('mg'), d.i32(10))),
+          d.set('eg', d.sub(d.get('eg'), d.i32(18)))
+        ]),
+        d.if_(d.lt(d.get('bFirstRook'), d.i32(0)), [
+          d.set('bFirstRook', d.get('sq'))
+        ], [
+          d.set('idx', d.or(d.shl(d.get('bFirstRook'), d.i32(6)), d.get('sq'))),
+          d.if_(d.and(d.eq(h.ld8sA(M.LINE_TYPE, d.get('idx')), d.i32(2)),
+            d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx'))))), [
+            d.set('mg', d.sub(d.get('mg'), d.i32(12))),
+            d.set('eg', d.sub(d.get('eg'), d.i32(10)))
+          ])
+        ]),
+        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
+        d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
+          d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
+        ])
+      ),
+      // Black queens
+      d.set('pieces', d.gget('bQueens')),
+      d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
+        h.popLsb('pieces', 'sq'),
+        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        d.set('mg', d.sub(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
+        d.set('eg', d.sub(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
+        d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
+        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+          d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
+          d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
+        ])
+      )
+    ], [
+      // Oversized synthetic FEN fallback (>16 non-pawns)
+      d.call('evaluateMobilityFallbackB', d.get('bmc'), d.get('pieces'), d.get('bFiles'), d.get('wFiles'),
+        d.get('bPawnAtk'), d.get('wPawnsL'), d.get('bPawnsL'),
+        d.get('notBOcc'), d.get('notWPawnAtk'), d.get('bKZone'),
+        d.get('bPassHi'), d.get('wPassHi'), d.get('allOcc'),
+        d.get('bAtkCnt'), d.get('bAtkWt'), d.get('bFirstRook'), d.get('mg'), d.get('eg')),
+      d.set('mg', d.gget('evalResMg')),
+      d.set('eg', d.gget('evalResEg')),
+      d.set('bAtkCnt', h.ld32A(M.out, d.i32(26))),
+      d.set('bAtkWt', h.ld32A(M.out, d.i32(27)))
+    ]),
 
     // King safety danger evaluation (symmetric, calibrated)
     d.if_(h.ld32A(M.params, d.i32(10)), [
       d.if_(d.ge(d.get('wQueenSq'), d.i32(0)), [
-        d.set('danger', d.call('kingExposure', d.gget('bk'), d.i32(-1), d.gget('bPawns'), d.gget('wPawns'))),
+        d.set('danger', d.call('kingExposure', d.get('bkL'), d.i32(-1), d.get('bPawnsL'), d.get('wPawnsL'))),
         d.set('wAtkWt', d.add(d.get('wAtkWt'), d.div(d.get('danger'), d.i32(3)))),
         d.set('mg', d.add(d.get('mg'), d.get('danger')))
       ]),
       d.if_(d.ge(d.get('bQueenSq'), d.i32(0)), [
-        d.set('danger', d.call('kingExposure', d.gget('wk'), d.i32(1), d.gget('wPawns'), d.gget('bPawns'))),
+        d.set('danger', d.call('kingExposure', d.get('wkL'), d.i32(1), d.get('wPawnsL'), d.get('bPawnsL'))),
         d.set('bAtkWt', d.add(d.get('bAtkWt'), d.div(d.get('danger'), d.i32(3)))),
         d.set('mg', d.sub(d.get('mg'), d.get('danger')))
       ])
@@ -1167,29 +1221,21 @@ function addEvalFuncs(b) {
     )))
   ));
 
-  // 9. evaluate() -> i32 (ARMX 1.5 Lite Enhanced Evaluator)
-  b.addFunc('evaluate', [], T_I32, [
-    ['cacheIdx', T_I32], ['entryPtr', T_I32], ['val', T_I32],
+  // 9. evaluateMiss(entryPtr) -> i32 (called after evalCache already probed as miss)
+  b.addFunc('evaluateMiss', [['entryPtr', T_I32]], T_I32, [
+    ['val', T_I32],
     ['mg', T_I32], ['eg', T_I32], ['phase', T_I32], ['wPhase', T_I32], ['bPhase', T_I32],
     ['wRaw', T_I32], ['bRaw', T_I32], ['wpc', T_I32], ['bpc', T_I32],
     ['wMinorsHome', T_I32], ['bMinorsHome', T_I32], ['wQueenSq', T_I32], ['bQueenSq', T_I32],
     ['wBSq', T_I32], ['bBSq', T_I32],
     ['wmc', T_I32], ['bmc', T_I32], ['pIdx', T_I32],
     ['wFiles', T_I32], ['bFiles', T_I32], ['rawDiff', T_I32], ['tradedPhase', T_I32], ['adj', T_I32],
-    ['clampedPhase', T_I32], ['tempo', T_I32], ['tradeBias', T_I32], ['ocb', T_I32],
+    ['clampedPhase', T_I32], ['tempo', T_I32], ['ocb', T_I32],
+    ['wPawnsL', T_I64], ['bPawnsL', T_I64], ['wQueensL', T_I64], ['bQueensL', T_I64],
     ['wPawnAtk', T_I64], ['bPawnAtk', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
     ['scaleF', T_F64], ['tapered', T_I32]
   ], () => d.seq(
-    d.set('cacheIdx', h.evalCacheIdx()),
-    d.set('entryPtr', h.addr16(M.evalCache, d.get('cacheIdx'))),
     d.if_(d.gget('evalCacheEnabled'), [
-      d.if_(d.and(
-        d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')),
-        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash'))
-      ), [
-        d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
-        d.ret(d.ld32(d.get('entryPtr'), 8))
-      ]),
       d.gset('evalCacheMisses', d.add(d.gget('evalCacheMisses'), d.i32(1)))
     ]),
 
@@ -1202,14 +1248,16 @@ function addEvalFuncs(b) {
     d.set('bRaw', d.gget('incBRawMat')),
     d.set('wpc', h.getPCnt(d.i32(1))),
     d.set('bpc', h.getPCnt(d.i32(8))),
+    d.set('wPawnsL', d.gget('wPawns')),
+    d.set('bPawnsL', d.gget('bPawns')),
 
     d.set('wPawnAtk', d.i64_or(
-      d.i64_shl(d.i64_and(d.gget('wPawns'), d.i64(NOT_A_64)), d.i64(7n)),
-      d.i64_shl(d.i64_and(d.gget('wPawns'), d.i64(NOT_H_64)), d.i64(9n))
+      d.i64_shl(d.i64_and(d.get('wPawnsL'), d.i64(NOT_A_64)), d.i64(7n)),
+      d.i64_shl(d.i64_and(d.get('wPawnsL'), d.i64(NOT_H_64)), d.i64(9n))
     )),
     d.set('bPawnAtk', d.i64_or(
-      d.i64_shru(d.i64_and(d.gget('bPawns'), d.i64(NOT_A_64)), d.i64(9n)),
-      d.i64_shru(d.i64_and(d.gget('bPawns'), d.i64(NOT_H_64)), d.i64(7n))
+      d.i64_shru(d.i64_and(d.get('bPawnsL'), d.i64(NOT_A_64)), d.i64(9n)),
+      d.i64_shru(d.i64_and(d.get('bPawnsL'), d.i64(NOT_H_64)), d.i64(7n))
     )),
 
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
@@ -1229,8 +1277,10 @@ function addEvalFuncs(b) {
       d.ret(d.get('val'))
     ]),
 
-    d.set('wQueenSq', d.call('queenSquare', d.i32(5), h.getPCnt(d.i32(5)), d.i32(WHITE_QUEEN_HINT))),
-    d.set('bQueenSq', d.call('queenSquare', d.i32(-5), h.getPCnt(d.i32(12)), d.i32(BLACK_QUEEN_HINT))),
+    d.set('wQueensL', d.gget('wQueens')),
+    d.set('bQueensL', d.gget('bQueens')),
+    d.set('wQueenSq', d.ifVal(d.i64_eqz(d.get('wQueensL')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('wQueensL'))))),
+    d.set('bQueenSq', d.ifVal(d.i64_eqz(d.get('bQueensL')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('bQueensL'))))),
     d.set('wMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(1)), d.i32(2)), d.eq(h.getBoard(d.i32(6)), d.i32(2))),
       d.add(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.eq(h.getBoard(d.i32(5)), d.i32(3))))),
     d.set('bMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(57)), d.i32(-2)), d.eq(h.getBoard(d.i32(62)), d.i32(-2))),
@@ -1309,8 +1359,8 @@ function addEvalFuncs(b) {
       d.and(d.eq(h.getPCnt(d.i32(3)), d.i32(1)), d.eq(h.getPCnt(d.i32(10)), d.i32(1))),
       d.and(d.eqz(h.getPCnt(d.i32(2))), d.eqz(h.getPCnt(d.i32(9))))
     ), [
-      d.set('wBSq', d.call('lastPieceSquare', d.i32(3))),
-      d.set('bBSq', d.call('lastPieceSquare', d.i32(-3))),
+      d.set('wBSq', d.ctz64(d.gget('wBishops'))),
+      d.set('bBSq', d.ctz64(d.gget('bBishops'))),
       d.set('ocb', d.ne(
         d.and(d.add(d.and(d.get('wBSq'), d.i32(7)), d.shr(d.get('wBSq'), d.i32(3))), d.i32(1)),
         d.and(d.add(d.and(d.get('bBSq'), d.i32(7)), d.shr(d.get('bBSq'), d.i32(3))), d.i32(1))
@@ -1350,6 +1400,21 @@ function addEvalFuncs(b) {
       d.st32(d.get('entryPtr'), d.gget('evalCacheEpochCount'), 12)
     ]),
     d.get('val')
+  ));
+
+  b.addFunc('evaluate', [], T_I32, [['entryPtr', T_I32]], () => d.seq(
+    d.set('entryPtr', d.i32(0)),
+    d.if_(d.gget('evalCacheEnabled'), [
+      d.set('entryPtr', h.addr16(M.evalCache, h.evalCacheIdx())),
+      d.if_(d.and(
+        d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')),
+        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash'))
+      ), [
+        d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
+        d.ret(d.ld32(d.get('entryPtr'), 8))
+      ])
+    ]),
+    d.call('evaluateMiss', d.get('entryPtr'))
   ), true);
 
   // 10. computeLazyEval() -> i32 (32767 means bail out to full evaluate())
