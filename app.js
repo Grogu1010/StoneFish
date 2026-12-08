@@ -1045,7 +1045,7 @@ function sfEnsureEvalWorker() {
     sfEvalWorker.addEventListener('message', event => {
       const result = event.data || {};
       if (!sfPendingEval || result.requestId !== sfPendingEval.requestId || result.key !== sfPendingEval.key) return;
-      if (result.error || !Number.isFinite(result.whiteScore)) {
+      if (result.error || !Number.isFinite(result.whiteScore) || (result.rootSide !== 1 && result.rootSide !== -1)) {
         sfDisableEvalWorker();
       } else {
         sfEvalResult = result;
@@ -1121,6 +1121,42 @@ function sfRequestFullEval(key, fen) {
   return promise;
 }
 
+// Remove the static evaluator's explicit side-to-move tempo bonus
+// for display only. Search and move selection still use the raw score.
+function sfWhiteStaticEval(position) {
+  const rawEvaluator = typeof stonefishV62EvaluateRaw === 'function' ? stonefishV62EvaluateRaw
+    : typeof stonefishV61EvaluateRaw === 'function' ? stonefishV61EvaluateRaw : null;
+  if (!rawEvaluator) {
+    const mat = sfMaterialSnapshot();
+    return (mat.whitePoints - mat.blackPoints) * 100;
+  }
+  let wp = 0, bp = 0, wPhase = 0, bPhase = 0;
+  for (const piece of position.boardState) {
+    const type = Math.abs(piece);
+    if (type === 1) { if (piece > 0) wp++; else bp++; }
+    const phase = type === 2 || type === 3 ? 1 : type === 4 ? 2 : type === 5 ? 4 : 0;
+    if (piece > 0) wPhase += phase; else bPhase += phase;
+  }
+  const mopup = (bPhase === 0 && bp === 0 && (wPhase >= 2 || wp > 0)) ||
+    (wPhase === 0 && wp === 0 && (bPhase >= 2 || bp > 0));
+  const phase = Math.min(24, wPhase + bPhase);
+  const tempo = mopup ? 12 : Math.floor((16 * phase + 10 * (24 - phase)) / 24);
+  const rootSide = position.side;
+  const score = rawEvaluator(position);
+  return (score - tempo) * rootSide;
+}
+
+// A completed search of the preceding position is a more consistent
+// temporary display than alternating between static and deep scores.
+// Never carry it over to a reset, unrelated FEN or a backwards move.
+function sfIsEarlierEvalInGame(result, key) {
+  if (!result || result.source !== 'search') return false;
+  const before = result.key.split('|'), after = key.split('|');
+  if (before.length !== 4 || after.length !== 4 || before[1] !== after[1]) return false;
+  const previousHistory = before[2], currentHistory = after[2];
+  return previousHistory !== '' && currentHistory.startsWith(previousHistory + ',');
+}
+
 function updateEvalBar() {
   if (!evalBarFill) return;
   try {
@@ -1149,17 +1185,15 @@ function updateEvalBar() {
         evalSource = sfEvalResult.source || 'search';
         searchDetails = sfEvalResult;
       } else {
-        // v6.2's raw evaluator is side-to-move relative. Convert explicitly to White's POV.
-        if (typeof stonefishV62EvaluateRaw === 'function') {
-          cp = stonefishV62EvaluateRaw(game) * game.side;
-        } else if (typeof stonefishV61EvaluateRaw === 'function') {
-          cp = stonefishV61EvaluateRaw(game) * game.side;
+        const pending = sfRequestFullEval(key, fen);
+        if (pending && sfIsEarlierEvalInGame(sfEvalResult, key)) {
+          cp = sfEvalResult.whiteScore;
+          evalSource = 'pending';
+          searchDetails = sfEvalResult;
         } else {
-          const mat = sfMaterialSnapshot();
-          cp = (mat.whitePoints - mat.blackPoints) * 100;
+          cp = sfWhiteStaticEval(game);
+          evalSource = 'static';
         }
-        evalSource = 'static';
-        sfRequestFullEval(key, fen);
       }
     }
 
@@ -1179,7 +1213,7 @@ function updateEvalBar() {
     const isFlipped = sfBoardOrientation === 'b';
     const sourceLabel = evalSource === 'search'
       ? `Stonefish v6.2 search · depth ${searchDetails.depth} plies · ${Number(searchDetails.nodes || 0).toLocaleString()} nodes`
-      : evalSource === 'static' ? 'Static evaluation · v6.2 search pending' : 'Game result';
+      : evalSource === 'pending' ? 'Previous search score · evaluating current position' : evalSource === 'static' ? 'Static evaluation · White perspective, tempo bonus removed' : 'Game result';
 
     if (evalBar) {
       evalBar.classList.toggle('flipped', isFlipped);
