@@ -8,75 +8,9 @@ const file = 'models/v6_3.js';
 const original = fs.readFileSync(file,'utf8');
 const baseline = Buffer.from(original.match(marker)[1],'base64');
 const prefix = ['StonefishChess.js','models/v6_2.js','models/v6_2_zero.js'].map(p=>fs.readFileSync(p,'utf8'));
-// The tablebase is a deterministic function of piece type, not of the
-// search or benchmark games. Generate the release asset from the original
-// solver, then decode it lazily on the same first probe as before.
-let encodedEndings=null;
-function makeEncodedEndings(){
-  if(encodedEndings)return encodedEndings;
-  const ctx=vm.createContext({console,performance});
-  const exportAnchor='Object.freeze({ inspectMaterial, probeEnding })';
-  if(!prefix[2].includes(exportAnchor))throw Error('tablebase export anchor');
-  vm.runInContext(prefix[2].replace(exportAnchor,'Object.freeze({ inspectMaterial, probeEnding, buildThreePieceTable })'),ctx);
-  encodedEndings={};
-  for(const type of [4,5,1]){
-    const values=ctx.stonefishZeroEndings.buildThreePieceTable(type);
-    // Each byte header encodes 1..128 literals or a repeated byte.
-    const bytes=[];
-    for(let i=0;i<values.length;){
-      let n=1;
-      while(n<128&&i+n<values.length&&values[i+n]===values[i])n++;
-      if(n>=3){bytes.push(127+n,values[i]);i+=n;continue;}
-      const start=i;i+=n;
-      while(i<values.length&&i-start<128){
-        let run=1;while(run<3&&i+run<values.length&&values[i+run]===values[i])run++;
-        if(run>=3)break;
-        i++;
-      }
-      bytes.push(i-start-1);
-      for(let j=start;j<i;j++)bytes.push(values[j]);
-    }
-    const packed=Buffer.from(bytes);
-    const decoded=[];
-    for(let i=0;i<packed.length;){
-      const head=packed[i++];
-      if(head>=128){const n=head-127,v=packed[i++];for(let j=0;j<n;j++)decoded.push(v);}
-      else for(let j=0;j<=head;j++)decoded.push(packed[i++]);
-    }
-    if(!Buffer.from(decoded).equals(Buffer.from(values)))throw Error('tablebase encoding mismatch');
-    encodedEndings[type]=packed.toString('base64');
-    console.log('EXACT_TABLEBASE',JSON.stringify({type,entries:values.length,bytes:packed.length}));
-  }
-  return encodedEndings;
-}
-function runtime(binary, fastEndings=false) {
+function runtime(binary) {
   const ctx = vm.createContext({console,performance,Buffer,atob,TextEncoder,TextDecoder});
-  for (let i=0;i<prefix.length;i++){
-    let source=prefix[i];
-    if(i===2&&fastEndings){
-      const anchor='    if (threePieceTables.has(type)) return threePieceTables.get(type);';
-      if(!source.includes(anchor))throw Error('tablebase decode anchor');
-      const decoder=`\n    const packed = atob(globalThis.SF63_PRECOMPUTED_ENDINGS[type]);
-    const result = new Int8Array(1 << 19);
-    let offset=0;
-    for (let i=0; i<packed.length;) {
-      const head=packed.charCodeAt(i++);
-      if (head>=128) {
-        const n=head-127, value=packed.charCodeAt(i++);
-        result.fill(value,offset,offset+n); offset+=n;
-      } else {
-        for(let j=0;j<=head;j++)result[offset++]=packed.charCodeAt(i++);
-      }
-    }
-    if(offset!==result.length)throw Error('invalid precomputed ending table');
-    threePieceTables.set(type,result);
-    return result;
-    `;
-      ctx.SF63_PRECOMPUTED_ENDINGS=makeEncodedEndings();
-      source=source.replace(anchor,anchor+decoder);
-    }
-    vm.runInContext(source,ctx);
-  }
+  for (const source of prefix) vm.runInContext(source,ctx);
   vm.runInContext('globalThis.Chess = Chess;',ctx);
   vm.runInContext(original.replace(marker,(_,old)=>"/* __WASM_B64_START__ */ '"+binary.toString('base64')+"'"),ctx);
   return ctx;
@@ -115,7 +49,7 @@ function run(ctx,fen,nodes,depth=16){
 // Full paired games preserve actual move history, repetition state,
 // opening diversity, and identical node budgets on every searched ply.
 function fullGames(binary, label){
-  const originalCtx=runtime(baseline),testCtx=runtime(binary,process.env.STONEFISH_PRECOMPUTED_ENDINGS==='1');
+  const originalCtx=runtime(baseline),testCtx=runtime(binary);
   const engines=[originalCtx,testCtx];
   const nodes=65536,depth=16;
   let openingSeed=20261208,totalOriginal=0,totalCandidate=0,totalPlies=0;
@@ -159,15 +93,6 @@ function fullGames(binary, label){
   const result={label,games:games.length,matchedPlies:totalPlies,nodes,depth,baselineMs:totalOriginal,candidateMs:totalCandidate,speed:totalOriginal/totalCandidate,meanGameSpeed:games.reduce((sum,g)=>sum+g.speed,0)/games.length};
   console.log('TWENTY_GAME_RESULT',JSON.stringify(result));
   return result;
-}
-if(process.argv.includes('--precomputed-endings')){
-  process.env.STONEFISH_PRECOMPUTED_ENDINGS='1';
-  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
-  const source=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
-  const result=fullGames(Buffer.from(source.match(marker)[1],'base64'),'main plus exact precomputed endgames');
-  fs.writeFileSync('/tmp/stonefish-precomputed-endings.json',JSON.stringify(encodedEndings));
-  if(result.speed<1.2||result.meanGameSpeed<1.2)process.exitCode=1;
-  process.exit();
 }
 if(process.argv.includes('--verify-20-games')){
   execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
