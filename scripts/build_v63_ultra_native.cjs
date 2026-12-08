@@ -93,6 +93,29 @@ for(const side of ['w','b']){
   mobility=mobility.slice(0,start)+body+mobility.slice(end);
 }
 evaluation=evaluation.slice(0,ma)+mobility+evaluation.slice(mb);
+// Move floating-point trade discipline onto integer arithmetic.
+// Only exact half ties require the original floating-point path,
+// since the old intermediate rounding can differ at those boundaries.
+const [ea,eb]=block(evaluation,'evaluateMiss');
+let eBody=evaluation.slice(ea,eb);
+let tradeConversions=0;
+for(const [factor,coef] of [[2.6,26],[2.8,28]]){
+  const raw=factor===2.6?"d.get('rawDiff')":"d.neg(d.get('rawDiff'))";
+  const scale="d.f64_min(d.f64(2.2), d.f64_div(d.f64_from_i32(d.sub("+raw+", d.i32(60))), d.f64(180)))";
+  const original="d.set('scaleF', "+scale+"),\n"+(factor===2.6?"      ":"        ")+"d.set('adj', mathRoundF64ToI32(d.f64_mul(d.f64_mul(d.f64_from_i32(d.get('tradedPhase')), d.get('scaleF')), d.f64("+factor+")))),";
+  const num="d.mul(d.mul(d.get('tradedPhase'),d.min32(d.i32(396),d.sub("+raw+",d.i32(60)))),d.i32("+coef+"))";
+  // The existing adj local safely holds the small positive numerator.
+  const repl="d.set('adj',"+num+"),\n      d.if_(d.eq(d.rem(d.get('adj'),d.i32(1800)),d.i32(900)),[\n"+original.slice(0,-1)+"\n      ],[d.set('adj',d.div(d.add(d.get('adj'),d.i32(900)),d.i32(1800)))]),";
+  if(eBody.includes(original)){eBody=eBody.replace(original,repl);tradeConversions++;}
+}
+if(tradeConversions!==2)throw Error('Expected both trade arithmetic conversions');
+// Exhaustive check for the non-tie integer arithmetic across material
+// differences and all possible traded phases (values cap at 396).
+for(let raw=120;raw<=1000;raw++)for(let phase=0;phase<=24;phase++)for(const [factor,coef] of [[2.6,26],[2.8,28]]){
+  const n=phase*Math.min(396,raw-60)*coef;
+  if(n%1800!==900&&Math.round(phase*Math.min(2.2,(raw-60)/180)*factor)!==Math.floor((n+900)/1800))throw Error('Trade arithmetic mismatch');
+}
+evaluation=evaluation.slice(0,ea)+eBody+evaluation.slice(eb);
 console.log('ULTRA_MOBILITY_OPTIMIZATIONS',JSON.stringify({hitBranches,knightOutpostMasks:2}));
 console.log('ULTRA_EVAL_OPTIMIZATIONS',JSON.stringify({openingBranches:converted,skipHomeMetadata:true,deferMopupPawnAttacks:true}));
 const opts={'wasm_v61_search.cjs':search,'wasm_v61_movegen.cjs':movegen,'wasm_armx15_eval.cjs':evaluation,'build_v6_1_armx15_wasm.cjs':old('build_v6_1_armx15_wasm.cjs'),'build_v6_1_wasm.cjs':old('build_v6_1_wasm.cjs')};
