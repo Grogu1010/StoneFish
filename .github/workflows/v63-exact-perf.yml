@@ -85,17 +85,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - candidate: corrected typed endgame combined signed movegen
+          - candidate: corrected typed endgame aligned TT root repetition
             precomputed: '0'
-          - candidate: corrected typed endgame root repetition skip
+          - candidate: corrected typed endgame aligned TT combined
             precomputed: '0'
-          - candidate: corrected typed endgame combined root repetition
+          - candidate: corrected typed endgame repetition bloom
             precomputed: '0'
-          - candidate: corrected typed endgame branchless mobility
+          - candidate: corrected typed endgame combined repetition bloom
             precomputed: '0'
-          - candidate: corrected typed endgame combined mobility repetition
+          - candidate: corrected typed endgame folded cache index
             precomputed: '0'
-          - candidate: corrected typed endgame combined mobility repetition
+          - candidate: corrected typed endgame folded index compact pawn
+            precomputed: '0'
+          - candidate: corrected typed endgame unrolled quiet rays
+            precomputed: '0'
+          - candidate: corrected typed endgame unrolled capture rays
+            precomputed: '0'
+          - candidate: corrected typed endgame folded index compact pawn
             precomputed: '1'
     steps:
       - uses: actions/checkout@v4
