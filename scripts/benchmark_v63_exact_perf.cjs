@@ -824,6 +824,42 @@ if(old['wasm_v61_search.cjs']){
   const foldedSearch=reuseFoldedIndex(rootRepetitionFast(combinedEndSearch));
   buildVariant('corrected typed endgame folded cache index',{...pinFoundation,'wasm_v61_search.cjs':foldedSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
   buildVariant('corrected typed endgame folded index compact pawn',{...pinFoundation,'wasm_v61_search.cjs':foldedSearch,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinPawn},['-O3']);
+  // Piece-square deltas for normal quiet moves are immutable. Keep
+  // the original table lookups for special moves and captures. Store
+  // exact i32 differences, including the reversed black PST indexing.
+  const pstDeltaBase=0x640000;
+  const pstDeltaLayout=current['wasm_v61_layout.cjs'].replace(/const MEM_PAGES = \d+;/,'const MEM_PAGES = 112;');
+  const pstDeltaInit="    d.for_('pdPiece',d.i32(1),d.le(d.get('pdPiece'),d.i32(6)),d.add(d.get('pdPiece'),d.i32(1)),\n"+
+    "      d.for_('pdFrom',d.i32(0),d.lt(d.get('pdFrom'),d.i32(64)),d.add(d.get('pdFrom'),d.i32(1)),\n"+
+    "        d.for_('pdTo',d.i32(0),d.lt(d.get('pdTo'),d.i32(64)),d.add(d.get('pdTo'),d.i32(1)),\n"+
+    "          d.set('pdIdx',d.or(d.shl(d.get('pdPiece'),d.i32(12)),d.or(d.shl(d.get('pdFrom'),d.i32(6)),d.get('pdTo')))),\n"+
+    "          d.st32(d.addNoWrap(d.i32("+pstDeltaBase+"),d.shl(d.get('pdIdx'),d.i32(3))),d.sub(h.ld32A(M.MG_PST,d.or(d.shl(d.get('pdPiece'),d.i32(6)),d.get('pdTo'))),h.ld32A(M.MG_PST,d.or(d.shl(d.get('pdPiece'),d.i32(6)),d.get('pdFrom')))),0),\n"+
+    "          d.st32(d.addNoWrap(d.i32("+pstDeltaBase+"),d.shl(d.get('pdIdx'),d.i32(3))),d.sub(h.ld32A(M.EG_PST,d.or(d.shl(d.get('pdPiece'),d.i32(6)),d.get('pdTo'))),h.ld32A(M.EG_PST,d.or(d.shl(d.get('pdPiece'),d.i32(6)),d.get('pdFrom')))),4)))),";
+  // Lazy build on the first preparePosition: JavaScript has already
+  // populated the PST. No per-node table construction.
+  function withPstDeltas(search,movegen){
+    const [a,b]=functionBlock(search,'preparePosition');
+    let prepare=search.slice(a,b);
+    const seq=prepare.indexOf("], () => d.seq(");
+    if(seq<0)throw Error('missing prepare locals');
+    prepare=prepare.slice(0,seq)+", ['pdPiece',T_I32],['pdFrom',T_I32],['pdTo',T_I32],['pdIdx',T_I32]"+prepare.slice(seq);
+    prepare=prepare.replace("() => d.seq(","() => d.seq(\n    d.if_(d.eqz(d.ld32(d.i32(0x6330c),0)),[\n"+pstDeltaInit+"\n      d.st32(d.i32(0x6330c),d.i32(1),0)]),");
+    search=search.slice(0,a)+prepare+search.slice(b);
+    const [m,n]=functionBlock(movegen,'makeMove');
+    let block=movegen.slice(m,n);
+    const ptr="d.addNoWrap(d.i32("+pstDeltaBase+"),d.shl(d.or(d.shl(d.get('piece'),d.i32(12)),d.or(d.shl(d.and(d.get('pFrom'),d.i32(63)),d.i32(6)),d.and(d.get('pTo'),d.i32(63)))),d.i32(3)))";
+    for(const [kind,offset] of [['MG',0],['EG',4]]){
+      const original="d.sub(h.ld32A(M."+kind+"_PST, d.get('pTo')), h.ld32A(M."+kind+"_PST, d.get('pFrom')))";
+      if(!block.includes(original))throw Error('missing quiet PST delta '+kind);
+      block=block.replace(original,"d.ld32("+ptr+","+offset+")");
+    }
+    return {search,movegen:movegen.slice(0,m)+block+movegen.slice(n)};
+  }
+  try{
+    const pstDeltas=withPstDeltas(foldedSearch,quietKing);
+    buildVariant('corrected typed endgame precomputed quiet PST deltas',{...pinFoundation,'wasm_v61_layout.cjs':pstDeltaLayout,'wasm_v61_search.cjs':pstDeltas.search,'wasm_v61_movegen.cjs':pstDeltas.movegen},['-O3']);
+  }catch(e){console.log('SKIP PST delta',e.message);}
+
 
   // A per-ply same-side Bloom mask proves that a path cannot contain
   // the current hash in the common case. Collisions are only false
