@@ -336,6 +336,26 @@ if(old['wasm_v61_search.cjs']){
       "    h.st64A(M.undoMg,d.get('ply'),d.i64_or(d.ext_u(d.gget('incMg')),d.i64_shl(d.ext_u(d.gget('incEg')),d.i64(32n)))),");
   buildVariant('corrected typed reuse Zobrist key',{...typedOpts,'wasm_v61_movegen.cjs':reuseHash});
   buildVariant('corrected typed packed undo scores',{...typedOpts,'wasm_v61_movegen.cjs':pairMove});
+  // Replace the four corner tests with two table lookups. The table is
+  // in the unused gap immediately after QUEEN_MASK, before moveBuf.
+  const castleMasks=Array(64).fill(15);
+  for(const [sq,mask] of [[0,13],[7,14],[56,7],[63,11]])castleMasks[sq]=mask;
+  const castleTable=newMovegen.replace("  registerMagicTables(b);","  registerMagicTables(b);\n  b.addDataSegment(0xf780, Uint8Array.from("+JSON.stringify(castleMasks)+"));");
+  let castleCount=0;
+  const castleLines=castleTable.split('\n');
+  const castleOut=[];
+  for(let ci=0;ci<castleLines.length;ci++){
+    const line=castleLines[ci];
+    if(line.includes("d.if_(d.or(d.eq(d.get('from'), d.i32(0))")&&castleLines[ci+3]?.includes("d.i32(63)")){
+      castleCount++;
+      castleOut.push(line.slice(0,line.indexOf('d.if_'))+"d.gset('castling',d.and(d.gget('castling'),d.and(h.ld8uA(0xf780,d.get('from')),h.ld8uA(0xf780,d.get('to')))))"+(castleLines[ci+3].endsWith(',')?',':''));
+      ci+=3;
+    }else castleOut.push(line);
+  }
+  const castleMove=castleOut.join('\n');
+  if(castleCount===2)buildVariant('corrected typed exact castling mask table',{...typedOpts,'wasm_v61_movegen.cjs':castleMove});
+  else console.log('SKIP castling mask: expected two replacements, got',castleCount);
+
 
   // Filter pin candidates by piece-specific ray geometry before scanning;
   // keep the same ascending candidate order and original scoring checks.
