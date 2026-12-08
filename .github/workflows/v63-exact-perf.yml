@@ -90,6 +90,8 @@ jobs:
           - corrected typed runtime quiet PST deltas
           - corrected typed endgame lazy cache key load
           - corrected typed endgame lazy cache and material
+          - corrected typed endgame streamline native evaluator
+          - corrected typed endgame streamline evaluator combined
           - corrected typed endgame combined root repetition
           - corrected typed endgame combined mobility repetition
     steps:
