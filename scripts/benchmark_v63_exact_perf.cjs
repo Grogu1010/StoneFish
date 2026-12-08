@@ -386,6 +386,29 @@ if(old['wasm_v61_search.cjs']){
   // Retest each inexpensive exact optimization on the actual released
   // qsearch/O3 foundation rather than on the earlier O4 foundation.
   const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  // Keep the original pawn cache index, key, values and validity byte.
+  // Interleave the existing 36 data bytes per entry in the same reserved
+  // memory range, reducing scattered cache-line reads on full evaluation.
+  function packedPawnCache(src,order){
+    const fields={Key:8,WPass:8,BPass:8,Mg:2,Eg:2,WFiles:4,BFiles:4};
+    let offset=0;
+    const ptr="d.addNoWrap(d.i32(0x80000),d.mul(d.get('pIdx'),d.i32(36)))";
+    for(const field of order){
+      const n=fields[field],suffix=n===8?'64':n===4?'32':'16';
+      const load=suffix==='16'?'16s':suffix;
+      src=src.replaceAll("h.ld"+load+"A(M.pawnTT"+field+", d.get('pIdx'))","d.ld"+load+"("+ptr+","+offset+")");
+      const value=field==='Key'?"d.gget('pawnHash')":"d.get('"+({WPass:'wPassHi',BPass:'bPassHi',Mg:'pMg',Eg:'pEg',WFiles:'wFiles',BFiles:'bFiles'}[field])+"')";
+      const original="h.st"+suffix+"A(M.pawnTT"+field+", d.get('pIdx'), "+value+")";
+      if(!src.includes(original))throw Error('missing pawn store '+field);
+      src=src.replaceAll(original,"d.st"+suffix+"("+ptr+","+value+","+offset+")");
+      offset+=n;
+    }
+    if(offset!==36)throw Error('pawn record size');
+    return src;
+  }
+  const pawnPacked=packedPawnCache(newEval,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
+  buildVariant('corrected typed release compact pawn cache',{...releaseOpts,'wasm_armx15_eval.cjs':pawnPacked},['-O3']);
+
   const ttPair=qfast.replace("      d.st32(d.get('ptr'), d.get('move'), 0),\n      d.st32(d.get('ptr'), d.get('storeVal'), 4),",
     "      d.st64(d.get('ptr'),d.i64_or(d.ext_u(d.get('move')),d.i64_shl(d.ext_u(d.get('storeVal')),d.i64(32n))),0),");
   const ttBoth=ttPair.replace("      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),\n      d.st8(d.get('ptr'), d.get('depth'), 10),\n      d.st8(d.get('ptr'), d.get('flag'), 11),",
