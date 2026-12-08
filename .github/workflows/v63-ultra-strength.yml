@@ -19,6 +19,8 @@ jobs:
             args: ''
           - test: native-ultra
             args: ''
+          - test: native-exact
+            args: '--native-exact'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,11 +35,11 @@ jobs:
           node --check models/v6_3.js
           git diff --exit-code 3eb2fcb36677f1747fe3de3e6b3d72b297659a13 -- ARMX/ARMX_1_5.js models/v6_2_zero.js
       - name: Build isolated native Ultra evaluator
-        if: matrix.test == 'native-ultra'
+        if: matrix.test == 'native-ultra' || matrix.test == 'native-exact'
         run: |
           npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
           node scripts/build_v63_ultra_native.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
-      - name: Twenty paired openings against prior v6.3
+      - name: Twenty paired openings against latest released v6.3
         run: node scripts/benchmark_v63_ultra.cjs ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
