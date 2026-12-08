@@ -223,7 +223,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed compiler|corrected typed stack (quiet king with pins and king zones|unrolled exact repetitions and quiet kings)/.test(name))return;
+  if(!/corrected typed endgame|corrected typed compiler (signed move generation|color specialized attacks|skip zero history decay)/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -640,6 +640,36 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Compute the exact same mopup king geometry once per square pair,
+  // and store the small signed result in a read-only i16 table.
+  const mopBase=0x66000,mopBytes=[];
+  for(let w=0;w<64;w++)for(let l=0;l<64;l++){
+    const wf=w&7,wr=w>>3,lf=l&7,lr=l>>3;
+    const edge=Math.max(Math.abs(2*lf-7),Math.abs(2*lr-7));
+    const corner=Math.abs(2*lf-7)+Math.abs(2*lr-7);
+    const man=Math.abs(wf-lf)+Math.abs(wr-lr),cheb=Math.max(Math.abs(wf-lf),Math.abs(wr-lr));
+    const score=edge*42+corner*26+(14-man)*26+(7-cheb)*22;
+    mopBytes.push(score&255,(score>>8)&255);
+  }
+  let mopEval=pinEval.replace("function addEvalFuncs(b) {","function addEvalFuncs(b) {\n  b.addDataSegment("+mopBase+",Uint8Array.from("+JSON.stringify(mopBytes)+"));");
+  const mopA=mopEval.indexOf("    d.set('edge',",mopEval.indexOf("b.addFunc('evaluateMopup'"));
+  const mopB=mopEval.indexOf("    d.set('winCount',",mopA);
+  if(mopA>=0&&mopB>mopA){
+    const section=mopEval.slice(mopA,mopB);
+    const cheb=section.split("\n").find(x=>x.includes("d.set('kingCheb'"));
+    if(cheb){
+      mopEval=mopEval.slice(0,mopA)+cheb+"\n    d.set('mop',h.ld16sA("+mopBase+",d.or(d.shl(d.get('winKing'),d.i32(6)),d.get('loseKing')))),\n"+mopEval.slice(mopB);
+      buildVariant('corrected typed endgame mopup table',{...pinFoundation,'wasm_armx15_eval.cjs':mopEval},['-O3']);
+    }
+  }
+  // Avoid repeated cache probes on alpha-beta misses as well as qsearch.
+  const directEval=qfast.replace("d.set('staticEval', d.call('evaluate'))","d.set('staticEval', d.call('evaluateMiss', d.get('ePtr')))");
+  buildVariant('corrected typed endgame direct alpha evaluator',{...pinFoundation,'wasm_v61_search.cjs':directEval},['-O3']);
+  // Both original comparisons are boolean; exact AND/OR semantics
+  // allow lazy checks to use the already-maintained pawn bitboards.
+  const bitPawnSearch=directEval.replaceAll("d.gt(h.getPCnt(d.i32(1)), d.i32(0))","d.eqz(d.i64_eqz(d.gget('wPawns')))").replaceAll("d.gt(h.getPCnt(d.i32(8)), d.i32(0))","d.eqz(d.i64_eqz(d.gget('bPawns')))");
+  buildVariant('corrected typed endgame direct alpha and pawn predicates',{...pinFoundation,'wasm_v61_search.cjs':bitPawnSearch},['-O3']);
+
   // Captured pieces have the opposite sign to the moving side, and
   // moving pieces have the same sign. Multiplying by that invariant
   // sign avoids abs expansion in the hot move generation loops.
