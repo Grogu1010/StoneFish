@@ -185,6 +185,22 @@ if(old['wasm_v61_search.cjs']){
   // Fast direct evaluator uses the same scoring terms, but only keep if
   // exact search parity succeeds with the old search control flow.
   buildVariant('typed bitboards and new evaluator, old search',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
+  // Bisect the one-node divergence: preserve the released SEE direction
+  // order and the entire original final legality check.
+  const seeA=newMovegen.indexOf("  b.addFunc('seeCapture'");
+  const seeB=oldMovegen.indexOf("  b.addFunc('seeCapture'");
+  const oldSeeTyped=newMovegen.slice(0,seeA)+oldMovegen.slice(seeB);
+  const oldK=oldMovegen.indexOf("d.set('kIdx',",oldMovegen.indexOf("b.addFunc('makeMove'"));
+  const newK=newMovegen.indexOf("d.set('kIdx',",newMovegen.indexOf("b.addFunc('makeMove'"));
+  const tail="\n  // 9. makeNullMove";
+  const restoredLegality=newMovegen.slice(0,newK)+oldMovegen.slice(oldK,oldMovegen.indexOf(tail,oldK))+newMovegen.slice(newMovegen.indexOf(tail,newK));
+  const restored=restoredLegality.replace("['oppSliders', T_I64]","['oppSliders', T_I64], ['oppNp', T_I64]");
+  buildVariant('typed bitboards with original SEE',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':oldSeeTyped});
+  buildVariant('typed bitboards with original legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restored});
+  const restoredSee=restored.slice(0,restored.indexOf("  b.addFunc('seeCapture'"))+oldMovegen.slice(seeB);
+  buildVariant('typed bitboards with original SEE and legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restoredSee});
+  buildVariant('typed bitboards and new evaluation with original SEE and legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restoredSee,'wasm_armx15_eval.cjs':newEval});
+
 
   // Alternative: keep branchless score comparisons on small move lists.
   const branchless=exactSearch.replace("    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [\n      d.set('bestSc', d.get('sc')),\n      d.set('bestPtr', d.get('p'))\n    ])","    d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),\n    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),\n    d.set('bestPtr', d.select(d.get('p'), d.get('bestPtr'), d.get('better')))");
