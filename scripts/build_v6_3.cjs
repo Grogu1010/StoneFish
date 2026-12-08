@@ -6,7 +6,7 @@ const {execFileSync} = require('node:child_process');
 const os = require('node:os');
 let bytes = buildArmx15WasmBytes(true);
 if (process.env.WASM_OPT) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'ultra-rank-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'stonefish-v63-'));
   try {
     const input = path.join(tmp,'in.wasm'), output = path.join(tmp,'out.wasm');
     fs.writeFileSync(input,bytes);
@@ -14,10 +14,10 @@ if (process.env.WASM_OPT) {
     bytes = fs.readFileSync(output);
   } finally { fs.rmSync(tmp,{recursive:true,force:true}); }
 }
-if (!WebAssembly.validate(bytes)) throw Error('Invalid experimental WASM');
+if (!WebAssembly.validate(bytes)) throw Error('Invalid v6.3 WASM');
 const model = path.join(__dirname,'../models/v6_3.js');
 const original = fs.readFileSync(model,'utf8');
 const marker = /\/\* __WASM_B64_START__ \*\/ '[^']*'/;
 if (!marker.test(original)) throw Error('Missing v6.3 binary marker');
 fs.writeFileSync(model,original.replace(marker,"/* __WASM_B64_START__ */ '"+Buffer.from(bytes).toString('base64')+"'"));
-console.log('Compiled shared rank-root test kernel:',bytes.length,'bytes');
+console.log('Compiled Stonefish v6.3 kernel:',bytes.length,'bytes');
