@@ -96,9 +96,9 @@ function releasedFoundation(saved,old,block,transplant){
   function reuseFoldedIndex(src){
     for(const name of ['qsearch','alphaBeta']){
       const [a,b]=block(src,name);
-      const block=src.slice(a,b);
-      const next=block.replaceAll("h.evalCacheIdx()","d.and(d.get('ttIdx'),d.i32(M.EVAL_CACHE_MASK))");
-      if(next===block)throw Error('missing cache index in '+name);
+      const body=src.slice(a,b);
+      const next=body.replaceAll("h.evalCacheIdx()","d.and(d.get('ttIdx'),d.i32(M.EVAL_CACHE_MASK))");
+      if(next===body)throw Error('missing cache index in '+name);
       src=src.slice(0,a)+next+src.slice(b);
     }
     return src;
