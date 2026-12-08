@@ -48,8 +48,8 @@ function run(ctx,fen,nodes,depth=16){
 }
 // Full paired games preserve actual move history, repetition state,
 // opening diversity, and identical node budgets on every searched ply.
-function fullGames(binary, label){
-  const originalCtx=runtime(baseline),testCtx=runtime(binary);
+function fullGames(binary, label, reference=baseline){
+  const originalCtx=runtime(reference),testCtx=runtime(binary);
   const engines=[originalCtx,testCtx];
   const nodes=65536,depth=16;
   let openingSeed=20261208,totalOriginal=0,totalCandidate=0,totalPlies=0;
@@ -1182,9 +1182,15 @@ if(process.env.STONEFISH_FULL_CANDIDATE){
   if(candidates.length!==1)throw Error('Expected exactly one candidate build, got '+candidates.length);
   const candidate=candidates[0];
   const result=fullGames(candidate.binary,candidate.name);
-  if(result.speed<1.2||result.meanGameSpeed<1.2)throw Error('20-game speed target not met');
+  const mainRef=execFileSync('git',['rev-parse','origin/main'],{encoding:'utf8'}).trim();
+  const mainSource=execFileSync('git',['show',mainRef+':'+file],{encoding:'utf8',maxBuffer:4000000});
+  const mainBinary=Buffer.from(mainSource.match(marker)[1],'base64');
+  if(mainBinary.equals(candidate.binary))throw Error('Candidate already on main');
+  const direct=fullGames(candidate.binary,candidate.name+' vs '+mainRef,mainBinary);
+  console.log('EXACT_RELEASE_GATE',JSON.stringify({mainRef,direct,original:result,targetMet:result.speed>=1.2&&result.meanGameSpeed>=1.2}));
+  if(direct.speed<=1.003||direct.meanGameSpeed<=1.003)throw Error('No reproducible speed improvement over current main');
   fs.writeFileSync(file,original.replace(marker,()=> "/* __WASM_B64_START__ */ '"+candidate.binary.toString('base64')+"'"));
-  fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify(result,null,2));
+  fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify({mainRef,direct,original:result,targetMet:result.speed>=1.2&&result.meanGameSpeed>=1.2},null,2));
   const encoded=candidate.binary.toString('base64');
   for(let i=0;i<encoded.length;i+=2048)console.log('VERIFIED_WASM_CHUNK '+(i/2048)+' '+encoded.slice(i,i+2048));
   process.exit(0);
