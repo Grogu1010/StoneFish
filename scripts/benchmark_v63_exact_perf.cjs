@@ -199,6 +199,30 @@ if(old['wasm_v61_search.cjs']){
     maskMob=maskMob.slice(0,loopStart)+"            d.set('threat',d.i64_ne(d.i64_and(d.gget('"+opposite+"'),h.ld64A(M."+table+",d.get('sq'))),d.i64(0n))),\n"+maskMob.slice(loopEnd);
   }
   buildVariant('combined with exact outpost bit masks',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_armx15_eval.cjs':maskMob});
+  // Maintain auxiliary typed masks without replacing any released
+  // make/unmake control flow, hash updates, or legality checks. The same
+  // XOR update is applied in either direction, including promotions.
+  const toggleType=(side,p,mask)=>"d.if_(d.and(d.ge("+p+",d.i32(2)),d.le("+p+",d.i32(5))), ["+
+    "d.if_(d.le("+p+",d.i32(3)), [d.if_(d.eq("+p+",d.i32(2)),[d.gset('"+side+"Knights',d.i64_xor(d.gget('"+side+"Knights'),"+mask+"))],[d.gset('"+side+"Bishops',d.i64_xor(d.gget('"+side+"Bishops'),"+mask+"))])],"+
+    "[d.if_(d.eq("+p+",d.i32(4)),[d.gset('"+side+"Rooks',d.i64_xor(d.gget('"+side+"Rooks'),"+mask+"))],[d.gset('"+side+"Queens',d.i64_xor(d.gget('"+side+"Queens'),"+mask+"))])])])";
+  const auxSource="  b.addFunc('updateTypedMasks', [['from',T_I32],['to',T_I32],['piece',T_I32],['promo',T_I32],['flags',T_I32],['us',T_I32],['cap',T_I32]], T_VOID, [['moveBits',T_I64],['toBit',T_I64],['rookBits',T_I64],['ct',T_I32]], () => d.seq(\n"+
+    "    d.set('toBit',d.bit64(d.get('to'))), d.set('moveBits',d.i64_or(d.bit64(d.get('from')),d.get('toBit'))), d.set('ct',d.abs32(d.get('cap'))),\n"+
+    "    d.if_(d.eq(d.get('us'),d.i32(1)), ["+toggleType('w',"d.get('piece')","d.get('moveBits')")+","+toggleType('w',"d.get('promo')","d.get('toBit')")+","+toggleType('b',"d.get('ct')","d.get('toBit')")+"], ["+toggleType('b',"d.get('piece')","d.get('moveBits')")+","+toggleType('b',"d.get('promo')","d.get('toBit')")+","+toggleType('w',"d.get('ct')","d.get('toBit')")+"]),\n"+
+    "    d.if_(d.and(d.get('flags'),d.i32(12)), [d.set('rookBits',d.ifVal(d.and(d.get('flags'),d.i32(4)),T_I64,d.i64_or(d.bit64(d.add(d.get('to'),d.i32(1))),d.bit64(d.sub(d.get('to'),d.i32(1)))),d.i64_or(d.bit64(d.sub(d.get('to'),d.i32(2))),d.bit64(d.add(d.get('to'),d.i32(1)))))), d.if_(d.eq(d.get('us'),d.i32(1)),[d.gset('wRooks',d.i64_xor(d.gget('wRooks'),d.get('rookBits')))],[d.gset('bRooks',d.i64_xor(d.gget('bRooks'),d.get('rookBits')))])])\n"+
+    "  ));\n";
+  const auxCall="    d.call('updateTypedMasks',d.get('from'),d.get('to'),d.get('piece'),d.get('promo'),d.get('flags'),d.get('us'),d.get('capPiece')),\n";
+  let auxMove=combined.replace("  require('./wasm_magic.cjs').registerMagicTables(b);","  require('./wasm_magic.cjs').registerMagicTables(b);\n"+auxSource);
+  const auxMake=auxMove.indexOf("b.addFunc('makeMove'");
+  const auxMakeAt=auxMove.indexOf("    d.set('capPiece', h.getBoard(d.get('to'))),\n",auxMake)+"    d.set('capPiece', h.getBoard(d.get('to'))),\n".length;
+  const auxUnmake=auxMove.indexOf("b.addFunc('unmakeMove'");
+  const auxUnmakeAt=auxMove.indexOf("    d.set('capPiece', h.ld8sA(M.undoCap, d.get('ply'))),\n",auxUnmake)+"    d.set('capPiece', h.ld8sA(M.undoCap, d.get('ply'))),\n".length;
+  if(auxMakeAt<auxMake||auxUnmakeAt<auxUnmake)throw Error('typed mask hooks missing');
+  for(const pos of [auxMakeAt,auxUnmakeAt].sort((a,b)=>b-a))auxMove=auxMove.slice(0,pos)+auxCall+auxMove.slice(pos);
+  const auxSearch=transplant(oldSearch,newSearch,'preparePosition');
+  buildVariant('original move semantics with auxiliary typed evaluation',{...pawnBase,'wasm_v61_movegen.cjs':auxMove,'wasm_v61_search.cjs':auxSearch,'wasm_armx15_eval.cjs':newEval});
+  const auxAttack=transplant(auxMove,newMovegen,'isSquareAttacked');
+  buildVariant('original move semantics with auxiliary typed attack and evaluation',{...pawnBase,'wasm_v61_movegen.cjs':auxAttack,'wasm_v61_search.cjs':auxSearch,'wasm_armx15_eval.cjs':newEval});
+
   // Reconstruct typed bitboards from the authoritative mailbox only at
   // full evaluation. This isolates the newer evaluator from the typed
   // make/unmake implementation which failed the exact-work gate.
