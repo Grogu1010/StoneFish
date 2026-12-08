@@ -347,6 +347,22 @@ else{
   const result={name:best.name,initialSpeed:best.speed,confirmationSpeed:speed,matched:best.count+fens.length};
   console.log('CONFIRMATION',JSON.stringify(result));
   if(best.speed<=1 || speed<=1)throw Error('No repeatable speed increase');
+  execFileSync('git',['fetch','--depth=1','origin','main'],{stdio:'pipe'});
+  const mainSource=execFileSync('git',['show','FETCH_HEAD:'+file],{encoding:'utf8',maxBuffer:4000000});
+  const mainBinary=Buffer.from(mainSource.match(marker)[1],'base64');
+  if(mainBinary.equals(best.binary)){console.log('CURRENT_MAIN identical');process.exit(0);}
+  const mainCtx=runtime(mainBinary);
+  for(const fen of fens.slice(0,3)){run(mainCtx,fen,65536);run(ctx,fen,65536);}
+  let mt=0,nt=0;
+  for(let round=0;round<2;round++)for(let i=0;i<fens.length;i++){
+    let a,b;
+    if((round+i)%2){a=run(mainCtx,fens[i],393216);b=run(ctx,fens[i],393216);}
+    else{b=run(ctx,fens[i],393216);a=run(mainCtx,fens[i],393216);}
+    if(a.signature!==b.signature)throw Error('Current main parity mismatch '+fens[i]);
+    mt+=a.elapsed;nt+=b.elapsed;
+  }
+  console.log('CURRENT_MAIN',JSON.stringify({speed:mt/nt,matched:fens.length*2}));
+  if(mt/nt<=1.003)throw Error('No measured improvement over current main');
   fs.writeFileSync(file,original.replace(marker,()=> "/* __WASM_B64_START__ */ '"+best.binary.toString('base64')+"'"));
   fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify(result,null,2));
   const encoded=best.binary.toString('base64');
