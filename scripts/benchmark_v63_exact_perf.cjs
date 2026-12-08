@@ -565,6 +565,28 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Quiet moves perform four independent PST loads. Precombine the
+  // immutable per-piece values into adjacent i32 pairs for locality.
+  // Preserve all values and the exact signed arithmetic.
+  const packedPstBase=0x64000;
+  const layoutPst=pawnBase['wasm_v61_layout.cjs']??current['wasm_v61_layout.cjs'];
+  const pstInit=newSearch.indexOf("b.addFunc('preparePosition'");
+  const pstPrepEnd=newSearch.indexOf("\n  b.addFunc('",pstInit+10);
+  // Read the existing JS-populated tables during preparePosition,
+  // never assume the values or change the tables visible to JS.
+  const prepareAnchor="b.addFunc('preparePosition'";
+  const pp=qfast.indexOf(prepareAnchor);
+  const seq=qfast.indexOf("() => d.seq(",pp);
+  if(pp>=0&&seq>=0){
+    const loc=qfast.lastIndexOf("]",seq);
+    const preparePrefix=qfast.slice(pp,seq);
+    if(loc>pp&&preparePrefix.includes("T_I32")){
+      const prepared=qfast.slice(0,loc)+", ['pstIndex', T_I32]"+qfast.slice(loc,seq)+"() => d.seq(\n    d.for_('pstIndex',d.i32(0),d.lt(d.get('pstIndex'),d.i32(448)),d.add(d.get('pstIndex'),d.i32(1)),\n      d.st32(d.addNoWrap(d.i32("+packedPstBase+"),d.shl(d.get('pstIndex'),d.i32(3))),h.ld32A(M.MG_PST,d.get('pstIndex')),0),\n      d.st32(d.addNoWrap(d.i32("+packedPstBase+"),d.shl(d.get('pstIndex'),d.i32(3))),h.ld32A(M.EG_PST,d.get('pstIndex')),4)),\n"+qfast.slice(seq+"() => d.seq(".length);
+      const packedMove=quietKing.replace(/h\.ld32A\(M\.(MG|EG)_PST, d\.get\('(pFrom|pTo)'\)\)/g,(_,kind,v)=>"d.ld32(d.addNoWrap(d.i32("+packedPstBase+"),d.shl(d.get('"+v+"'),d.i32(3))),"+(kind==='MG'?0:4)+")");
+      if(packedMove!==quietKing)buildVariant('corrected typed stack quiet king with pins packed PST',{...pinFoundation,'wasm_v61_search.cjs':prepared,'wasm_v61_movegen.cjs':packedMove},['-O3']);
+    }
+  }
+
   // Compare two path hashes per iteration without changing repetition
   // counts or the historical position boundary. A repeated position
   // is still recognised at precisely the same node.
