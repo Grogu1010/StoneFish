@@ -301,6 +301,26 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed bitboards original evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
   buildVariant('corrected typed bitboards new evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   const typedOpts={...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval};
+  // Ordinary unmake always relocates the moving piece from an occupied
+  // destination to its empty origin; one XOR mask replaces set/clear.
+  // Keep special moves and all capture-restoration logic unchanged.
+  const unA=newMovegen.indexOf("  b.addFunc('unmakeMove'");
+  const unB=newMovegen.indexOf("  // 7. makeSpecialMove",unA);
+  let undoXor=newMovegen.slice(unA,unB);
+  undoXor=undoXor.replace("['fromBit', T_I64], ['toBit', T_I64]","['fromBit', T_I64], ['toBit', T_I64], ['undoDelta', T_I64]");
+  const insertUndo="    h.setBoard(d.get('to'), d.get('capPiece')),";
+  if(!undoXor.includes(insertUndo))throw Error('undo anchor missing');
+  undoXor=undoXor.replace(insertUndo,insertUndo+"\n    d.set('undoDelta',d.i64_or(d.get('fromBit'),d.get('toBit'))),");
+  for(const side of ['w','b']){
+    for(const type of ['Pawns','NonPawn']){
+      const name=side+type;
+      undoXor=undoXor.replace("swapBit64('"+name+"', d.get('fromBit'), d.get('toBit'))","d.gset('"+name+"',d.i64_xor(d.gget('"+name+"'),d.get('undoDelta')))");
+    }
+    undoXor=undoXor.replace("swapPieceTypeBB("+(side==='w')+", d.get('piece'), d.get('fromBit'), d.get('toBit'))","togglePieceTypeBB("+(side==='w')+",d.get('piece'),d.get('undoDelta'))");
+  }
+  const xorMovegen=newMovegen.slice(0,unA)+undoXor+newMovegen.slice(unB);
+  buildVariant('corrected typed exact XOR unmake',{...typedOpts,'wasm_v61_movegen.cjs':xorMovegen});
+
   // Reuse the from-square Zobrist key already loaded for the main hash.
   const reuseHash=newMovegen
     .replace("['hKey', T_I64], ['changedSquares', T_I64]","['hKey', T_I64], ['fromKey', T_I64], ['changedSquares', T_I64]")
