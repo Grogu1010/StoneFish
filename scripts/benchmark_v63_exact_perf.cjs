@@ -732,6 +732,44 @@ if(old['wasm_v61_search.cjs']){
     return src.slice(0,start)+body+src.slice(end);
   }
   const streamlinedEval=streamlineEval(pinEval);
+  // Skip empty side mobility loops and pin calculation only when
+  // their contributions are provably zero. No new evaluation terms.
+  function skipEmptyEvaluation(src){
+    const [ma,mb]=functionBlock(src,'evaluateMobility');
+    let mobility=src.slice(ma,mb);
+    const w=mobility.indexOf("    // White pieces (specialized");
+    const b=mobility.indexOf("    // Black pieces",w);
+    const k=mobility.indexOf("    // King safety danger",b);
+    if(w<0||b<w||k<b)throw Error('mobility guard anchors');
+    mobility=mobility.slice(0,w)+"    d.if_(d.i64_ne(d.gget('wNonPawn'),d.i64(0n)),[\n"+mobility.slice(w,b)+"    ]),\n"+
+      "    d.if_(d.i64_ne(d.gget('bNonPawn'),d.i64(0n)),[\n"+mobility.slice(b,k)+"    ]),\n"+mobility.slice(k);
+    src=src.slice(0,ma)+mobility+src.slice(mb);
+    const [ea,eb]=functionBlock(src,'evaluateMiss');
+    let evalBody=src.slice(ea,eb);
+    const p=evalBody.indexOf("      d.call('evaluatePins',");
+    const q=evalBody.indexOf("      d.call('evaluateMobility',",p);
+    if(p<0||q<=p)throw Error('pin guard anchors');
+    const sliderBits=['wBishops','wRooks','wQueens','bBishops','bRooks','bQueens'].map(x=>"d.gget('"+x+"')").reduce((a,b)=>"d.i64_or("+a+","+b+")");
+    evalBody=evalBody.slice(0,p)+"      d.if_(d.i64_ne("+sliderBits+",d.i64(0n)),[\n"+evalBody.slice(p,q)+"      ]),\n"+evalBody.slice(q);
+    return src.slice(0,ea)+evalBody+src.slice(eb);
+  }
+  const emptyEval=skipEmptyEvaluation(streamlinedEval);
+  buildVariant('corrected typed endgame skip empty evaluation',{...pinFoundation,'wasm_v61_search.cjs':repRoot,'wasm_armx15_eval.cjs':emptyEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  buildVariant('corrected typed endgame skip empty evaluation compact',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_armx15_eval.cjs':emptyEval,'wasm_v61_movegen.cjs':quietKing},['-Os']);
+  // Keep root-history metadata in a native global instead of loading
+  // it from linear memory on every repetition query.
+  const globalRepLayout=current['wasm_v61_layout.cjs'].replace("['exactRepetition', 0]","['rootHasDouble', 0], ['exactRepetition', 0]");
+  function globalRep(src){
+    return src.replaceAll("d.ld32(d.i32(406280),0)","d.gget('rootHasDouble')")
+      .replaceAll("d.st32(d.i32(406280),d.i32(0),0)","d.gset('rootHasDouble',d.i32(0))")
+      .replaceAll("d.st32(d.i32(406280),d.i32(1),0)","d.gset('rootHasDouble',d.i32(1))");
+  }
+  const globalRootSearch=globalRep(repRoot);
+  if(globalRootSearch!==repRoot&&globalRepLayout.includes("rootHasDouble")){
+    buildVariant('corrected typed endgame global repetition flag',{...pinFoundation,'wasm_v61_layout.cjs':globalRepLayout,'wasm_v61_search.cjs':globalRootSearch,'wasm_armx15_eval.cjs':emptyEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+    buildVariant('corrected typed endgame global repetition compiler',{...pinFoundation,'wasm_v61_layout.cjs':globalRepLayout,'wasm_v61_search.cjs':globalRootSearch,'wasm_armx15_eval.cjs':emptyEval,'wasm_v61_movegen.cjs':quietKing},['-O4','--converge']);
+  }
+
   buildVariant('corrected typed endgame streamline native evaluator',{...pinFoundation,'wasm_v61_search.cjs':repRoot,'wasm_armx15_eval.cjs':streamlinedEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
   buildVariant('corrected typed endgame streamline evaluator combined',{...pinFoundation,'wasm_v61_search.cjs':rootRepetitionFast(combinedEndSearch),'wasm_armx15_eval.cjs':streamlinedEval,'wasm_v61_movegen.cjs':quietKing},['-O3']);
 
