@@ -386,6 +386,26 @@ if(old['wasm_v61_search.cjs']){
   // Retest each inexpensive exact optimization on the actual released
   // qsearch/O3 foundation rather than on the earlier O4 foundation.
   const releaseOpts={...typedOpts,'wasm_v61_search.cjs':qfast};
+  // Quiet king relocations have the same net piece-square and hash
+  // updates as other quiet moves, plus the original king/castling state.
+  const quietStart=newMovegen.indexOf("    d.if_(d.and(d.and(d.eqz(d.get('capPiece')), d.lt(d.get('piece'), d.i32(6))),");
+  const quietEnd=newMovegen.indexOf("      h.st8A(M.undoCap, d.get('ply'), d.i32(0)),",quietStart);
+  if(quietStart>=0&&quietEnd>quietStart){
+    let quiet=newMovegen.slice(quietStart,quietEnd);
+    quiet=quiet.replace("d.and(d.and(d.eqz(d.get('capPiece')), d.lt(d.get('piece'), d.i32(6))),","d.and(d.eqz(d.get('capPiece')),");
+    for(const side of ['w','b']){
+      const sideBool=side==='w'?'true':'false';
+      const mask=side==='w'?3:12;
+      const king=side==='w'?'wk':'bk';
+      const original="          d.gset('"+side+"NonPawn', d.i64_xor(d.gget('"+side+"NonPawn'), d.get('changedSquares'))),\n          togglePieceTypeBB("+sideBool+", d.get('piece'), d.get('changedSquares'))";
+      const replacement="          d.if_(d.lt(d.get('piece'),d.i32(6)), [\n"+original+"\n          ], [d.gset('"+king+"',d.get('to')),d.gset('castling',d.and(d.gget('castling'),d.i32(~"+mask+")))])";
+      if(!quiet.includes(original))throw Error('quiet king anchor '+side);
+      quiet=quiet.replace(original,replacement);
+    }
+    const quietKing=newMovegen.slice(0,quietStart)+quiet+newMovegen.slice(quietEnd);
+    buildVariant('corrected typed release quiet king fast path',{...releaseOpts,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  }
+
   // Typed bitboards encode the home-square piece identity already;
   // compute these four counts without re-reading mailbox bytes.
   let homeEval=newEval;
