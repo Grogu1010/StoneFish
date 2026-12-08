@@ -1,0 +1,26 @@
+name: v6.3 exact performance experiment
+on:
+  push:
+    branches: ['perf/v63-exact-20-percent']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen 132
+        run: npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
+      - name: Compare exact fixed work
+        run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: v63-verified-candidate
+          path: |
+            models/v6_3.js
+            /tmp/stonefish-result.json
