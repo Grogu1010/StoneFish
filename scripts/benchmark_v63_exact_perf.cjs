@@ -301,6 +301,22 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed bitboards original evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
   buildVariant('corrected typed bitboards new evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   const typedOpts={...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval};
+  // Filter pin candidates by piece-specific ray geometry before scanning;
+  // keep the same ascending candidate order and original scoring checks.
+  let pinEval=newEval;
+  for(const side of ['w','b']){
+    const attacker=side==='w'?'b':'w';
+    const king=side==='w'?'wkf0':'bkf0';
+    const queen=side+'QueenSq';
+    const ray=(type)=>"d.i64_or(h.ld64A(M."+type+", d.get('"+king+"')),d.ifVal(d.ge(d.get('"+queen+"'),d.i32(0)),T_I64,h.ld64A(M."+type+",d.get('"+queen+"')),d.i64(0n)))";
+    const legal="d.i64_or(d.i64_and("+ray('DIAG_MASK')+",d.i64_or(d.gget('"+attacker+"Bishops'),d.gget('"+attacker+"Queens'))),d.i64_and("+ray('ORTH_MASK')+",d.i64_or(d.gget('"+attacker+"Rooks'),d.gget('"+attacker+"Queens'))))";
+    const anchor="    d.set('candidates', d.i64_and(d.i64_or(d.get('kingRay'), d.get('queenRay')), d.get('available'))),";
+    const at=pinEval.indexOf(anchor,pinEval.indexOf("    d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('"+king+"')))"));
+    if(at<0)throw Error('pin anchor missing');
+    pinEval=pinEval.slice(0,at)+"    d.set('candidates',d.i64_and("+legal+",d.get('available'))),"+pinEval.slice(at+anchor.length);
+  }
+  buildVariant('corrected typed exact pin geometry',{...typedOpts,'wasm_armx15_eval.cjs':pinEval});
+  buildVariant('corrected typed exact pin geometry O3',{...typedOpts,'wasm_armx15_eval.cjs':pinEval},['-O3']);
   const qfast=hybrid.replace("d.set('standPat', d.call('evaluate'))","d.set('standPat', d.call('evaluateMiss', d.get('ePtr')))");
   buildVariant('corrected typed qsearch cache fast path',{...typedOpts,'wasm_v61_search.cjs':qfast});
   buildVariant('corrected typed picker and qsearch',{...typedOpts,'wasm_v61_search.cjs':typedSearch});
