@@ -529,6 +529,8 @@
     let lastFullDepth = 0;
     let secondBestGap = 0;
     let ultraStableFullIterations = 0;
+    let ultraLastFullWork = 0;
+    let ultraPreviousFullWork = 0;
 
     for (let depth = 1; depth <= targetDepth; depth += 1) {
       const curNodes = W.getNodeCount();
@@ -543,6 +545,42 @@
         && secondBestGap >= 135 && Math.abs(prevScore - prevPrevScore) < 20
         && Math.abs(prevScore) < MATE_BOUND) {
         break;
+      }
+
+      // When a full next iteration is unlikely to fit, use its remaining
+      // budget to verify the leader and strongest alternatives instead
+      // of spending every node on a doomed incomplete iteration.
+      // This is a search-evidence decision, never a lower depth cap.
+      if (ultraPlan && !ultraPlan.fullRootReview && ultraStableFullIterations >= 2
+        && lastFullDepth >= 7 && lastFullDepth === depth - 1
+        && secondBestGap >= 80 && prevScore >= -15 && Math.abs(prevScore) < MATE_BOUND
+        && Math.abs(prevScore - prevPrevScore) <= 20 && ultraLastFullWork > 0
+        && memI32[rootMoveBase] === bestMove) {
+        const remaining = Math.min(hardNodeLimit - curNodes,
+          fixedWork ? hardNodeLimit - curNodes : Math.floor((searchDeadline - performance.now()) * estNodesPerMs));
+        const growth = Math.max(1.5, Math.min(4, ultraLastFullWork / Math.max(1, ultraPreviousFullWork)));
+        if (remaining >= 4096 && ultraLastFullWork * growth > remaining * 1.15) {
+          const floor = prevScore - 30;
+          const proofLimit = Math.min(hardNodeLimit, curNodes + Math.max(2048, remaining >>> 1));
+          const leader = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
+          if (leader >= floor) {
+            let challenged = false;
+            const reviewCount = Math.min(rootLen, 3);
+            for (let i = 1; i < reviewCount; i += 1) {
+              const used = W.getNodeCount();
+              const left = curNodes + remaining - used;
+              if (left < 1024) { challenged = true; break; }
+              const limit = Math.min(hardNodeLimit, used + Math.max(1024, Math.floor(left / (reviewCount - i))));
+              const other = W.evalCandidate(i, depth - 1, -floor - 1, -floor, limit);
+              if (other <= -INF || other > floor) { challenged = true; break; }
+            }
+            if (!challenged) {
+              completedDepth = depth;
+              scoreFloor = floor;
+              break;
+            }
+          }
+        }
       }
 
       let alpha = -INF;
@@ -594,6 +632,7 @@
           continue;
         }
       }
+      const ultraIterationStart = ultraPlan ? W.getNodeCount() : 0;
       let iterBestMove = bestMove;
       let iterBestScore = -INF;
       let iterSecondScore = -INF;
@@ -660,6 +699,8 @@
       if (aborted) break;
 
       if (ultraPlan) {
+        ultraPreviousFullWork = ultraLastFullWork;
+        ultraLastFullWork = W.getNodeCount() - ultraIterationStart;
         ultraStableFullIterations = iterBestMove === bestMove && Math.abs(iterBestScore - prevScore) <= 18
           ? ultraStableFullIterations + 1 : 0;
       }
