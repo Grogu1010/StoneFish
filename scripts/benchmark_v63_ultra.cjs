@@ -4,7 +4,7 @@ const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
 const {createHash}=require('node:crypto');
-const prior=process.env.STONEFISH_PRIOR || '12700eec1c6db16d6fb51c5321ed03a2058423e3';
+const prior=process.env.STONEFISH_PRIOR || '25f2e0ad836f70fd4910da951d96a182ff5886e2';
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
 function source(ref,path){return ref?execFileSync('git',['show',ref+':'+path],{encoding:'utf8',maxBuffer:8000000}):fs.readFileSync(path,'utf8');}
