@@ -180,6 +180,7 @@ if(undoLoads!==15||undoStores<17||/h\.(ld|st)\w+A\(M\.undo/.test(movegen))throw 
 console.log('ULTRA_UNDO_LAYOUT',JSON.stringify({undoLoads,undoStores,recordBytes:64}));
 evaluation=require('./wasm_ultra_pins.cjs').streamlinePins(evaluation,block);
 search=require('./wasm_ultra_root_order.cjs').applyRootOrdering(search,block);
+search=require('./wasm_ultra_qfilter.cjs').fastCaptureFilter(search,block);
 const opts={'wasm_v61_search.cjs':search,'wasm_v61_movegen.cjs':movegen,'wasm_armx15_eval.cjs':evaluation,'build_v6_1_armx15_wasm.cjs':old('build_v6_1_armx15_wasm.cjs'),'build_v6_1_wasm.cjs':old('build_v6_1_wasm.cjs')};
 let binary;
 try{
