@@ -142,6 +142,34 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // Use exact first-blocker masks for static exchange, keeping ray order.
+  function seeSlider(kind,first,last,piece){
+    const mask=kind==='bishop'?'DIAG_MASK':'ORTH_MASK';
+    const local=kind==='bishop'?'bs':'rs';
+    const guard=kind==='bishop'?"d.i32(1)":"d.gt(d.get('bestType'), d.i32(4))";
+    return "          d.if_(d.and("+guard+",d.i64_ne(d.i64_and(h.ld64A(M."+mask+",d.get('to')),d.get('np')),d.i64(0n))),[\n"+
+      "            d.set('"+local+"',d.mul(d.get('curSide'),d.i32("+piece+"))),\n"+
+      "            d.set('nMask',d.i64_and(d.call('"+kind+"Attacks',d.get('to'),d.get('occ')),d.get('np'))),\n"+
+      "            d.for_('dir',d.i32("+first+"),d.and(d.lt(d.get('dir'),d.i32("+last+")),d.gt(d.get('bestType'),d.i32("+piece+"))),d.add(d.get('dir'),d.i32(1)),\n"+
+      "              d.set('ray',d.i64_and(d.get('nMask'),h.ld64A(M.RAY_BB,d.or(d.shl(d.get('dir'),d.i32(6)),d.get('to'))))),\n"+
+      "              d.if_(d.i64_ne(d.get('ray'),d.i64(0n)),[\n"+
+      "                d.set('sq',d.ctz64(d.get('ray'))),d.set('p',h.getBoard(d.get('sq'))),\n"+
+      "                d.if_(d.eq(d.get('p'),d.get('"+local+"')),[d.set('bestSq',d.get('sq')),d.set('bestType',d.i32("+piece+"))],[\n"+
+      "                  d.if_(d.and(d.eq(d.get('p'),d.get('qs')),d.lt(d.i32(5),d.get('bestType'))),[d.set('bestSq',d.get('sq')),d.set('bestType',d.i32(5))])\n"+
+      "                ])\n"+
+      "              ])\n"+
+      "            )\n"+
+      "          ]),\n";
+  }
+  const seeStart=combined.indexOf("  b.addFunc('seeCapture'");
+  const rayStart=combined.indexOf("          d.if_(d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.DIAG_MASK",seeStart);
+  const rayEnd=combined.indexOf("          d.if_(d.eq(d.get('bestType'), d.i32(7))",rayStart);
+  if(seeStart>=0&&rayStart>=0&&rayEnd>=0){
+    const exactSee=combined.slice(0,rayStart)+seeSlider('bishop',0,4,3)+seeSlider('rook',4,8,4)+combined.slice(rayEnd);
+    buildVariant('combined with exact magic static exchange',{...pawnBase,'wasm_v61_movegen.cjs':exactSee});
+    buildVariant('combined magic exchange with reduced inlining',{...pawnBase,'wasm_v61_movegen.cjs':exactSee},['-O3','--one-caller-inline-max-size=0','--flexible-inline-max-size=0']);
+  }
+
   // Preserve the released per-piece mobility loop and replace only the
   // outpost threat scan with the precomputed equivalent pawn mask.
   const mobSource=pawnBase['wasm_armx15_eval.cjs'];
