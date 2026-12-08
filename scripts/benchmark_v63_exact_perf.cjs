@@ -129,7 +129,6 @@ if(old['wasm_v61_search.cjs']){
   const sliderHelper=newMovegen.slice(helperStart,helperEnd);
   let exactGen=magicMovegen.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])exactGen=transplant(exactGen,newMovegen,name);
-  buildVariant('magic pawn and ordered move generation',{...pawnBase,'wasm_v61_movegen.cjs':exactGen});
   // Keep all original search operations and only replace attack boolean queries.
   const attackStart=magicMovegen.indexOf('    // Diagonal sliders',magicMovegen.indexOf("b.addFunc('isSquareAttacked'"));
   const attackEnd=magicMovegen.indexOf('    d.i32(0)',attackStart);
@@ -138,7 +137,6 @@ if(old['wasm_v61_search.cjs']){
     "      d.set('"+type+"', d.mul(d.get('bySide'), d.i32("+mask+"))),\n"+
     "      d.while_(d.eqz(d.i64_eqz(d.get('nMask'))), h.popLsb('nMask','nsq'), d.set('p', h.getBoard(d.get('nsq'))), d.if_(d.or(d.eq(d.get('p'),d.get('"+type+"')),d.eq(d.get('p'),d.get('qs'))),[d.ret(d.i32(1))]))\n    ]),\n";
   const magicAttack=magicMovegen.slice(0,attackStart)+attackSide('bs',3,'bishopAttacks','0xFF00FF00')+attackSide('rs',4,'rookAttacks','0xFFFF0000')+magicMovegen.slice(attackEnd);
-  buildVariant('magic pawn and exact attack queries',{...pawnBase,'wasm_v61_movegen.cjs':magicAttack});
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
@@ -253,21 +251,15 @@ if(old['wasm_v61_search.cjs']){
   const helperD=newSearch.indexOf('function addSearchFuncs(');
   let exactSearch=oldSearch.slice(0,helperA)+newSearch.slice(helperC,helperD)+oldSearch.slice(helperB);
   for(const name of ['pickNextMove','scoreMoves','scoreQuietMoves','hasNonPawnMaterial']) exactSearch=transplant(exactSearch,newSearch,name);
-  buildVariant('magic pawn and exact score picker',{...pawnBase,'wasm_v61_search.cjs':exactSearch});
   // Qsearch's new pointer and transposition-load paths leave its move order intact.
   const optimizedQ=transplant(exactSearch,oldEvalSearch,'qsearch');
-  buildVariant('magic pawn and exact picker plus qsearch',{...pawnBase,'wasm_v61_search.cjs':optimizedQ});
-  buildVariant('combined ordered movegen and exact picker',{...pawnBase,'wasm_v61_search.cjs':optimizedQ,'wasm_v61_movegen.cjs':combined});
   // Maintain piece-type occupancy with the newer move implementation but
   // retain the released evaluation and search policy. Test the complete
   // make/unmake pair, not independent half implementations.
   const typedSearch=transplant(optimizedQ,newSearch,'preparePosition');
-  buildVariant('typed bitboards with original evaluator and exact picker',{...pawnBase,'wasm_v61_search.cjs':typedSearch,'wasm_v61_movegen.cjs':newMovegen});
   // Keep original alpha-beta and qsearch for a second independent variant.
-  buildVariant('typed bitboards with original search and evaluation',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
   // Fast direct evaluator uses the same scoring terms, but only keep if
   // exact search parity succeeds with the old search control flow.
-  buildVariant('typed bitboards and new evaluator, old search',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   // Bisect the one-node divergence: preserve the released SEE direction
   // order and the entire original final legality check.
   const seeA=newMovegen.indexOf("  b.addFunc('seeCapture'");
@@ -278,16 +270,15 @@ if(old['wasm_v61_search.cjs']){
   const tail="\n  // 9. makeNullMove";
   const restoredLegality=newMovegen.slice(0,newK)+oldMovegen.slice(oldK,oldMovegen.indexOf(tail,oldK))+newMovegen.slice(newMovegen.indexOf(tail,newK));
   const restored=restoredLegality.replace("['oppSliders', T_I64]","['oppSliders', T_I64], ['oppNp', T_I64]");
-  buildVariant('typed bitboards with original SEE',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':oldSeeTyped});
-  buildVariant('typed bitboards with original legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restored});
   const restoredSee=restored.slice(0,restored.indexOf("  b.addFunc('seeCapture'"))+oldMovegen.slice(seeB);
-  buildVariant('typed bitboards with original SEE and legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restoredSee});
-  buildVariant('typed bitboards and new evaluation with original SEE and legality',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':restoredSee,'wasm_armx15_eval.cjs':newEval});
+  const typedOldAttack=transplant(restoredSee,magicAttack,'isSquareAttacked');
+  buildVariant('typed bitboards preserving all original attack semantics',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':typedOldAttack});
+  buildVariant('typed evaluation preserving all original attack semantics',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':typedOldAttack,'wasm_armx15_eval.cjs':newEval});
+
 
 
   // Alternative: keep branchless score comparisons on small move lists.
   const branchless=exactSearch.replace("    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [\n      d.set('bestSc', d.get('sc')),\n      d.set('bestPtr', d.get('p'))\n    ])","    d.set('better', d.gt(d.get('sc'), d.get('bestSc'))),\n    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('better'))),\n    d.set('bestPtr', d.select(d.get('p'), d.get('bestPtr'), d.get('better')))");
-  buildVariant('magic pawn and branchless exact score picker',{...pawnBase,'wasm_v61_search.cjs':branchless});
 
 
 
