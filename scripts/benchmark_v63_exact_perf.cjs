@@ -224,7 +224,7 @@ function transplant(target,source,name){
 }
 function buildVariant(name,override,flags=['-O4']){
   const chosen=process.env.STONEFISH_FULL_CANDIDATE;
-  if(chosen ? name!==chosen : !/corrected typed endgame|corrected typed compiler (signed move generation|color specialized attacks|skip zero history decay)/.test(name))return;
+  if(chosen ? name!==chosen : !/corrected typed endgame|corrected typed runtime|corrected typed compiler (signed move generation|color specialized attacks|skip zero history decay)/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -688,28 +688,6 @@ if(old['wasm_v61_search.cjs']){
     "  ));\n"+qfast.slice(drawB);
   buildVariant('corrected typed endgame bitboard material draws',{...pinFoundation,'wasm_v61_search.cjs':drawFast},['-O3']);
 
-  // Compute the exact same mopup king geometry once per square pair,
-  // and store the small signed result in a read-only i16 table.
-  const mopBase=0x66000,mopBytes=[];
-  for(let w=0;w<64;w++)for(let l=0;l<64;l++){
-    const wf=w&7,wr=w>>3,lf=l&7,lr=l>>3;
-    const edge=Math.max(Math.abs(2*lf-7),Math.abs(2*lr-7));
-    const corner=Math.abs(2*lf-7)+Math.abs(2*lr-7);
-    const man=Math.abs(wf-lf)+Math.abs(wr-lr),cheb=Math.max(Math.abs(wf-lf),Math.abs(wr-lr));
-    const score=edge*42+corner*26+(14-man)*26+(7-cheb)*22;
-    mopBytes.push(score&255,(score>>8)&255);
-  }
-  let mopEval=pinEval.replace("function addEvalFuncs(b) {","function addEvalFuncs(b) {\n  b.addDataSegment("+mopBase+",Uint8Array.from("+JSON.stringify(mopBytes)+"));");
-  const mopA=mopEval.indexOf("    d.set('edge',",mopEval.indexOf("b.addFunc('evaluateMopup'"));
-  const mopB=mopEval.indexOf("    d.set('winCount',",mopA);
-  if(mopA>=0&&mopB>mopA){
-    const section=mopEval.slice(mopA,mopB);
-    const cheb=section.split("\n").find(x=>x.includes("d.set('kingCheb'"));
-    if(cheb){
-      mopEval=mopEval.slice(0,mopA)+cheb+"\n    d.set('mop',h.ld16sA("+mopBase+",d.or(d.shl(d.get('winKing'),d.i32(6)),d.get('loseKing')))),\n"+mopEval.slice(mopB);
-      buildVariant('corrected typed endgame mopup table',{...pinFoundation,'wasm_armx15_eval.cjs':mopEval},['-O3']);
-    }
-  }
   // Avoid repeated cache probes on alpha-beta misses as well as qsearch.
   const directEval=qfast.replace("d.set('staticEval', d.call('evaluate'))","d.set('staticEval', d.call('evaluateMiss', d.get('ePtr')))");
   buildVariant('corrected typed endgame direct alpha evaluator',{...pinFoundation,'wasm_v61_search.cjs':directEval},['-O3']);
@@ -799,7 +777,7 @@ if(old['wasm_v61_search.cjs']){
   }
   try{
     const pstDeltas=withPstDeltas(foldedSearch,quietKing);
-    buildVariant('corrected typed endgame precomputed quiet PST deltas',{...pinFoundation,'wasm_v61_layout.cjs':pstDeltaLayout,'wasm_v61_search.cjs':pstDeltas.search,'wasm_v61_movegen.cjs':pstDeltas.movegen},['-O3']);
+    buildVariant('corrected typed runtime quiet PST deltas',{...pinFoundation,'wasm_v61_layout.cjs':pstDeltaLayout,'wasm_v61_search.cjs':pstDeltas.search,'wasm_v61_movegen.cjs':pstDeltas.movegen},['-O3']);
   }catch(e){console.log('SKIP PST delta',e.message);}
 
 
