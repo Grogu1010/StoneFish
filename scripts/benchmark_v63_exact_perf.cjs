@@ -86,6 +86,44 @@ if(process.argv.includes('--verify-main')){
   console.log('VERIFIED_MAIN',JSON.stringify({mainSha,positions:fens.length,matched,baselineMs:bt,candidateMs:ct,speed:bt/ct,roundSpeeds:sample}));
   process.exit(0);
 }
+if(process.argv.includes('--compare-releases')){
+  const refs=['058aa10c51d7051af0fae1c50a7cc3ee71718a41','94c5a5dd78c8e033da58513ec46ea288b43b4102','3c8fe1f08495b09faef93d2b3ea312724f61904b','7be405d87b88e728adbd7605addf8d22bfa0d7c6'];
+  const engines=refs.map(ref=>{
+    execFileSync('git',['fetch','--depth=1','origin',ref],{stdio:'pipe'});
+    const source=execFileSync('git',['show',ref+':'+file],{encoding:'utf8',maxBuffer:4000000});
+    return runtime(Buffer.from(source.match(marker)[1],'base64'));
+  });
+  for(let g=0;g<12;g++){
+    const game=new base.Chess();
+    for(let ply=0;ply<55;ply++){
+      const moves=game.fastMoves();
+      if(!moves.length||game.game_over())break;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      game.fastApply(moves[seed%moves.length]);
+      if(ply>=11&&ply%6===5)fens.push(game.fen());
+    }
+  }
+  for(const ctx of engines)for(const fen of fens.slice(0,6))run(ctx,fen,262144);
+  const times=refs.map(()=>0),rounds=[];
+  for(let round=0;round<3;round++){
+    const rt=refs.map(()=>0),budget=[65536,262144,131072][round];
+    for(let i=0;i<fens.length;i++){
+      const results=refs.map(()=>null);
+      for(let j=0;j<refs.length;j++){
+        const idx=(i+round+j)%refs.length;
+        results[idx]=run(engines[idx],fens[i],budget);
+      }
+      for(let j=0;j<refs.length;j++){
+        if(results[j].signature!==results[0].signature)throw Error('RELEASE MISMATCH '+refs[j]+' '+fens[i]);
+        rt[j]+=results[j].elapsed;
+      }
+    }
+    rt.forEach((v,i)=>times[i]+=v);
+    rounds.push(rt.map(v=>rt[0]/v));
+  }
+  console.log('RELEASE_COMPARISON',JSON.stringify({positions:fens.length,comparisons:fens.length*3,refs,times,speeds:times.map(v=>times[0]/v),rounds}));
+  process.exit(0);
+}
 const candidates=[];
 fs.writeFileSync('/tmp/stonefish-base.wasm',baseline);
 const opt=process.argv[2];
