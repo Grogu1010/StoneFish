@@ -24,3 +24,15 @@ jobs:
           path: |
             models/v6_3.js
             /tmp/stonefish-result.json
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sample release hot paths
+        run: |
+          node --prof --no-logfile-per-isolate --logfile=/tmp/stonefish-profile.log scripts/benchmark_v63_exact_perf.cjs --profile
+          node --prof-process /tmp/stonefish-profile.log | head -n 120
