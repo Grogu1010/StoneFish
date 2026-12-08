@@ -7,11 +7,19 @@ const prior='3eb2fcb36677f1747fe3de3e6b3d72b297659a13';
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
 function source(ref,path){return ref?execFileSync('git',['show',ref+':'+path],{encoding:'utf8',maxBuffer:8000000}):fs.readFileSync(path,'utf8');}
+const exactOnly=process.argv.includes('--exact-only');
 function engine(ref){
   const ctx=vm.createContext({console,performance,Buffer,atob,TextEncoder,TextDecoder});
   for(const path of paths){
     if(!ref&&path==='models/v6_3.js')vm.runInContext(source(null,'ARMX/ARMX_1_5_Ultra.js'),ctx);
-    vm.runInContext(source(ref,path),ctx,{filename:path});
+    let code=source(ref,path);
+    if(exactOnly&&!ref&&path==='models/v6_3.js'){
+      // Isolate the setup optimisation from changed aspiration and
+      // leader verification. All search parameters retain old values.
+      code=code.replace(/ultraPlan: \(position, packedPhase, score\) => scope\.ARMX_1_5_ULTRA\.plan\(position, \{ phase: packedPhase & 255, pieces: packedPhase >>> 8 \}, score\)/,
+        "ultraPlan: (_position, _phase, score) => ({drawRecovery:score < -65 ? -35 : 0})");
+    }
+    vm.runInContext(code,ctx,{filename:path});
   }
   vm.runInContext('globalThis.Chess=Chess;',ctx);
   return ctx;
@@ -67,6 +75,13 @@ for(let g=0;g<20;g++){
       const i=(g+ply+j)%3;
       choices[i]=search(contexts[i],boards[i],local[i]);
     }
+    if(exactOnly){
+      const sig=i=>{
+        const m=choices[i],s=contexts[i].SF63_LAST_SEARCH;
+        return JSON.stringify([m?.from,m?.to,m?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]);
+      };
+      if(sig(0)!==sig(1))throw Error('EXACT PARITY MISMATCH game '+(g+1)+' ply '+ply+' '+boards[0].fen()+' '+sig(0)+' '+sig(1));
+    }
     for(const board of boards)play(board,choices[actor]);
     ply++;
   }
@@ -84,7 +99,7 @@ for(let g=0;g<20;g++){
   console.log('MATCH',JSON.stringify({game:g+1,opening,candidateWhite,outcome,plies:ply,speedVsOriginal:speed,speedVsPrior:local[0].ms/local[1].ms,priorDepth:average(local[0],'depth','depthMoves'),candidateDepth:average(local[1],'depth','depthMoves')}));
 }
 const [p,c,o]=total;
-const result={wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
+const result={exactOnly,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
-if(unfinished||wins<=losses||result.candidateDepth<result.priorDepth||result.speedVsPrior<=1||result.speedVsOriginal<1.2||result.meanGameSpeedVsOriginal<1.2)process.exitCode=1;
+if(unfinished||(!exactOnly&&wins<=losses)||result.candidateDepth<result.priorDepth||result.speedVsPrior<=1||(!exactOnly&&(result.speedVsOriginal<1.2||result.meanGameSpeedVsOriginal<1.2)))process.exitCode=1;
