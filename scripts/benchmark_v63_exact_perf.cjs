@@ -47,22 +47,62 @@ function run(ctx,fen,nodes,depth=16){
   return {elapsed,signature:JSON.stringify([move?.from,move?.to,move?.promotion,s?.depth,s?.nodes,s?.score,s?.scoreFloor]),nodes:s?.nodes||0};
 }
 const candidates=[];
-const rawPath='/tmp/stonefish-raw.wasm';
 fs.writeFileSync('/tmp/stonefish-base.wasm',baseline);
-try{fs.writeFileSync(rawPath,require('./build_v6_1_armx15_wasm.cjs').buildArmx15WasmBytes(true));}catch(e){console.log('RAW BUILD FAILED',e.message);}
 const opt=process.argv[2];
-for(const [source,path] of [['released','/tmp/stonefish-base.wasm'],['current-source',rawPath]]){
-  if(!fs.existsSync(path))continue;
-  for(const flags of [['-O2'],['-O3'],['-O4'],['-O3','--inlining-optimizing'],['-O3','--flatten']]){
-    const name=source+' '+flags.join(' ');
-    try{
-      execFileSync(opt,['--enable-simd','--enable-bulk-memory',...flags,path,'-o','/tmp/stonefish-candidate.wasm'],{stdio:'pipe'});
-      const binary=fs.readFileSync('/tmp/stonefish-candidate.wasm');
-      if(!WebAssembly.validate(binary))throw Error('invalid wasm');
-      if(binary.equals(baseline))continue;
-      candidates.push({name,binary});
-    }catch(e){console.log('SKIP',name,e.message);}
-  }
+const oldCommit='225aa3a398b005b919e9de513b13b03cb42e6b4b';
+const files=['wasm_v61_search.cjs','wasm_v61_movegen.cjs','wasm_armx15_eval.cjs','wasm_v61_layout.cjs','wasm_dsl.cjs','build_v6_1_armx15_wasm.cjs','build_v6_1_wasm.cjs'];
+const current=Object.fromEntries(files.map(f=>[f,fs.readFileSync('scripts/'+f,'utf8')]));
+const old={};
+try{
+  execFileSync('git',['fetch','--depth=1','origin',oldCommit],{stdio:'pipe'});
+  for(const f of files)old[f]=execFileSync('git',['show',oldCommit+':scripts/'+f],{encoding:'utf8',maxBuffer:4000000});
+}catch(e){console.log('OLD SOURCE UNAVAILABLE',e.message);}
+function functionBlock(s,name){
+  const start=s.indexOf("  b.addFunc('"+name+"'");
+  const end=s.indexOf("\n  b.addFunc('",start+10);
+  if(start<0||end<0)throw Error('missing block '+name);
+  // preserve only the addFunc statement, not the next function's comment.
+  const stop=s.lastIndexOf('\n  // ',end);
+  return [start,stop>start?stop:end];
+}
+function transplant(target,source,name){
+  const [a,b]=functionBlock(target,name),[c,d]=functionBlock(source,name);
+  return target.slice(0,a)+source.slice(c,d)+target.slice(b);
+}
+function buildVariant(name,override,flags=['-O4']){
+  try{
+    for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
+    for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
+    const raw=require('./build_v6_1_armx15_wasm.cjs').buildArmx15WasmBytes(true);
+    fs.writeFileSync('/tmp/stonefish-raw.wasm',raw);
+    compile(name,'/tmp/stonefish-raw.wasm',flags);
+  }catch(e){console.log('BUILD FAILED',name,e.stack);}
+  finally{for(const f of files)fs.writeFileSync('scripts/'+f,current[f]);}
+}
+function compile(name,path,flags){
+  try{
+    execFileSync(opt,['--enable-simd','--enable-bulk-memory',...flags,path,'-o','/tmp/stonefish-candidate.wasm'],{stdio:'pipe'});
+    const binary=fs.readFileSync('/tmp/stonefish-candidate.wasm');
+    if(!WebAssembly.validate(binary))throw Error('invalid wasm');
+    if(binary.equals(baseline))return;
+    candidates.push({name,binary});
+  }catch(e){console.log('SKIP',name,e.message);}
+}
+compile('released -O4','/tmp/stonefish-base.wasm',['-O4']);
+buildVariant('current-source -O4',{});
+if(old['wasm_v61_search.cjs']){
+  const oldSearch=old['wasm_v61_search.cjs'];
+  const newSearch=current['wasm_v61_search.cjs'];
+  buildVariant('old-source -O4',old);
+  const hybrid=transplant(oldSearch,newSearch,'preparePosition');
+  buildVariant('new bitboards/eval, old search',{'wasm_v61_search.cjs':hybrid});
+  let oldEvalSearch=newSearch;
+  oldEvalSearch=oldEvalSearch.replaceAll("d.call('evaluateMiss', d.get('ePtr'))","d.call('evaluate')");
+  // Restore original pruning snapshot and original search control path.
+  const reverted=transplant(oldEvalSearch,oldSearch,'alphaBeta');
+  buildVariant('new bitboards/eval, old alphaBeta',{'wasm_v61_search.cjs':reverted});
+  // A reference source build with only compiler/DSL optimizations.
+  buildVariant('old-source new DSL', {...old,'wasm_dsl.cjs':current['wasm_dsl.cjs']});
 }
 let best=null;
 for(const candidate of candidates){
