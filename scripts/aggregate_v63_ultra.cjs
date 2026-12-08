@@ -1,0 +1,33 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const root=process.argv[2];
+const dirs=fs.readdirSync(root).filter(d=>d.startsWith('shard-'));
+const results=dirs.map(d=>JSON.parse(fs.readFileSync(path.join(root,d,'result.json'),'utf8')));
+if(!results.length)throw Error('Missing shard results');
+const first=results[0];
+if(results.length!==first.shardCount||new Set(results.map(r=>r.shardIndex)).size!==first.shardCount)throw Error('Incomplete shard set');
+for(const r of results)if(r.prior!==first.prior||r.candidateHash!==first.candidateHash||r.nodes!==first.nodes||r.exactOnly!==first.exactOnly||r.targetDepthMG!==28||r.targetDepthEG!==32)throw Error('Candidate mismatch between shards');
+const games=results.flatMap(r=>r.records).sort((a,b)=>a.game-b.game);
+if(games.length!==20||games.some((g,i)=>g.game!==i+1))throw Error('Missing/duplicate game');
+for(let i=0;i<20;i+=2)if(games[i].opening!==games[i+1].opening||games[i].candidateWhite===games[i+1].candidateWhite)throw Error('Opening pair mismatch');
+const count=o=>games.filter(g=>g.outcome===o).length;
+const wins=count('win'),draws=count('draw'),losses=count('loss'),unfinished=count('unfinished');
+if(wins+draws+losses+unfinished!==20)throw Error('Unknown outcome');
+const totals=first.totals.map((t,i)=>Object.fromEntries(Object.keys(t).map(k=>[k,results.reduce((sum,r)=>sum+r.totals[i][k],0)])));
+const [p,c,o]=totals;
+const mean=k=>games.reduce((sum,g)=>sum+g[k],0)/games.length;
+const report={prior:first.prior,candidateHash:first.candidateHash,exactOnly:first.exactOnly,games:20,wins,draws,losses,unfinished,speedVsPrior:p.ms/c.ms,meanGameSpeedVsPrior:mean('speedVsPrior'),speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:mean('speedVsOriginal'),priorDepth:p.depth/p.depthMoves,candidateDepth:c.depth/c.depthMoves,targetDepthMG:28,targetDepthEG:32,nodes:first.nodes};
+report.targetMet=report.speedVsOriginal>=1.2&&report.meanGameSpeedVsOriginal>=1.2;
+console.log('STRENGTH_SPEED_RESULT',JSON.stringify(report));
+fs.writeFileSync('/tmp/ultra-aggregate.json',JSON.stringify(report,null,2));
+if(unfinished||(!first.exactOnly&&wins<=losses)||report.speedVsPrior<=1.003||report.meanGameSpeedVsPrior<=1.003)process.exitCode=1;
+else{
+  const d=path.join(root,'shard-0');
+  const files=['v6_3.js','v6_2.js','ARMX_1_5_Ultra.js'];
+  const src=files.map(f=>fs.readFileSync(path.join(d,f),'utf8'));
+  if(createHash('sha256').update(src.join('\n')).digest('hex')!==first.candidateHash)throw Error('Artifact candidate mismatch');
+  const encoded=src[0].match(/\/\* __WASM_B64_START__ \*\/ '([^']*)'/)[1];
+  for(let i=0;i<encoded.length;i+=2048)console.log('VERIFIED_ULTRA_WASM_CHUNK '+(i/2048)+' '+encoded.slice(i,i+2048));
+}
