@@ -711,6 +711,30 @@ if(old['wasm_v61_search.cjs']){
     return src.replace(lookup,"    d.if_(d.and(d.eqz(d.get('count')),d.eqz(d.ld32(d.i32("+flagAddress+"),0))),[d.ret(d.i32(0))]),\n"+lookup);
   }
   const repRoot=rootRepetitionFast(qfast);
+  // Root history is immutable throughout a search. Build two masks
+  // from the actual historical hashes: any occurrence and two or more.
+  // The masks only reject impossible matches; a set bit always falls
+  // through to the original exact hash/count lookup.
+  const historyFilterLayout=current['wasm_v61_layout.cjs']
+    .replace("['hash', 0n]","['rootAnyMask',0n], ['rootDoubleMask',0n], ['hash', 0n]");
+  function historyFilter(src){
+    const init="    d.gset('rootHistLen', d.get('rhCount')),";
+    const lookup="    // Irreversible moves below the root make the historical positions unreachable.";
+    if(!src.includes(init)||!src.includes(lookup))throw Error('history filter anchors');
+    const bit="d.bit64(d.wrap(d.get('pKey')))";
+    const prep=init+"\n    d.gset('rootAnyMask',d.i64(0n)),\n    d.gset('rootDoubleMask',d.i64(0n)),\n"+
+      "    d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('rhCount')),d.add(d.get('i'),d.i32(1)),\n"+
+      "      d.set('pKey',h.ld64A(M.rootHistHash,d.get('i'))),\n"+
+      "      d.gset('rootAnyMask',d.i64_or(d.gget('rootAnyMask'),"+bit+")),\n"+
+      "      d.if_(d.ge(h.ld8uA(M.rootHistCounts,d.get('i')),d.i32(2)),[d.gset('rootDoubleMask',d.i64_or(d.gget('rootDoubleMask'),"+bit+"))])\n    ),";
+    src=src.replace(init,prep);
+    return src.replace(lookup,"    d.if_(d.i64_eqz(d.i64_and(d.ifVal(d.eqz(d.get('count')),T_I64,d.gget('rootDoubleMask'),d.gget('rootAnyMask')),d.bit64(d.wrap(d.get('curHash'))))),[d.ret(d.i32(0))]),\n"+lookup);
+  }
+  if(historyFilterLayout.includes("rootAnyMask")){
+    buildVariant('corrected typed endgame root history mask',{...pinFoundation,'wasm_v61_layout.cjs':historyFilterLayout,'wasm_v61_search.cjs':historyFilter(qfast),'wasm_v61_movegen.cjs':quietKing},['-O3']);
+    buildVariant('corrected typed endgame root history mask combined',{...pinFoundation,'wasm_v61_layout.cjs':historyFilterLayout,'wasm_v61_search.cjs':historyFilter(combinedEndSearch),'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  }else console.log('SKIP root history mask: global declaration anchor missing');
+
   // WASM clz(0) is exactly 64, so 63-clz returns the original -1
   // sentinel for an absent queen without a separate branch. Defer
   // pawn attacks until the non-mopup evaluation actually needs them.
