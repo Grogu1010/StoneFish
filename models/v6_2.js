@@ -619,10 +619,14 @@
         iterSecondScore = memI32[outBase + 2];
 
         if (iterBestScore <= alpha && alpha > -INF) {
-          alpha = delta >= 160 ? -INF : Math.max(-INF, alpha - delta);
+          // Ultra uses the fail-soft bound to jump over already-disproved
+          // windows. The next search still runs at this same depth.
+          const lower = ultraPlan ? Math.min(alpha - delta, iterBestScore - delta) : alpha - delta;
+          alpha = delta >= 160 ? -INF : Math.max(-INF, lower);
           delta *= 3;
         } else if (iterBestScore >= beta && beta < INF) {
-          beta = delta >= 160 ? INF : Math.min(INF, beta + delta);
+          const upper = ultraPlan ? Math.max(beta + delta, iterBestScore + delta) : beta + delta;
+          beta = delta >= 160 ? INF : Math.min(INF, upper);
           delta *= 3;
         } else {
           break;
