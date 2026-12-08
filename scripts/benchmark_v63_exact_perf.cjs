@@ -75,7 +75,7 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed|preserving all original attack/.test(name))return;
+  if(!/corrected typed/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -300,6 +300,15 @@ if(old['wasm_v61_search.cjs']){
   const typedSearch=transplant(optimizedQ,newSearch,'preparePosition');
   buildVariant('corrected typed bitboards original evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen});
   buildVariant('corrected typed bitboards new evaluator',{...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
+  const typedOpts={...pawnBase,'wasm_v61_search.cjs':hybrid,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval};
+  const qfast=hybrid.replace("d.set('standPat', d.call('evaluate'))","d.set('standPat', d.call('evaluateMiss', d.get('ePtr')))");
+  buildVariant('corrected typed qsearch cache fast path',{...typedOpts,'wasm_v61_search.cjs':qfast});
+  buildVariant('corrected typed picker and qsearch',{...typedOpts,'wasm_v61_search.cjs':typedSearch});
+  buildVariant('corrected typed smaller code',typedOpts,['-O3']);
+  buildVariant('corrected typed no aggressive inlining',typedOpts,['-O3','--one-caller-inline-max-size=0','--flexible-inline-max-size=0']);
+  buildVariant('corrected typed larger inline budget',typedOpts,['-O4','--one-caller-inline-max-size=500','--flexible-inline-max-size=100']);
+  buildVariant('corrected typed optimize for size',typedOpts,['-Os']);
+  buildVariant('corrected typed qsearch O3',{...typedOpts,'wasm_v61_search.cjs':qfast},['-O3']);
   buildVariant('corrected typed bitboards optimized search',{...pawnBase,'wasm_v61_search.cjs':oldEvalSearch,'wasm_v61_movegen.cjs':newMovegen,'wasm_armx15_eval.cjs':newEval});
   // Keep original alpha-beta and qsearch for a second independent variant.
   // Fast direct evaluator uses the same scoring terms, but only keep if
