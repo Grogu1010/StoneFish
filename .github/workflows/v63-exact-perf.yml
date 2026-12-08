@@ -66,3 +66,15 @@ jobs:
           node-version: '22'
       - name: Twenty completed games against original v6.3
         run: node scripts/benchmark_v63_exact_perf.cjs --verify-20-games
+  profile-games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Profile actual complete games
+        run: |
+          node --prof --no-logfile-per-isolate --logfile=/tmp/stonefish-games.log scripts/benchmark_v63_exact_perf.cjs --profile-games
+          node --prof-process /tmp/stonefish-games.log | head -n 120
