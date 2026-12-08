@@ -470,6 +470,7 @@ if(old['wasm_v61_search.cjs']){
 
   // Quiet king relocations have the same net piece-square and hash
   // updates as other quiet moves, plus the original king/castling state.
+  let quietKing=newMovegen;
   const quietStart=newMovegen.indexOf("    d.if_(d.and(d.and(d.eqz(d.get('capPiece')), d.lt(d.get('piece'), d.i32(6))),");
   const quietEnd=newMovegen.indexOf("      h.st8A(M.undoCap, d.get('ply'), d.i32(0)),",quietStart);
   if(quietStart>=0&&quietEnd>quietStart){
@@ -484,7 +485,7 @@ if(old['wasm_v61_search.cjs']){
       if(!quiet.includes(original))throw Error('quiet king anchor '+side);
       quiet=quiet.replace(original,replacement);
     }
-    const quietKing=newMovegen.slice(0,quietStart)+quiet+newMovegen.slice(quietEnd);
+    quietKing=newMovegen.slice(0,quietStart)+quiet+newMovegen.slice(quietEnd);
     buildVariant('corrected typed release quiet king fast path',{...releaseOpts,'wasm_v61_movegen.cjs':quietKing},['-O3']);
   }
 
@@ -526,6 +527,11 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  buildVariant('corrected typed stack quiet king with pins',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing},['-O3']);
+  buildVariant('corrected typed stack quiet king with pins and trade',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinTrade},['-O3']);
+  buildVariant('corrected typed stack quiet king with pins and king zones',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing,'wasm_armx15_eval.cjs':pinHome},['-O3']);
+  buildVariant('corrected typed stack quiet king with pins compact code',{...pinFoundation,'wasm_v61_movegen.cjs':quietKing},['-Os']);
+
   // Precompute exactly the two existing king-zone expressions for each
   // king square. No chess weights or board-state logic change.
   const zoneBytes=[];
