@@ -640,6 +640,21 @@ if(old['wasm_v61_search.cjs']){
   const pinPawn=transplant(pawnPacked,pinEval,'evaluatePins');
   const pinTradePawn=packedPawnCache(pinTrade,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
   const pinFoundation={...releaseOpts,'wasm_armx15_eval.cjs':pinEval};
+  // Keep the exact original TT index, key, replacement policy and
+  // field widths. Interleave each key with its 16-byte payload, so a
+  // successful lookup generally touches one cache line, not two.
+  function interleaveTT(src){
+    src=src.replaceAll("h.addr16(M.ttTable,","h.addr24(M.ttTable,");
+    src=src.replace("h.ld64A(TT_KEYS, index)","d.ld64(d.get('ttPtr'),16)");
+    src=src.replace("h.st64A(TT_KEYS, d.get('ttIdx'), d.gget('hash'))","d.st64(d.get('ptr'),d.gget('hash'),16)");
+    src=src.replace("d.memoryClear(M.ttTable, M.TT_SIZE * 16)","d.memoryClear(M.ttTable, M.TT_SIZE * 24)");
+    if(/h\.(ld64A|st64A)\(TT_KEYS/.test(src))throw Error('unconverted TT key access');
+    return src;
+  }
+  const packedTT=interleaveTT(qfast);
+  buildVariant('corrected typed endgame interleaved TT',{...pinFoundation,'wasm_v61_search.cjs':packedTT},['-O3']);
+  buildVariant('corrected typed endgame interleaved TT pin original',{...typedOpts,'wasm_armx15_eval.cjs':pinEval,'wasm_v61_search.cjs':interleaveTT(hybrid)},['-O3']);
+
   // Insufficient material is a pure function of the current piece
   // bitboards. Same-color bishops need no per-square mailbox scan.
   const [drawA,drawB]=functionBlock(qfast,'isInsufficientMaterial');
