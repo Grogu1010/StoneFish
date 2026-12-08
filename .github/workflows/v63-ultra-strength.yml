@@ -1,0 +1,33 @@
+name: v6.3 Ultra strength and speed
+on:
+  push:
+    branches: ['perf/v63-ultra-strength']
+    paths:
+      - '.github/workflows/v63-ultra-strength.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  twenty-games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate isolated Ultra controller
+        run: |
+          node --check ARMX/ARMX_1_5_Ultra.js
+          node --check models/v6_2.js
+          node --check models/v6_3.js
+          git diff --exit-code 3eb2fcb36677f1747fe3de3e6b3d72b297659a13 -- ARMX/ARMX_1_5.js models/v6_2_zero.js
+      - name: Twenty paired openings against prior v6.3
+        run: node scripts/benchmark_v63_ultra.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-strength-speed-results
+          path: /tmp/stonefish-ultra-result.json
