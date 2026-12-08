@@ -223,7 +223,8 @@ function transplant(target,source,name){
   return target.slice(0,a)+source.slice(c,d)+target.slice(b);
 }
 function buildVariant(name,override,flags=['-O4']){
-  if(!/corrected typed endgame|corrected typed compiler (signed move generation|color specialized attacks|skip zero history decay)/.test(name))return;
+  const chosen=process.env.STONEFISH_FULL_CANDIDATE;
+  if(chosen ? name!==chosen : !/corrected typed endgame|corrected typed compiler (signed move generation|color specialized attacks|skip zero history decay)/.test(name))return;
   try{
     for(const f of files)fs.writeFileSync('scripts/'+f,override[f]??current[f]);
     for(const k of Object.keys(require.cache))if(k.includes('/scripts/'))delete require.cache[k];
@@ -918,6 +919,19 @@ if(old['wasm_v61_search.cjs']){
 
 
 
+}
+// Direct full-game trials do not discard candidates based on isolated
+// position speed: the user's actual acceptance metric is complete games.
+if(process.env.STONEFISH_FULL_CANDIDATE){
+  if(candidates.length!==1)throw Error('Expected exactly one candidate build, got '+candidates.length);
+  const candidate=candidates[0];
+  const result=fullGames(candidate.binary,candidate.name);
+  if(result.speed<1.2||result.meanGameSpeed<1.2)throw Error('20-game speed target not met');
+  fs.writeFileSync(file,original.replace(marker,()=> "/* __WASM_B64_START__ */ '"+candidate.binary.toString('base64')+"'"));
+  fs.writeFileSync('/tmp/stonefish-result.json',JSON.stringify(result,null,2));
+  const encoded=candidate.binary.toString('base64');
+  for(let i=0;i<encoded.length;i+=2048)console.log('VERIFIED_WASM_CHUNK '+(i/2048)+' '+encoded.slice(i,i+2048));
+  process.exit(0);
 }
 // Compare each candidate against the same current main binary as well
 // as the original baseline; choose based on direct measured improvement.
