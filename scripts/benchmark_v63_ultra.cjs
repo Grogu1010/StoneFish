@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
-const prior=process.env.STONEFISH_PRIOR || '48ad8b1b80ca7b040edb2233112c676fa3b14acd';
+const prior=process.env.STONEFISH_PRIOR || '83520adc5ade04e4a54d12f2b585cce77bea8d03';
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
 function source(ref,path){return ref?execFileSync('git',['show',ref+':'+path],{encoding:'utf8',maxBuffer:8000000}):fs.readFileSync(path,'utf8');}
@@ -12,7 +12,7 @@ const exactOnly=nativeExact||process.argv.includes('--exact-only');
 function engine(ref){
   const ctx=vm.createContext({console,performance,Buffer,atob,TextEncoder,TextDecoder});
   for(const path of paths){
-    if(!ref&&path==='models/v6_3.js')vm.runInContext(source(null,'ARMX/ARMX_1_5_Ultra.js'),ctx);
+    if(path==='models/v6_3.js'&&(!ref||ref===prior))vm.runInContext(source(ref,'ARMX/ARMX_1_5_Ultra.js'),ctx);
     let code=source(ref,path);
     if(exactOnly&&!nativeExact&&!ref&&path==='models/v6_3.js'){
       // Isolate the setup optimisation from changed aspiration and
@@ -35,6 +35,7 @@ if(nativeExact){
   if(!candidate)throw Error('Missing candidate native binary');
   fs.writeFileSync(path,source(prior,path).replace(marker,()=>candidate[0]));
   fs.writeFileSync('models/v6_2.js',source(prior,'models/v6_2.js'));
+  fs.writeFileSync('ARMX/ARMX_1_5_Ultra.js',source(prior,'ARMX/ARMX_1_5_Ultra.js'));
 }
 const nodes=131072;
 const openings=[
