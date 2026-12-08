@@ -2,82 +2,13 @@ name: v6.3 exact performance experiment
 on:
   push:
     branches: ['perf/v63-exact-20-percent']
+    paths: ['.github/workflows/v63-exact-perf.yml']
 permissions:
   contents: read
+concurrency:
+  group: stonefish-v63-exact-perf-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  benchmark:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install Binaryen 132
-        run: npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
-      - name: Compare exact fixed work
-        run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: v63-verified-candidate
-          path: |
-            models/v6_3.js
-            /tmp/stonefish-result.json
-  profile:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Sample release hot paths
-        run: |
-          node --prof --no-logfile-per-isolate --logfile=/tmp/stonefish-profile.log scripts/benchmark_v63_exact_perf.cjs --profile
-          node --prof-process /tmp/stonefish-profile.log | head -n 120
-  verify-main:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Compare current release with original v6.3
-        run: node scripts/benchmark_v63_exact_perf.cjs --verify-main
-  compare-releases:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Direct head-to-head release comparison
-        run: node scripts/benchmark_v63_exact_perf.cjs --compare-releases
-  full-games:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Twenty completed games against original v6.3
-        run: node scripts/benchmark_v63_exact_perf.cjs --verify-20-games
-  profile-games:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Profile actual complete games
-        run: |
-          node --prof --no-logfile-per-isolate --logfile=/tmp/stonefish-games.log scripts/benchmark_v63_exact_perf.cjs --profile-games
-          node --prof-process /tmp/stonefish-games.log | head -n 120
   candidate-games:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -85,15 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         candidate:
-          - corrected typed endgame folded cache index
-          - corrected typed endgame folded index compact pawn
-          - corrected typed runtime quiet PST deltas
-          - corrected typed endgame lazy cache key load
-          - corrected typed endgame lazy cache and material
-          - corrected typed endgame streamline native evaluator
+          - corrected typed endgame skip empty evaluation
+          - corrected typed endgame skip empty evaluation compact
+          - corrected typed endgame global repetition flag
+          - corrected typed endgame global repetition compiler
           - corrected typed endgame streamline evaluator combined
           - corrected typed endgame combined root repetition
-          - corrected typed endgame combined mobility repetition
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -105,3 +33,10 @@ jobs:
         env:
           STONEFISH_FULL_CANDIDATE: ${{ matrix.candidate }}
         run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: verified-candidate-${{ strategy.job-index }}
+          path: |
+            models/v6_3.js
+            /tmp/stonefish-result.json
