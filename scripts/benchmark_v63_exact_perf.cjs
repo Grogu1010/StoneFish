@@ -703,6 +703,22 @@ if(old['wasm_v61_search.cjs']){
   // Combine exact cache-probe and draw improvements with the
   // interleaved TT after checking each source substitution.
   const combinedEndSearch=interleaveTT(transplant(bitPawnSearch,drawFast,'isInsufficientMaterial'));
+  // For the separate fixed-work engine, resetting a table can be
+  // represented by its existing search age rather than clearing every
+  // payload. Every hit must still have the same key and a valid flag.
+  // The existing 16-bit age wrap clears all flags before reuse.
+  function epochReset(src,recordSize){
+    const resetFlag=0x63304;
+    const flag="d.ne(d.ld8u(d.get('ttPtr'), 11), d.i32(0))";
+    if(!src.includes(flag))throw Error('missing TT validity anchor');
+    src=src.replace(flag,"d.and("+flag+",d.or(d.eqz(d.ld32(d.i32("+resetFlag+"),0)),d.eq(d.ld16u(d.get('ttPtr'),12),d.gget('searchAge'))))");
+    const clear="d.memoryClear(M.ttTable, M.TT_SIZE * "+recordSize+")";
+    if(!src.includes(clear))throw Error('missing TT reset anchor');
+    return src.replace(clear,"d.st32(d.i32("+resetFlag+"),d.i32(1),0)");
+  }
+  buildVariant('corrected typed endgame exact TT epoch reset',{...pinFoundation,'wasm_v61_search.cjs':epochReset(qfast,16)},['-O3']);
+  buildVariant('corrected typed endgame exact TT epoch reset combined',{...pinFoundation,'wasm_v61_search.cjs':epochReset(combinedEndSearch,24)},['-O3']);
+
   buildVariant('corrected typed endgame combined search',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch},['-O3']);
   buildVariant('corrected typed endgame combined search quiet king',{...pinFoundation,'wasm_v61_search.cjs':combinedEndSearch,'wasm_v61_movegen.cjs':quietKing},['-O3']);
 
