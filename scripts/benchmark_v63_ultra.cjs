@@ -7,13 +7,14 @@ const prior=process.env.STONEFISH_PRIOR || '48ad8b1b80ca7b040edb2233112c676fa3b1
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
 function source(ref,path){return ref?execFileSync('git',['show',ref+':'+path],{encoding:'utf8',maxBuffer:8000000}):fs.readFileSync(path,'utf8');}
-const exactOnly=process.argv.includes('--exact-only');
+const nativeExact=process.argv.includes('--native-exact');
+const exactOnly=nativeExact||process.argv.includes('--exact-only');
 function engine(ref){
   const ctx=vm.createContext({console,performance,Buffer,atob,TextEncoder,TextDecoder});
   for(const path of paths){
     if(!ref&&path==='models/v6_3.js')vm.runInContext(source(null,'ARMX/ARMX_1_5_Ultra.js'),ctx);
     let code=source(ref,path);
-    if(exactOnly&&!ref&&path==='models/v6_3.js'){
+    if(exactOnly&&!nativeExact&&!ref&&path==='models/v6_3.js'){
       // Isolate the setup optimisation from changed aspiration and
       // leader verification. All search parameters retain old values.
       const before=code;
@@ -25,6 +26,15 @@ function engine(ref){
   }
   vm.runInContext('globalThis.Chess=Chess;',ctx);
   return ctx;
+}
+if(nativeExact){
+  // Test and save the actual native-only release candidate, using
+  // the prior wrapper/controller rather than the experimental Ultra policy.
+  const path='models/v6_3.js', marker=/\/\* __WASM_B64_START__ \*\/ '[^']*'/;
+  const candidate=source(null,path).match(marker);
+  if(!candidate)throw Error('Missing candidate native binary');
+  fs.writeFileSync(path,source(prior,path).replace(marker,()=>candidate[0]));
+  fs.writeFileSync('models/v6_2.js',source(prior,'models/v6_2.js'));
 }
 const nodes=131072;
 const openings=[
@@ -104,4 +114,11 @@ const [p,c,o]=total;
 const result={prior,exactOnly,targetMet:o.ms/c.ms>=1.2&&meanSpeed/20>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/20,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
-if(unfinished||(!exactOnly&&wins<=losses)||result.speedVsPrior<=1)process.exitCode=1;
+if(unfinished||(!exactOnly&&wins<=losses)||result.speedVsPrior<=1.003)process.exitCode=1;
+else{
+  // The candidate binary can be verified and published from the
+  // successful job log, without relying on a separately rebuilt binary.
+  const marker=/\/\* __WASM_B64_START__ \*\/ '([^']*)'/;
+  const encoded=source(null,'models/v6_3.js').match(marker)[1];
+  for(let i=0;i<encoded.length;i+=2048)console.log('VERIFIED_ULTRA_WASM_CHUNK '+(i/2048)+' '+encoded.slice(i,i+2048));
+}
