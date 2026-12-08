@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const {execFileSync}=require('node:child_process');
 const {performance}=require('node:perf_hooks');
+const {createHash}=require('node:crypto');
 const prior=process.env.STONEFISH_PRIOR || '83520adc5ade04e4a54d12f2b585cce77bea8d03';
 const original='058aa10c51d7051af0fae1c50a7cc3ee71718a41';
 const paths=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
@@ -120,7 +121,8 @@ for(let g=0;g<20;g++){
   console.log('MATCH',JSON.stringify(record));
 }
 const [p,c,o]=total;
-const result={prior,exactOnly,shardIndex,shardCount,games,records,totals:total,targetMet:o.ms/c.ms>=1.2&&meanSpeed/games>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/games,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
+const candidateHash=createHash('sha256').update(['models/v6_3.js','models/v6_2.js','ARMX/ARMX_1_5_Ultra.js'].map(p=>source(null,p)).join('\n')).digest('hex');
+const result={prior,candidateHash,exactOnly,shardIndex,shardCount,games,records,totals:total,targetMet:o.ms/c.ms>=1.2&&meanSpeed/games>=1.2,wins,draws,losses,unfinished,points:wins+draws/2,speedVsPrior:p.ms/c.ms,speedVsOriginal:o.ms/c.ms,meanGameSpeedVsOriginal:meanSpeed/games,priorDepth:average(p,'depth','depthMoves'),candidateDepth:average(c,'depth','depthMoves'),priorMG:average(p,'depthMG','movesMG'),candidateMG:average(c,'depthMG','movesMG'),priorEG:average(p,'depthEG','movesEG'),candidateEG:average(c,'depthEG','movesEG'),nodes,targetDepthMG:28,targetDepthEG:32};
 console.log('STRENGTH_SPEED_RESULT',JSON.stringify(result));
 fs.writeFileSync('/tmp/stonefish-ultra-result.json',JSON.stringify(result,null,2));
 if(unfinished||(shardCount===1&&((!exactOnly&&wins<=losses)||result.speedVsPrior<=1.003)))process.exitCode=1;
