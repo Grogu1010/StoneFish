@@ -619,7 +619,24 @@
           estNodesPerMs = estNodesPerMs * 0.7 + instRate * 0.3;
         }
 
-        if (aborted) break;
+        if (aborted) {
+          // The native root search updates its best move only after
+          // each candidate has completed. If a different move beat the
+          // window and the previous leader was searched first, retain
+          // that deeper evidence instead of throwing away the iteration.
+          // Never claim that the whole iteration completed.
+          if (ultraPlan && memI32[rootMoveBase] === bestMove) {
+            const partialMove = memI32[outBase];
+            const partialScore = memI32[outBase + 1];
+            if (partialMove !== bestMove && partialScore > alpha
+              && partialScore < beta && partialScore > -INF
+              && Math.abs(partialScore) < MATE_BOUND) {
+              bestMove = partialMove;
+              scoreFloor = partialScore;
+            }
+          }
+          break;
+        }
 
         iterBestMove = memI32[outBase + 0];
         iterBestScore = memI32[outBase + 1];
