@@ -857,7 +857,8 @@
       if (leaderIndex >= 0 && cap - W.getNodeCount() >= 4096) {
         const savedMode = memI32[paramsBase + 11];
         memI32[paramsBase + 11] = 0;
-        const leaderCap = Math.min(cap, W.getNodeCount()+Math.floor((cap-W.getNodeCount())*0.55));
+        const leaderShare=(recoveredMove||scoreFloor!==null)?0.65:secondBestGap<=16?0.40:secondBestGap<=32?0.47:0.55;
+        const leaderCap = Math.min(cap, W.getNodeCount()+Math.floor((cap-W.getNodeCount())*leaderShare));
         const leader = W.evalCandidate(leaderIndex, checkDepth-1,-INF,INF,leaderCap);
         if (leader > -INF && W.getNodeCount() < leaderCap) {
           let bestVerified = leader;

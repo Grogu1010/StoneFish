@@ -871,7 +871,7 @@ function addSearchFuncs(b, vectorPicker = false) {
     ['ttVal', T_I32], ['flag', T_I32], ['myKing', T_I32], ['inCheck', T_I32],
     ['staticEval', T_I32], ['improving', T_I32], ['lazyFutility', T_I32], ['evalHit', T_I32],
     ['eIdx', T_I32], ['ePtr', T_I32], ['isNotMopup', T_I32], ['lazy', T_I32], ['lazyMargin', T_I32],
-    ['R', T_I32], ['score', T_I32], ['rfpBase', T_I32], ['margin', T_I32], ['oppEvidence',T_I32], ['razorTried',T_I32],
+    ['R', T_I32], ['score', T_I32], ['rfpBase', T_I32], ['margin', T_I32], ['oppEvidence',T_I32],
     ['legalMoves', T_I32], ['bestScore', T_I32], ['bestMove', T_I32], ['quietCount', T_I32], ['quietBase', T_I32],
     ['triedTT', T_I32], ['sIdxCur', T_I32], ['contBase', T_I32], ['staticEvalToStore', T_I32],
     ['ext', T_I32], ['destRank', T_I32], ['isPromo', T_I32], ['base', T_I32], ['mPtr', T_I32],
@@ -908,7 +908,6 @@ function addSearchFuncs(b, vectorPicker = false) {
     d.set('ttBest', d.i32(0)),
     d.set('ttStaticEval', d.i32(32767)),
     d.set('oppEvidence',d.i32(0)),
-    d.set('razorTried',d.i32(0)),
     d.if_(d.i64_eq(h.ld64A(TT_KEYS, d.get('ttIdx')), d.gget('hash')), [
       d.set('ttWord2', d.ld32(d.get('ttPtr'), 8)),
       d.set('flag', d.shru(d.get('ttWord2'), d.i32(24))),
@@ -935,13 +934,6 @@ function addSearchFuncs(b, vectorPicker = false) {
       d.set('depth', d.sub(d.get('depth'), d.i32(1)))
     ]),
 
-    d.if_(andThen(d.and(d.and(d.get('isPV'),d.get('allowNull')),d.and(d.eqz(d.get('inCheck')),d.eqz(d.gget('halfmove')))),
-      andThen(d.i64_eq(h.ld64A(TT_KEYS,d.get('ttIdx')),d.gget('hash')),
-        d.and(d.and(d.eq(d.get('flag'),d.i32(1)),d.ne(d.get('ttBest'),d.i32(0))),
-          d.and(d.eq(d.ld16u(d.get('ttPtr'),12),d.gget('searchAge')),d.eq(d.shr(d.shl(d.get('ttWord2'),d.i32(8)),d.i32(24)),d.get('depth')))))),[
-      d.set('ttVal',d.ld32(d.get('ttPtr'),4)),
-      d.if_(d.lt(d.abs32(d.get('ttVal')),d.i32(MATE_BOUND)),[d.ret(d.get('ttVal'))])
-    ]),
     d.set('staticEval', d.i32(0)),
     d.set('improving', d.i32(0)),
     d.set('lazyFutility', d.i32(0)),
@@ -983,8 +975,6 @@ function addSearchFuncs(b, vectorPicker = false) {
             d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
               d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
               d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
-              d.if_(d.gget('abortSearch'),[d.ret(d.get('alpha'))]),
-              d.set('razorTried',d.i32(1)),
               d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
             ]),
             d.if_(d.and(
@@ -1002,7 +992,7 @@ function addSearchFuncs(b, vectorPicker = false) {
               d.if_(d.gget('abortSearch'), [d.ret(d.get('alpha'))]),
               d.if_(d.ge(d.get('score'), d.get('beta')), [d.ret(d.get('beta'))])
             ]),
-            d.if_(d.and(d.and(d.le(d.get('depth'), d.i32(4)),d.eqz(d.get('oppEvidence'))),
+            d.if_(d.and(d.le(d.get('depth'), d.i32(4)),
               d.and(d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)),
                 d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.add(d.i32(105), d.mul(d.i32(85), d.get('depth')))), d.get('alpha')))), [
               d.set('staticEval', d.add(d.get('lazy'), d.get('lazyMargin'))),
@@ -1035,7 +1025,7 @@ function addSearchFuncs(b, vectorPicker = false) {
           d.and(d.le(d.add(d.get('staticEval'), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
         ]),
-        d.if_(d.and(d.and(d.eq(d.get('depth'),d.i32(2)),d.eqz(d.get('razorTried'))),
+        d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
           d.and(d.le(d.add(d.get('staticEval'), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
           d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
