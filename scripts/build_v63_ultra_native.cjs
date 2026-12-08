@@ -18,10 +18,8 @@ function block(s,name){
   return [a,c>a?c:b];
 }
 function transplant(a,b,name){const [x,y]=block(a,name),[i,j]=block(b,name);return a.slice(0,x)+b.slice(i,j)+a.slice(y);}
-let search=transplant(old('wasm_v61_search.cjs'),saved['wasm_v61_search.cjs'],'preparePosition');
-search=replace(search,"d.set('standPat', d.call('evaluate'))","d.set('standPat', d.call('evaluateMiss', d.get('ePtr')))");
-let movegen=replace(saved['wasm_v61_movegen.cjs'],"d.if_(d.and(d.gget('castling'),","d.if_(d.and(d.ne(d.gget('castling'), d.i32(0)),");
-let evaluation=saved['wasm_armx15_eval.cjs'];
+const {releasedFoundation}=require('./wasm_v63_ultra_foundation.cjs');
+let {search,movegen,evaluation}=releasedFoundation(saved,old,block,transplant);
 // Exact analytical interception: at each successive pawn step, the
 // king's Chebyshev distance increases by at most one while the available
 // time increases by one. Thus the promotion-square test is equivalent
@@ -48,6 +46,30 @@ for(const side of ['w','b']){
   const q=side+'QueensL';
   evaluation=replace(evaluation,"d.ifVal(d.i64_eqz(d.get('"+q+"')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('"+q+"')))))","d.sub(d.i32(63), d.clz64(d.get('"+q+"'))))");
 }
+// All one-line conditional score increments are equivalent to
+// multiplying their boolean predicate by the existing score constant.
+// This reduces hard-to-predict branches in the native opening evaluator.
+const [openingA,openingB]=block(evaluation,'evaluateOpeningAndShield');
+let opening=evaluation.slice(openingA,openingB),converted=0;
+opening=opening.split('\n').map(line=>{
+  const m=line.match(/^(\s*)d\.if_\((.+), \[d\.set\('mg', d\.(add|sub)\(d\.get\('mg'\), d\.i32\((\d+)\)\)\)\]\),$/);
+  if(!m)return line;
+  converted++;
+  return m[1]+"d.set('mg',d."+m[3]+"(d.get('mg'),d.mul(d.i32("+m[4]+"),"+m[2]+"))),";
+}).join('\n');
+if(converted<20)throw Error('Incomplete opening branch removal: '+converted);
+evaluation=evaluation.slice(0,openingA)+opening+evaluation.slice(openingB);
+// Skip home-square tests when opening terms aren't used.
+const h=evaluation.indexOf("    d.set('wMinorsHome',",evaluation.indexOf("b.addFunc('evaluateMiss'"));
+const end=evaluation.indexOf("    // Pawn structure TT",h);
+if(h<0||end<h)throw Error('Opening metadata anchors');
+evaluation=evaluation.slice(0,h)+"    d.if_(d.ge(d.get('phase'),d.i32(12)),[\n"+evaluation.slice(h,end)+"    ]),\n"+evaluation.slice(end);
+// Pawn attack shifts are not read on the mopup path.
+const p=evaluation.indexOf("    d.set('wPawnAtk',",evaluation.indexOf("b.addFunc('evaluateMiss'"));
+const q=evaluation.indexOf("    d.set('wmc',",p),z=evaluation.indexOf("    d.set('wQueensL',",q);
+if(p<0||q<=p||z<=q)throw Error('Mopup anchors');
+evaluation=evaluation.slice(0,p)+evaluation.slice(q,z)+evaluation.slice(p,q)+evaluation.slice(z);
+console.log('ULTRA_EVAL_OPTIMIZATIONS',JSON.stringify({openingBranches:converted,skipHomeMetadata:true,deferMopupPawnAttacks:true}));
 const opts={'wasm_v61_search.cjs':search,'wasm_v61_movegen.cjs':movegen,'wasm_armx15_eval.cjs':evaluation,'build_v6_1_armx15_wasm.cjs':old('build_v6_1_armx15_wasm.cjs'),'build_v6_1_wasm.cjs':old('build_v6_1_wasm.cjs')};
 let binary;
 try{
