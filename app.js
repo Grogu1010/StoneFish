@@ -1181,8 +1181,8 @@ function updateEvalBar() {
     } else {
       const key = sfEvalPositionKey();
       if (sfEvalResult && sfEvalResult.key === key) {
-        cp = sfEvalResult.whiteScore;
         evalSource = sfEvalResult.source || 'search';
+        cp = evalSource === 'static' ? sfWhiteStaticEval(game) : sfEvalResult.whiteScore;
         searchDetails = sfEvalResult;
       } else {
         const pending = sfRequestFullEval(key, fen);
