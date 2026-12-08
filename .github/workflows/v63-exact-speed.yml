@@ -1,0 +1,36 @@
+name: v6.3 exact moves and 20-game speed
+on:
+  push:
+    branches: [perf/v63-identical-20]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [1, 2, 11, 12, 21, 22, 31, 32, 41, 42, 51, 52, 61, 62, 71, 72, 81, 82, 91, 92]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node benchmarks/v6_3_exact_20.cjs ${{ matrix.game }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-${{ matrix.game }}
+          path: game-*.json
+  summary:
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: game-*
+          merge-multiple: true
+      - run: node benchmarks/v6_3_exact_20.cjs --summary

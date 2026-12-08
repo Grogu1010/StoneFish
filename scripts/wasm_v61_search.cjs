@@ -80,6 +80,8 @@ function pickHighestScoreVector() {
     // matching lane in the first group that contains the maximum.
     d.set('maxScores', d.i32x4Splat(d.get('bestSc'))),
     d.blockL('bestScoreLocated', [
+      // The first slot wins ties and its pointer is already available.
+      d.if_(d.eq(d.get('bestSc'), d.get('startSc')), [d.brL('bestScoreLocated')]),
       d.while_(d.le(d.add(d.get('bestIdx'), d.i32(4)), d.get('count')),
         d.set('better', d.i32x4Mask(d.i32x4Equal(lanes, load(d.get('bestIdx'))))),
         d.if_(d.get('better'), [

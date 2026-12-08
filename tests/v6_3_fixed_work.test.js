@@ -6,13 +6,17 @@ const { performance } = require('node:perf_hooks');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const shared = ['StonefishChess.js', 'models/v6_2.js', 'models/v6_2_zero.js'].map(read).join('\n');
+const shared = ['StonefishChess.js', 'ARMX/ARMX_1_5_Ultra.js', 'models/v6_2.js', 'models/v6_2_zero.js'].map(read).join('\n');
 const wrapper = read('models/v6_3.js');
 
 function createEngine(clock, originalCore = false) {
-  const source = originalCore
-    ? wrapper.replace(/(\/\* __WASM_B64_START__ \*\/ )'[^']*'/, "$1''")
-    : wrapper;
+  // Compare the scalar move picker with the shipped SIMD kernel.
+  let source = wrapper;
+  if (originalCore) {
+    const { buildArmx15WasmBytes } = require('../scripts/build_v6_1_armx15_wasm.cjs');
+    const scalar = Buffer.from(buildArmx15WasmBytes(false)).toString('base64');
+    source = wrapper.replace(/(\/\* __WASM_B64_START__ \*\/ )'[^']*'/, "$1'" + scalar + "'");
+  }
   const scope = {};
   const Chess = new Function('globalThis', 'performance', shared + '\n' + source + '\nreturn Chess;')(scope, clock);
   return { scope, Chess };
