@@ -1,0 +1,34 @@
+name: Final v6.3 experiment cleanup
+on:
+  push:
+    branches: [maintenance/final-v63-cleanup]
+    paths: ['.github/workflows/cleanup-v63-experiments.yml']
+permissions:
+  actions: write
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Cancel superseded challenger runs
+        run: |
+          set -eu
+          for id in 48175348706 48173092004; do
+            status=$(gh api "repos/$REPO/actions/runs/$id" --jq .status)
+            if [ "$status" != completed ]; then
+              gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel" || true
+            fi
+          done
+      - name: Remove only the recent experimental branch refs
+        run: |
+          set -eu
+          for branch in dev/armx-conservative-speed dev/armx-superstar dev/armx-superstar-2 dev/armx-targeted dev/armx-ultra-50-gate dev/opus-firecracker-fifteen dev/soprano-opus-wave dev/v63-base-efficiency dev/v63-base-targeted dev/v63-dual-gain-wave release/norepeat-conservative-preview release/opus-firecracker release/soprano-firestorm retire/firepower; do
+            if gh api "repos/$REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$branch"
+              echo "Removed $branch"
+            fi
+          done
