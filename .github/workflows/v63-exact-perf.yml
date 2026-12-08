@@ -78,3 +78,26 @@ jobs:
         run: |
           node --prof --no-logfile-per-isolate --logfile=/tmp/stonefish-games.log scripts/benchmark_v63_exact_perf.cjs --profile-games
           node --prof-process /tmp/stonefish-games.log | head -n 120
+  candidate-games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate:
+          - corrected typed endgame interleaved TT
+          - corrected typed endgame bitboard material draws
+          - corrected typed compiler color specialized attacks quiet king
+          - corrected typed compiler signed move generation quiet king
+          - corrected typed endgame direct alpha and pawn predicates
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen
+        run: npm install --prefix /tmp/stonefish-opt --no-save --ignore-scripts binaryen@132.0.0
+      - name: Twenty full games for one candidate
+        env:
+          STONEFISH_FULL_CANDIDATE: ${{ matrix.candidate }}
+        run: node scripts/benchmark_v63_exact_perf.cjs /tmp/stonefish-opt/node_modules/.bin/wasm-opt
