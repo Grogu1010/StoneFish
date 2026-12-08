@@ -142,6 +142,21 @@ if(old['wasm_v61_search.cjs']){
   let combined=magicAttack.replace('function changesMaterial()',sliderHelper+'function changesMaterial()');
   for(const name of ['generateCaptures','generatePseudoMoves','generateQuietMoves'])combined=transplant(combined,newMovegen,name);
   buildVariant('magic pawn, move generation and attack queries',{...pawnBase,'wasm_v61_movegen.cjs':combined});
+  // Preserve the released per-piece mobility loop and replace only the
+  // outpost threat scan with the precomputed equivalent pawn mask.
+  const mobSource=pawnBase['wasm_armx15_eval.cjs'];
+  let maskMob=mobSource;
+  for(const side of ['w','b']){
+    const marker="            d.set('threat', d.i32(0)),";
+    const loopStart=maskMob.indexOf(marker,maskMob.indexOf("b.addFunc('evaluateMobility'"));
+    const loopEnd=maskMob.indexOf("            d.if_(d.eqz(d.get('threat')),",loopStart);
+    if(loopStart<0||loopEnd<0)throw Error('outpost loop not found '+side);
+    const opposite=side==='w'?'bPawns':'wPawns';
+    const table=side==='w'?'W_OUTPOST_THREAT':'B_OUTPOST_THREAT';
+    maskMob=maskMob.slice(0,loopStart)+"            d.set('threat',d.i64_ne(d.i64_and(d.gget('"+opposite+"'),h.ld64A(M."+table+",d.get('sq'))),d.i64(0n))),\n"+maskMob.slice(loopEnd);
+  }
+  buildVariant('combined with exact outpost bit masks',{...pawnBase,'wasm_v61_movegen.cjs':combined,'wasm_armx15_eval.cjs':maskMob});
+
   // A qsearch cache miss has no intervening recursive calls before its
   // full evaluation. Avoid the redundant probe there, but keep alphaBeta
   // unchanged because recursive null searches can fill the cache.
