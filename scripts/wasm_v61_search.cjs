@@ -1103,6 +1103,23 @@ function addSearchFuncs(b, vectorPicker = false) {
     ]),
 
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
+    d.set('futMargin', d.add(d.i32(105), d.mul(d.ifVal(d.get('improving'), T_I32, d.i32(85), d.i32(65)), d.get('depth')))),
+    d.set('canFutility', d.and(
+      d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.and(d.le(d.get('depth'), d.i32(4)), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))),
+      d.or(d.get('lazyFutility'), d.le(d.add(d.get('staticEval'), d.get('futMargin')), d.get('alpha')))
+    )),
+    d.set('lmpLimit', d.ifVal(
+      d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(4))),
+      T_I32,
+      d.add(d.get('improving'), d.shr(d.add(d.mul(d.get('depth'), d.get('depth')), d.get('depth')), d.ifVal(d.get('improving'), T_I32, d.i32(1), d.i32(2)))),
+      d.i32(999)
+    )),
+    d.set('histPruneThresh', d.ifVal(
+      d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(3))),
+      T_I32,
+      d.mul(d.i32(-2200), d.get('depth')),
+      d.i32(-999999)
+    )),
     d.set('cutoff', d.i32(0)),
 
     // Stage 2: Captures & Promotions
@@ -1172,23 +1189,6 @@ function addSearchFuncs(b, vectorPicker = false) {
       d.set('quietBase', d.shl(d.get('ply'), d.i32(7))),
       d.set('sIdxCur', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(4096))),
       d.set('contBase', contBaseExpr(d.get('prevMove'))),
-      d.set('futMargin', d.add(d.i32(105), d.mul(d.ifVal(d.get('improving'), T_I32, d.i32(85), d.i32(65)), d.get('depth')))),
-      d.set('canFutility', d.and(
-        d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.and(d.le(d.get('depth'), d.i32(4)), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))),
-        d.or(d.get('lazyFutility'), d.le(d.add(d.get('staticEval'), d.get('futMargin')), d.get('alpha')))
-      )),
-      d.set('lmpLimit', d.ifVal(
-        d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(4))),
-        T_I32,
-        d.add(d.get('improving'), d.shr(d.add(d.mul(d.get('depth'), d.get('depth')), d.get('depth')), d.ifVal(d.get('improving'), T_I32, d.i32(1), d.i32(2)))),
-        d.i32(999)
-      )),
-      d.set('histPruneThresh', d.ifVal(
-        d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(3))),
-        T_I32,
-        d.mul(d.i32(-2200), d.get('depth')),
-        d.i32(-999999)
-      )),
       d.set('k1', h.ld32A(M.killer1, d.get('ply'))),
       d.set('k2', h.ld32A(M.killer2, d.get('ply'))),
       d.set('cm', d.ifVal(d.ne(d.get('prevMove'), d.i32(0)), T_I32,
