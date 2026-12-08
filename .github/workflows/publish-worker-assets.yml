@@ -1,0 +1,29 @@
+name: Verify and publish worker asset fix
+on:
+  push:
+    branches: [fix/worker-asset-loading]
+    paths: ['.github/workflows/publish-worker-assets.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-package-lock --ignore-scripts
+      - run: npm run lint
+      - run: node --test tests/eval-worker.test.js tests/worker-assets.test.js
+      - name: Publish tested fix without changing engines
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "09538baafe43f1a14eefe2bcc13db38ea167cef1"
+          git diff --exit-code origin/main HEAD -- models ARMX scripts/wasm_v61_search.cjs
+          git push origin HEAD:refs/heads/main

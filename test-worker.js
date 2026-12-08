@@ -1,27 +1,11 @@
-const stonefishWorkerAssetSuffix = self.location && self.location.search ? self.location.search : '';
-const stonefishWorkerAsset = path => `${path}${stonefishWorkerAssetSuffix}`;
-
-importScripts(
-  './StonefishChess.js',
-  './models/v1.js',
-  './models/v2.js',
-  './models/v3.js',
-  './models/v4.js',
-  './models/v4_5.js',
-  './models/v5.js',
-  './models/v5_pro.js',
-  './models/v5_5.js',
-  './models/v6.js',
-  './models/v6_1.js',
-  './ARMX/ARMX-preview.js',
-  './ARMX/ARMX.js',
-  './ARMX/ARMX_1_1.js',
-  './ARMX/ARMX_1_5.js',
-  './ARMX/ARMX_1_5_Ultra.js',
-  './models/v6_2.js',
-  './models/v6_2_zero.js',
-  './models/v6_3.js'
-);
+// Raw-file fallback for static-only hosting. The Express server serves the
+// same dependencies in one response, avoiding worker import network failures.
+if (!globalThis.__stonefishBundledWorker) {
+  const suffix = self.location && self.location.search ? self.location.search : '';
+  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js"];
+  for (const asset of assets) importScripts('./'+asset+suffix);
+}
+// END WORKER IMPORTS
 
 const workerModels = {
   v1: getStonefishMove,

@@ -20,6 +20,7 @@ async function runWorker({ side, searchScore, staticScore = 0, positionCounts = 
         this.positionCounts = new Map();
         this.historyStack = [];
       }
+      fen() { return this.loadedFen; }
     },
     stonefishV62EvaluateRaw() { return staticScore; },
     getStonefishV62ZeroMove(game) {

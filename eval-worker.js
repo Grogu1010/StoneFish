@@ -1,15 +1,11 @@
-const stonefishEvalWorkerAssetSuffix = self.location && self.location.search ? self.location.search : '';
-const stonefishEvalWorkerAsset = path => `${path}${stonefishEvalWorkerAssetSuffix}`;
-
-importScripts(
-  stonefishEvalWorkerAsset('./StonefishChess.js'),
-  stonefishEvalWorkerAsset('./ARMX/ARMX-preview.js'),
-  stonefishEvalWorkerAsset('./ARMX/ARMX.js'),
-  stonefishEvalWorkerAsset('./ARMX/ARMX_1_1.js'),
-  stonefishEvalWorkerAsset('./ARMX/ARMX_1_5.js'),
-  stonefishEvalWorkerAsset('./models/v6_2.js'),
-  stonefishEvalWorkerAsset('./models/v6_2_zero.js')
-);
+// Raw-file fallback for static-only hosting. The Express server serves the
+// same dependencies in one response, avoiding worker import network failures.
+if (!globalThis.__stonefishBundledWorker) {
+  const suffix = self.location && self.location.search ? self.location.search : '';
+  const assets = ["StonefishChess.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","models/v6_2.js","models/v6_2_zero.js"];
+  for (const asset of assets) importScripts('./'+asset+suffix);
+}
+// END WORKER IMPORTS
 
 let evaluationQueue = Promise.resolve();
 self.onmessage = event => {

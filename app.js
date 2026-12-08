@@ -367,13 +367,30 @@ function setTestControlsDisabled(disabled) {
 function getTestWorker() { if (!testWorker) testWorker = new Worker(`test-worker.js?v=${Date.now()}`); return testWorker; }
 function runWorkerGame(worker, job, onProgress = null) {
   return new Promise((resolve, reject) => {
-    const handler = event => {
-      if (event.data.jobId !== job.jobId) return;
-      if (event.data.progress) { if (onProgress) onProgress(event.data.progress); return; }
+    const cleanup = () => {
       worker.removeEventListener('message', handler);
+      worker.removeEventListener('error', failed);
+      worker.removeEventListener('messageerror', unreadable);
+    };
+    const failed = event => {
+      cleanup();
+      reject(new Error(event.message || 'Engine worker failed to load. Reload the page and retry.'));
+    };
+    const unreadable = () => {
+      cleanup();
+      reject(new Error('Engine worker returned an unreadable message.'));
+    };
+    const handler = event => {
+      if (!event.data || event.data.jobId !== job.jobId) return;
+      if (event.data.progress) { if (onProgress) onProgress(event.data.progress); return; }
+      cleanup();
       if (event.data.error) reject(new Error(event.data.error)); else resolve(event.data.result);
     };
-    worker.addEventListener('message', handler); worker.postMessage({ ...job, liveProgress: !!onProgress });
+    worker.addEventListener('message', handler);
+    worker.addEventListener('error', failed);
+    worker.addEventListener('messageerror', unreadable);
+    try { worker.postMessage({ ...job, liveProgress: !!onProgress }); }
+    catch (error) { cleanup(); reject(error); }
   });
 }
 
