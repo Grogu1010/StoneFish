@@ -7,7 +7,7 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,3 +56,13 @@ jobs:
           node-version: '22'
       - name: Direct head-to-head release comparison
         run: node scripts/benchmark_v63_exact_perf.cjs --compare-releases
+  full-games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Twenty completed games against original v6.3
+        run: node scripts/benchmark_v63_exact_perf.cjs --verify-20-games
