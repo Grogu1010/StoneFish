@@ -505,6 +505,11 @@ if(old['wasm_v61_search.cjs']){
   buildVariant('corrected typed release XOR and hash',{...releaseOpts,'wasm_v61_movegen.cjs':hashXor},['-O3']);
   buildVariant('corrected typed release packed scores',{...releaseOpts,'wasm_v61_movegen.cjs':pairMove},['-O3']);
   buildVariant('corrected typed release pin geometry',{...releaseOpts,'wasm_armx15_eval.cjs':pinEval},['-O3']);
+  buildVariant('corrected typed release compact pawn cache Os',{...releaseOpts,'wasm_armx15_eval.cjs':pawnPacked},['-Os']);
+  const pinPawnPacked=packedPawnCache(pinEval,['Key','Mg','Eg','WFiles','BFiles','WPass','BPass']);
+  buildVariant('corrected typed release compact pawn cache and exact pins',{...releaseOpts,'wasm_armx15_eval.cjs':pinPawnPacked},['-O3']);
+  buildVariant('corrected typed release compact pawn cache and exact pins Os',{...releaseOpts,'wasm_armx15_eval.cjs':pinPawnPacked},['-Os']);
+
   buildVariant('corrected typed release combined hash XOR pins',{...releaseOpts,'wasm_v61_movegen.cjs':hashXor,'wasm_armx15_eval.cjs':pinEval},['-O3']);
   if(castleCount===2)buildVariant('corrected typed release castle pins',{...releaseOpts,'wasm_v61_movegen.cjs':castleMove,'wasm_armx15_eval.cjs':pinEval},['-O3']);
   buildVariant('corrected typed release size tuning',releaseOpts,['-Os']);
