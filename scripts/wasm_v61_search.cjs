@@ -1324,7 +1324,7 @@ function addSearchFuncs(b, vectorPicker = false) {
                   d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(8)), d.ge(d.get('legalMoves'), d.i32(4))),
                     d.and(d.and(d.eqz(d.get('isPV')), d.le(d.get('hCur'), d.i32(0))),
                       d.and(d.ne(d.get('m'), d.get('k1')), d.ne(d.get('m'), d.get('k2'))))), [
-                    d.if_(h.ld32A(M.params, d.i32(11)), [d.set('preRed', d.add(d.get('preRed'), d.i32(2)))])
+                    d.if_(h.ld32A(M.params, d.i32(11)), [d.set('preRed', d.add(d.get('preRed'), d.ifVal(h.ld32A(M.params, d.i32(13)), T_I32, d.sub(h.ld32A(M.params, d.i32(13)), d.i32(1)), d.i32(2))))])
                   ]),
                   d.if_(d.ge(d.get('preRed'), d.get('depth')), [d.set('preRed', d.sub(d.get('depth'), d.i32(1)))]),
                   d.if_(d.lt(d.get('preRed'), d.i32(0)), [d.set('preRed', d.i32(0))]),
@@ -1731,18 +1731,20 @@ function addSearchFuncs(b, vectorPicker = false) {
     ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
   ], T_I32, [
     ['rLen', T_I32], ['curAlpha', T_I32], ['bestSc', T_I32], ['secSc', T_I32], ['bestM', T_I32],
-    ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32], ['replyDepth', T_I32], ['reduction', T_I32], ['rootInCheck', T_I32]
+    ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32], ['replyDepth', T_I32], ['reduction', T_I32], ['rootInCheck', T_I32], ['rankRoot', T_I32], ['leaderSc', T_I32], ['nodesBeforeRoot', T_I32], ['effortRank', T_I32]
   ], () => d.seq(
     d.gset('hardNodeLimit', d.get('hardLimit')),
     d.gset('abortSearch', d.i32(0)),
     d.set('rLen', d.gget('rootLen')),
     d.set('reduceRootMoves', h.ld32A(M.params, d.i32(11))),
+    d.set('rankRoot', h.ld32A(M.params, d.i32(12))),
     d.set('rootInCheck', d.call('isSquareAttacked',
       d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk')), d.neg(d.gget('side')))),
     d.set('replyDepth', d.sub(d.get('depth'), d.i32(1))),
     d.set('curAlpha', d.get('alpha')),
     d.set('bestSc', d.i32(-INF)),
     d.set('secSc', d.i32(-INF)),
+    d.set('leaderSc', d.i32(-INF)), 
     d.set('bestM', h.ld32A(M.rootMoveBuf, d.i32(0))),
 
     d.set('i', d.i32(0)),
@@ -1750,6 +1752,7 @@ function addSearchFuncs(b, vectorPicker = false) {
       d.loopL('sdLp', [
         d.brIfL('sdDone', d.ge(d.get('i'), d.get('rLen'))),
         d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
+        d.set('nodesBeforeRoot', d.gget('nodeCount')),
         d.drop(d.call('makeMove', d.get('m'), d.i32(0), d.i32(1))),
         d.if_(d.eqz(d.get('i')), [
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'))))
@@ -1757,7 +1760,7 @@ function addSearchFuncs(b, vectorPicker = false) {
           d.set('reduction', d.i32(0)),
           d.if_(andThen(
             d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
-              d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.i32(2))),
+              d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
             d.eqz(d.call('moveProbablyChecks', d.get('m')))),
             [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
@@ -1772,6 +1775,14 @@ function addSearchFuncs(b, vectorPicker = false) {
         ]),
         d.call('unmakeMove', d.get('m'), d.i32(0)),
         d.brIfL('sdDone', d.gget('abortSearch')),
+        d.if_(d.eqz(d.get('i')), [d.set('leaderSc', d.get('sc'))]),
+        d.if_(d.get('rankRoot'), [
+          // Use search effort as a secondary ordering signal only; never
+          // change the actual evaluation or the minimax move comparison.
+          d.set('effortRank', d.min32(d.i32(127), d.shru(d.sub(d.gget('nodeCount'), d.get('nodesBeforeRoot')), d.i32(7)))),
+          h.st32A(M.rootScoreBuf, d.get('i'), d.ifVal(d.ge(d.get('rankRoot'), d.i32(2)), T_I32,
+            d.add(d.shl(d.get('sc'), d.i32(7)), d.get('effortRank')), d.get('sc')))
+        ]),
         d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
           d.set('secSc', d.get('bestSc')),
           d.set('bestSc', d.get('sc')),
@@ -1791,9 +1802,27 @@ function addSearchFuncs(b, vectorPicker = false) {
     h.st32A(M.out, d.i32(0), d.get('bestM')),
     h.st32A(M.out, d.i32(1), d.get('bestSc')),
     h.st32A(M.out, d.i32(2), d.get('secSc')),
+    h.st32A(M.out, d.i32(3), d.get('leaderSc')),
+    h.st32A(M.out, d.i32(4), d.get('i')),
 
     // Promote best move to index 0 when completed cleanly and within window
     d.if_(d.and(d.eqz(d.gget('abortSearch')), d.and(d.gt(d.get('bestSc'), d.get('alpha')), d.lt(d.get('bestSc'), d.get('beta')))), [
+      d.if_(d.and(d.get('rankRoot'), d.ge(d.get('i'), d.get('rLen'))), [
+        // Rank all completed root bounds for the next iteration. Keep the
+        // actual PV first; fail-low bounds only affect ordering, not scores.
+        d.for_('i', d.i32(1), d.lt(d.get('i'), d.get('rLen')), d.add(d.get('i'), d.i32(1)),
+          d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
+          d.set('sc', h.ld32A(M.rootScoreBuf, d.get('i'))),
+          d.set('ri', d.sub(d.get('i'), d.i32(1))),
+          d.while_(d.ifVal(d.ge(d.get('ri'), d.i32(0)), T_I32, d.lt(h.ld32A(M.rootScoreBuf, d.get('ri')), d.get('sc')), d.i32(0)),
+            h.st32A(M.rootMoveBuf, d.add(d.get('ri'), d.i32(1)), h.ld32A(M.rootMoveBuf, d.get('ri'))),
+            h.st32A(M.rootScoreBuf, d.add(d.get('ri'), d.i32(1)), h.ld32A(M.rootScoreBuf, d.get('ri'))),
+            d.set('ri', d.sub(d.get('ri'), d.i32(1)))
+          ),
+          h.st32A(M.rootMoveBuf, d.add(d.get('ri'), d.i32(1)), d.get('m')),
+          h.st32A(M.rootScoreBuf, d.add(d.get('ri'), d.i32(1)), d.get('sc'))
+        )
+      ]),
       d.set('bIdx', d.i32(-1)),
       d.for_('ri', d.i32(0), d.lt(d.get('ri'), d.get('rLen')), d.add(d.get('ri'), d.i32(1)),
         d.if_(d.eq(h.ld32A(M.rootMoveBuf, d.get('ri')), d.get('bestM')), [d.set('bIdx', d.get('ri'))])
