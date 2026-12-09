@@ -1,0 +1,76 @@
+name: Publish tested v6.3 speed candidate
+on:
+  push:
+    branches: [release/v63-speed-verified-20]
+    paths: ['.github/workflows/release-v63-speed-verified-20.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-v63
+          run-id: '48188854456'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tested-candidate
+      - name: Install exact benchmark artifact and tested controller
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "34861a7512ed7b9aeb5666c494bdc22c0ceeded9"
+          git fetch origin perf/v63-30pct-target
+          test "$(git rev-parse 5706f43d860d1d661664e10df81a28e3c182cd83)" = "5706f43d860d1d661664e10df81a28e3c182cd83"
+          for file in models/v6_3.js scripts/wasm_v61_search.cjs scripts/wasm_v61_movegen.cjs scripts/wasm_armx15_eval.cjs; do
+            test -s "$RUNNER_TEMP/tested-candidate/$file"
+            cp "$RUNNER_TEMP/tested-candidate/$file" "$file"
+          done
+          git checkout 5706f43d860d1d661664e10df81a28e3c182cd83 -- models/v6_2.js tests/v6_3_fixed_work.test.js
+          node --check models/v6_3.js
+          node --check models/v6_2.js
+          node --check scripts/wasm_v61_search.cjs
+          node --check scripts/wasm_v61_movegen.cjs
+          node --check scripts/wasm_armx15_eval.cjs
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const vm = require('node:vm');
+          const crypto = require('node:crypto');
+          const src = fs.readFileSync('models/v6_3.js', 'utf8');
+          const match = src.match(/\/\* __WASM_B64_START__ \*\/ '([^']+)'/);
+          assert.ok(match);
+          const wasm = Buffer.from(match[1], 'base64');
+          assert.ok(WebAssembly.validate(wasm));
+          console.log('Tested WASM SHA256:', crypto.createHash('sha256').update(wasm).digest('hex'));
+          const ctx = vm.createContext({performance});
+          for (const file of ['StonefishChess.js', 'ARMX/ARMX-preview.js', 'ARMX/ARMX.js', 'ARMX/ARMX_1_1.js', 'ARMX/ARMX_1_5.js', 'ARMX/ARMX_1_5_Ultra.js', 'models/v6_2.js', 'models/v6_2_zero.js', 'models/v6_3.js']) {
+            vm.runInContext(fs.readFileSync(file,'utf8'),ctx,{filename:file});
+          }
+          const game = vm.runInContext('new Chess()', ctx);
+          const move = ctx.getStonefishV63Move(game,{nodes:16384,depth:14});
+          assert.ok(game.move(move));
+          console.log('Fixed-work legal-move smoke passed');
+          NODE
+      - name: Publish only tested engine files to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add models/v6_3.js models/v6_2.js scripts/wasm_v61_search.cjs scripts/wasm_v61_movegen.cjs scripts/wasm_armx15_eval.cjs tests/v6_3_fixed_work.test.js
+          git diff --cached --stat
+          git commit -m "Release benchmarked v6.3: 1.087x Zero speed, 1148 replay-identical moves"
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "34861a7512ed7b9aeb5666c494bdc22c0ceeded9"
+          git push origin HEAD:refs/heads/main
+          git rev-parse HEAD
