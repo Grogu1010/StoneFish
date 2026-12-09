@@ -1,0 +1,120 @@
+name: Publish Stonefish v6.3 flagship
+on:
+  push:
+    branches: [release/v63-flagship-c]
+    paths: ['.github/workflows/publish-v63-flagship-c.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-c
+          run-id: '48197758073'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tested-c
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-0.60
+          run-id: '48194454309'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/tested-b
+      - name: Install exact tested engine and promote all release surfaces
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/tested-c/v6_2.js" models/v6_2.js
+          cp "$RUNNER_TEMP/tested-c/v6_3.js" models/v6_3.js
+          cp "$RUNNER_TEMP/tested-b/scripts/wasm_v61_search.cjs" scripts/wasm_v61_search.cjs
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          function edit(p,f){const s=fs.readFileSync(p,'utf8'),n=f(s);assert.notEqual(n,s,p+' unchanged');fs.writeFileSync(p,n);}
+          function one(s,a,b){assert.equal(s.split(a).length,2,'Unexpected anchor '+a);return s.replace(a,b);}
+          edit('app.js',s=>{
+            s=s.replaceAll('Stonefish_v6.3 Dev','Stonefish_v6.3');
+            s=s.replaceAll("selectedModel = 'v62zero'","selectedModel = 'v63'").replaceAll("modelSelect.value = 'v62zero'","modelSelect.value = 'v63'");
+            s=one(s,"      trait: 'Native WebAssembly search',\n      subtitle: 'Tests whether the leading move still holds up at deeper plies.',","      trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',\n      subtitle: 'The flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',");
+            s=one(s,'      getMove: getStonefishV63Move','      getMove: sfGetV63Move');
+            s=s.replaceAll('The flagship Stonefish model combining WebAssembly search with ARMX 1.5.','The previous Stonefish release combining WebAssembly search with ARMX 1.5.');
+            s=s.replaceAll('Default flagship model combining deep positional search with lightning-fast WASM execution','Deep positional search with WebAssembly execution');
+            s=one(s,"watchWhiteSelect.value : 'v62zero'","watchWhiteSelect.value : 'v63'");
+            s=one(s,"watchBlackSelect.value : 'v62'","watchBlackSelect.value : 'v62zero'");
+            // Only v6.3 may reuse the new v6.3 evaluator. Zero must still play Zero.
+            s=one(s,'      getMove: sfGetZeroMove','      getMove: getStonefishV62ZeroMove');
+            s=one(s,'async function sfGetZeroMove(targetGame) {','async function sfGetV63Move(targetGame) {');
+            s=s.replaceAll('return getStonefishV62ZeroMove(targetGame);','return getStonefishV63Move(targetGame);');
+            return s;
+          });
+          edit('index.html',s=>{
+            s=s.replaceAll('Stonefish_v6.3 Dev','Stonefish_v6.3');
+            s=one(s,'id="hero-model">Stonefish_v6.2 Zero','id="hero-model">Stonefish_v6.3');
+            s=one(s,'Stonefish_v6.2 Zero is waiting.','Stonefish_v6.3 is waiting.');
+            s=one(s,'Premier WebAssembly search with exact static-evaluation reuse, root-history indexing, and ARMX 1.5 opponent adaptation.','Flagship WebAssembly search with ARMX 1.5 Ultra, guarded convergence and exact basic endgames.');
+            s=s.replaceAll('Premier WebAssembly search · ARMX 1.5','Flagship WebAssembly search · ARMX 1.5 Ultra');
+            for(const [id,selected] of [['model-select','v63'],['watch-white','v63'],['watch-black','v62zero']]){
+              const re=new RegExp('(<select id="'+id+'"[^>]*>)([\\s\\S]*?)(</select>)');
+              assert.ok(re.test(s));
+              s=s.replace(re,(_,a,b,c)=>a+b.replace(/ selected(?=>)/g,'').replace('value="'+selected+'">','value="'+selected+'" selected>')+c);
+            }
+            return one(s,'Watch Stonefish_v6.2 Zero vs Stonefish_v6.2','Watch Stonefish_v6.3 vs Stonefish_v6.2 Zero');
+          });
+          edit('eval-worker.js',s=>s.replace('"models/v6_2.js","models/v6_2_zero.js"','"ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js"').replaceAll('SF62_ZERO_LAST_SEARCH','SF63_LAST_SEARCH').replaceAll('getStonefishV62ZeroMove','getStonefishV63Move'));
+          edit('worker-assets.cjs',s=>one(s,'  "models/v6_2_zero.js"\n])','  "models/v6_2_zero.js",\n  "ARMX/ARMX_1_5_Ultra.js",\n  "models/v6_3.js"\n])'));
+          edit('tests/eval-worker.test.js',s=>s.replaceAll('getStonefishV62ZeroMove','getStonefishV63Move').replaceAll('SF62_ZERO_LAST_SEARCH','SF63_LAST_SEARCH').replace('when Zero has','when v6.3 has'));
+          edit('tests/worker-assets.test.js',s=>one(s,"assert.equal(vm.runInContext('typeof getStonefishV62ZeroMove',context),'function');","assert.equal(vm.runInContext('typeof getStonefishV63Move',context),'function');\n      assert.equal(vm.runInContext('typeof getStonefishV62ZeroMove',context),'function');"));
+          for(const p of ['stonefish-api.js','stonefish-node.cjs'])edit(p,s=>{
+            s=one(s,"'models/v6_2.js'\n","'ARMX/ARMX_1_5_Ultra.js',\n  'models/v6_2.js',\n  'models/v6_2_zero.js',\n  'models/v6_3.js'\n");
+            s=one(s,"v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' })","v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' }),\n  v62zero: Object.freeze({ id: 'v62zero', name: 'Stonefish_v6.2 Zero', functionName: 'getStonefishV62ZeroMove' }),\n  v63: Object.freeze({ id: 'v63', name: 'Stonefish_v6.3', functionName: 'getStonefishV63Move' })");
+            s=one(s,"String(modelId || '')","String(modelId || 'v63')");
+            if(p==='stonefish-node.cjs'){
+              s=one(s,'    TextDecoder\n','    TextDecoder,\n    atob,\n    btoa\n');
+              s=one(s,'      getStonefishV62Move\n','      getStonefishV62Move,\n      getStonefishV62ZeroMove,\n      getStonefishV63Move\n');
+            }
+            return s;
+          });
+          const bytes=fs.readFileSync('models/v6_3.js','utf8').match(/\/\* __WASM_B64_START__ \*\/ '([^']+)'/);
+          assert.ok(bytes&&WebAssembly.validate(Buffer.from(bytes[1],'base64')));
+          assert.ok(fs.readFileSync('models/v6_3.js','utf8').includes('convergence ? 0.60 : 1'));
+          assert.ok(!fs.readFileSync('app.js','utf8').includes('v6.3 Dev'));
+          assert.ok(!fs.readFileSync('index.html','utf8').includes('v6.3 Dev'));
+          NODE
+          cmp models/v6_2.js "$RUNNER_TEMP/tested-c/v6_2.js"
+          cmp models/v6_3.js "$RUNNER_TEMP/tested-c/v6_3.js"
+      - name: Validate release wiring, worker, and exact fixed work
+        run: |
+          set -euo pipefail
+          npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+          npm run lint
+          node --check models/v6_3.js
+          node --test tests/eval-worker.test.js tests/worker-assets.test.js tests/v6_3_fixed_work.test.js
+          node <<'NODE'
+          const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+          const api=require('./stonefish-node.cjs');
+          assert.ok(api.listModels().some(m=>m.id==='v63'&&m.name==='Stonefish_v6.3'));
+          const g=api.createGame();const move=api.getMove(undefined,g);assert.equal(move.model,'v63');assert.ok(move.move.uci);api.playMove(g,move.move.uci);
+          const {buildWorkerBundle}=require('./worker-assets.cjs');
+          const msgs=[];const ctx=vm.createContext({performance,atob,btoa,postMessage:m=>msgs.push(m)});ctx.self=ctx;
+          vm.runInContext(buildWorkerBundle('eval-worker.js'),ctx);
+          const fen='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+          (async()=>{await ctx.onmessage({data:{requestId:1,key:'smoke',fen,positionCounts:[[fen.split(' ').slice(0,4).join(' '),1]],historyStack:[]}});assert.equal(msgs.length,1);assert.ok(!msgs[0].error,msgs[0].error);assert.ok(msgs[0].bestMove);assert.equal(typeof msgs[0].whiteScore,'number');console.log('v6.3 live evaluator smoke passed',msgs[0]);})().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Publish verified flagship directly to main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "2a92916775acccd1e844c6b4f28c2511a1a86bf5"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/v6_2.js models/v6_3.js scripts/wasm_v61_search.cjs app.js index.html eval-worker.js worker-assets.cjs tests/eval-worker.test.js tests/worker-assets.test.js stonefish-api.js stonefish-node.cjs
+          git commit -m "Release Stonefish v6.3 flagship (tested Candidate C)"
+          git push origin HEAD:refs/heads/main
+          git rev-parse HEAD
