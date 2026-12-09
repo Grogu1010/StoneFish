@@ -1,0 +1,164 @@
+name: v6.3 Candidate C convergence versus B
+on:
+  push:
+    branches: [perf/v63-c-convergence]
+    paths: ['.github/workflows/v63-c-convergence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [1, 2, 11, 12, 21, 22, 31, 32, 41, 42, 51, 52, 61, 62, 71, 72, 81, 82, 91, 92]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-0.60
+          run-id: '48194454309'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate-b
+      - name: Build C from B with guarded convergence and forecast
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate-c/models"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const from=process.env.RUNNER_TEMP+'/candidate-b/';
+          const to=process.env.RUNNER_TEMP+'/candidate-c/';
+          const replace=(s,a,b)=>{assert.equal(s.split(a).length,2,'Missing or ambiguous anchor: '+a.slice(0,100));return s.replace(a,b)};
+          let w=fs.readFileSync(from+'models/v6_3.js','utf8');
+          w=replace(w,
+            "    const variant = options.ultraExperiment ?? scope.ARMX_1_5_ULTRA.conservativeDefaults;",
+            "    const convergence = nodeLimit === null && options.timeMs === undefined && !standard && !options.requireFullDepth && !options.requireFullRootDepth && options.ultraExperiment == null;\n    const variant = options.ultraExperiment ?? (convergence ? {...scope.ARMX_1_5_ULTRA.conservativeDefaults, native:'ultra', selectiveGuard:{minDepth:9,osc:30,floor:-30},probeMinGap:50,probeMinFullDepth:9,protectedRoots:5,extraReduction:1} : scope.ARMX_1_5_ULTRA.conservativeDefaults);");
+          w=replace(w,"Number(options.fastBudgetFraction ?? 1) : 1,","Number(options.fastBudgetFraction ?? (convergence ? 0.60 : 1)) : 1,\n      convergencePolicy: convergence,");
+          fs.writeFileSync(to+'models/v6_3.js',w);
+          let s=fs.readFileSync(from+'models/v6_2.js','utf8');
+          s=replace(s,"    let tacticalRescues = 0;","    let tacticalRescues = 0;\n    let convergenceExit = false;\n    let convergenceForecast = 0;\n    let previousGrowth = 3;\n    const convergence = options?.convergencePolicy === true && !fixedWork && !options?.requireFullDepth;\n    const rootChecked = convergence && game.in_check();");
+          // B restored the full deadline on very shallow score movement.
+          // Defer that decision until a meaningful full-root depth is reached.
+          s=replace(s,"canAccelerate && depth >= 5 && maxTimeMs < fullMaxTimeMs && (prevScore < -35 || (depth >= 7 && (bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 55)))",
+            "canAccelerate && depth >= (convergence ? 8 : 5) && maxTimeMs < fullMaxTimeMs && (prevScore < -35 || (depth >= (convergence ? 8 : 7) && (bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 55)))");
+          s=replace(s,"          || prevScore < selectiveGuard.floor;",
+            "          || prevScore < selectiveGuard.floor || (convergence && (completedRootRun < 3 || secondBestGap < 50));");
+          const anchor="      // Only the discretionary budget changes:";
+          assert.ok(s.includes(anchor));
+          s=s.replace(anchor,[
+            "      // C: convergence is assessed from completed root searches, never",
+            "      // a partial result. Hard, checked and losing roots retain all work.",
+            "      if (convergence && !rootChecked && lastFullDepth >= 9 && scoreFloor === null && previousIterationNodes > 0",
+            "        && prevScore >= -25 && Math.abs(prevScore) < MATE_BOUND && bestMove === prevBestMove",
+            "        && Math.abs(prevScore-prevPrevScore) <= 24 && completedRootRun >= 3 && !recoveredMove) {",
+            "        const sharp = ultraPlan.fullRootReview;",
+            "        const confident = sharp ? lastFullDepth >= 12 && completedRootRun >= 4 && secondBestGap >= 100",
+            "          : secondBestGap >= (prevScore >= 100 ? 35 : 55);",
+            "        const elapsed = searchNow()-startTime;",
+            "        const target = fullMaxTimeMs * (sharp ? 0.68 : prevScore >= 100 ? 0.37 : 0.46);",
+            "        const forecast = previousIterationNodes * Math.max(2.1,Math.min(6,previousGrowth)) / Math.max(100,estNodesPerMs);",
+            "        if (confident && elapsed >= target * 0.32 && (elapsed >= target || elapsed + forecast > target * 1.15)) {",
+            "          convergenceExit=true; convergenceForecast=forecast; budgetExit=true; break;",
+            "        }",
+            "      }",
+            anchor
+          ].join('\n'));
+          s=replace(s,"        previousIterationNodes = completedNodes - previousFullNodes;",
+            "        const iterationWork = completedNodes - previousFullNodes;\n        if (convergence && previousIterationNodes > 0) previousGrowth = 0.6*previousGrowth+0.4*(iterationWork/previousIterationNodes);\n        previousIterationNodes = iterationWork;");
+          // A converged clear leader must not trigger a gratuitous expensive
+          // post-search review; all ambiguous or salvaged positions keep it.
+          s=replace(s,"    if (review && !fixedWork && lastFullDepth >= review.minDepth && rootLen > 1",
+            "    if (review && !fixedWork && !(convergenceExit && secondBestGap >= 55 && !recoveredMove && scoreFloor === null) && lastFullDepth >= review.minDepth && rootLen > 1");
+          s=replace(s,"      nodes: totalNodes,","      ...(convergence ? {convergenceExit,convergenceForecast} : {}),\n      nodes: totalNodes,");
+          fs.writeFileSync(to+'models/v6_2.js',s);
+          NODE
+          node --check "$RUNNER_TEMP/candidate-c/models/v6_2.js"
+          node --check "$RUNNER_TEMP/candidate-c/models/v6_3.js"
+      - name: Compare C against B, with paired positions from both and released v6.3
+        env:
+          GAME: ${{ matrix.game }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+          const {games}=require('./benchmarks/v6_2_zero_100.cjs');
+          const id=Number(process.env.GAME),opening=games.find(g=>g.id===id);
+          assert.ok(opening);
+          const files=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','ARMX/ARMX_1_5_Ultra.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
+          function load(profile){
+            const ctx=vm.createContext({performance});
+            for(const file of files) {
+              const override=profile&&['models/v6_2.js','models/v6_3.js'].includes(file);
+              vm.runInContext(fs.readFileSync(override?process.env.RUNNER_TEMP+'/candidate-'+profile+'/'+file:file,'utf8'),ctx,{filename:file});
+            }
+            return ctx;
+          }
+          const c=load('c'),b=load('b'),pairedB=load('b'),released=load(null);
+          const game=vm.runInContext('new Chess()',released);
+          for(const uci of opening.opening.split(' ')) assert.ok(game.move({from:uci.slice(0,2),to:uci.slice(2)}));
+          for(const nodes of [4096,16384,65536]){
+            const a=b.getStonefishV63Move(game,{nodes,depth:14}),v=c.getStonefishV63Move(game,{nodes,depth:14});
+            assert.equal(JSON.stringify(a),JSON.stringify(v),'fixed-work move parity');
+            const {ms:am,...as}=b.SF63_LAST_SEARCH,{ms:bm,...bs}=c.SF63_LAST_SEARCH;
+            assert.equal(JSON.stringify(as),JSON.stringify(bs),'fixed-work stats parity');
+          }
+          let cMs=0,bMs=0,releaseMs=0,opponentMs=0,cMoves=0,bMoves=0,changed=0,changedRelease=0,plies=0,cDepth=0,bDepth=0,releaseDepth=0,cNodes=0,bNodes=0,exits=0;
+          const moveKey=m=>m?m.from+m.to+(m.promotion||''):'';
+          const side=opening.zeroSide;
+          while(!game.game_over()&&plies<500){
+            let move,t;
+            if(game.side===side){
+              t=performance.now();move=c.getStonefishV63Move(game);cMs+=performance.now()-t;
+              cMoves++;cDepth+=c.SF63_LAST_SEARCH?.depth??0;cNodes+=c.SF63_LAST_SEARCH?.nodes??0;
+              if(c.SF63_LAST_SEARCH?.convergenceExit)exits++;
+              t=performance.now();const bm=pairedB.getStonefishV63Move(game,{fastBudgetFraction:0.60});bMs+=performance.now()-t;
+              bDepth+=pairedB.SF63_LAST_SEARCH?.depth??0;bNodes+=pairedB.SF63_LAST_SEARCH?.nodes??0;
+              t=performance.now();const rm=released.getStonefishV63Move(game);releaseMs+=performance.now()-t;
+              releaseDepth+=released.SF63_LAST_SEARCH?.depth??0;
+              if(moveKey(move)!==moveKey(bm))changed++;
+              if(moveKey(move)!==moveKey(rm))changedRelease++;
+            }else{
+              t=performance.now();move=b.getStonefishV63Move(game,{fastBudgetFraction:0.60});opponentMs+=performance.now()-t;bMoves++;
+            }
+            assert.ok(move&&game.move(move),'illegal move');
+            plies++;
+          }
+          const outcome=game.in_checkmate()?(game.side===side?'loss':'win'):game.game_over()?'draw':'unfinished';
+          const result={id,outcome,plies,cMs,bMs,releaseMs,opponentMs,cMoves,bMoves,changed,changedRelease,cDepth,bDepth,releaseDepth,cNodes,bNodes,exits};
+          console.log('RESULT '+JSON.stringify(result));
+          fs.writeFileSync('c-game-'+id+'.json',JSON.stringify(result));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c-game-${{ matrix.game }}
+          path: c-game-*.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.game == 1
+        with:
+          name: candidate-c
+          path: ${{ runner.temp }}/candidate-c/models
+  summary:
+    if: always()
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: c-game-*
+          merge-multiple: true
+      - run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const rows=fs.readdirSync('.').filter(f=>f.startsWith('c-game-')&&f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(f)));
+          const sum=k=>rows.reduce((a,r)=>a+r[k],0);
+          const report={games:rows.length,win:rows.filter(r=>r.outcome==='win').length,draw:rows.filter(r=>r.outcome==='draw').length,loss:rows.filter(r=>r.outcome==='loss').length,unfinished:rows.filter(r=>r.outcome==='unfinished').length,speedVsB:sum('bMs')/sum('cMs'),speedVsReleased:sum('releaseMs')/sum('cMs'),reductionVsB:1-sum('cMs')/sum('bMs'),reductionVsReleased:1-sum('cMs')/sum('releaseMs'),averageDepth:sum('cDepth')/sum('cMoves'),bDepth:sum('bDepth')/sum('cMoves'),releaseDepth:sum('releaseDepth')/sum('cMoves'),nodesVsB:sum('cNodes')/sum('bNodes'),exits:sum('exits'),changed:sum('changed'),changedRelease:sum('changedRelease')};
+          console.log('SUMMARY '+JSON.stringify(report));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,JSON.stringify(report)+'\n');
+          if(rows.length!==20)process.exitCode=1;
+          NODE
