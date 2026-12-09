@@ -50,13 +50,22 @@ function drawAtPly() {
 }
 
 function pickHighestScoreScalar() {
-  return d.for_('p', d.add(d.get('startPtr'), d.i32(4)), d.ltu(d.get('p'), d.get('endPtr')), d.add(d.get('p'), d.i32(4)),
-    d.set('sc', d.ld32(d.get('p'), 0x10000)),
-    // A strict comparison keeps the original tie order.
+  const pick = offset => [
+    d.set('sc', d.ld32(d.get('p'), 0x10000 + offset)),
     d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
       d.set('bestSc', d.get('sc')),
-      d.set('bestPtr', d.get('p'))
+      d.set('bestPtr', d.add(d.get('p'), d.i32(offset)))
     ])
+  ];
+  return d.seq(
+    d.set('p', d.add(d.get('startPtr'), d.i32(4))),
+    d.while_(d.leu(d.add(d.get('p'), d.i32(16)), d.get('endPtr')),
+      ...pick(0), ...pick(4), ...pick(8), ...pick(12),
+      d.set('p', d.add(d.get('p'), d.i32(16)))
+    ),
+    d.while_(d.ltu(d.get('p'), d.get('endPtr')),
+      ...pick(0), d.set('p', d.add(d.get('p'), d.i32(4)))
+    )
   );
 }
 
@@ -80,6 +89,8 @@ function pickHighestScoreVector() {
     // matching lane in the first group that contains the maximum.
     d.set('maxScores', d.i32x4Splat(d.get('bestSc'))),
     d.blockL('bestScoreLocated', [
+      // The first slot wins ties and its pointer is already available.
+      d.if_(d.eq(d.get('bestSc'), d.get('startSc')), [d.brL('bestScoreLocated')]),
       d.while_(d.le(d.add(d.get('bestIdx'), d.i32(4)), d.get('count')),
         d.set('better', d.i32x4Mask(d.i32x4Equal(lanes, load(d.get('bestIdx'))))),
         d.if_(d.get('better'), [
@@ -437,6 +448,11 @@ function addSearchFuncs(b, vectorPicker = false) {
           h.st32A(M.scoreBuf, d.add(d.get('base'), d.get('i')), h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('posEnd'))))
         ]),
         d.set('j', d.sub(d.get('posEnd'), d.i32(1))),
+        d.while_(andThen(d.ge(d.get('j'), d.i32(1)), d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))), d.get('hv'))),
+          d.st64(h.addr4(M.moveBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.moveBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
+          d.st64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
+          d.set('j', d.sub(d.get('j'), d.i32(2)))
+        ),
         d.while_(d.ifVal(d.ge(d.get('j'), d.i32(0)), T_I32, d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.get('hv')), d.i32(0)),
           h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('j')))),
           h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('j')))),
@@ -498,11 +514,8 @@ function addSearchFuncs(b, vectorPicker = false) {
         ])
       ]),
       h.st64A(TT_KEYS, d.get('ttIdx'), d.gget('hash')),
-      d.st32(d.get('ptr'), d.get('move'), 0),
-      d.st32(d.get('ptr'), d.get('storeVal'), 4),
-      d.st16(d.get('ptr'), d.get('staticEvalVal'), 8),
-      d.st8(d.get('ptr'), d.get('depth'), 10),
-      d.st8(d.get('ptr'), d.get('flag'), 11),
+      d.st64(d.get('ptr'), d.i64_or(d.ext_u(d.get('move')), d.i64_shl(d.ext_u(d.get('storeVal')), d.i64(32n))), 0),
+      d.st32(d.get('ptr'), d.or(d.and(d.get('staticEvalVal'), d.i32(65535)), d.or(d.shl(d.and(d.get('depth'),d.i32(255)),d.i32(16)),d.shl(d.and(d.get('flag'),d.i32(255)),d.i32(24)))), 8),
       d.st16(d.get('ptr'), d.gget('searchAge'), 12)
     ])
   ));
@@ -709,7 +722,7 @@ function addSearchFuncs(b, vectorPicker = false) {
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
           d.set('ePtr', h.addr16(M.evalCache, d.get('eIdx'))),
-          d.if_(d.and(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
+          d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('standPat', d.ld32(d.get('ePtr'), 8)),
             d.set('evalHit', d.i32(1))
@@ -948,7 +961,7 @@ function addSearchFuncs(b, vectorPicker = false) {
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
           d.set('ePtr', h.addr16(M.evalCache, d.get('eIdx'))),
-          d.if_(d.and(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
+          d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('staticEval', d.ld32(d.get('ePtr'), 8)),
             d.set('evalHit', d.i32(1))

@@ -63,7 +63,7 @@ function firstBlockerSq(dirExpr, blockersExpr) {
 }
 
 function swapBit64(gName, setBit, clrBit) {
-  return d.gset(gName, d.i64_and(d.i64_or(d.gget(gName), setBit), d.not64(clrBit)));
+  return d.gset(gName, d.i64_xor(d.gget(gName), d.i64_or(setBit, clrBit)));
 }
 
 function pieceTypeBBDispatch(isWhite, ptExpr, makeUpdate) {
@@ -993,7 +993,7 @@ function addMovegenFuncs(b) {
     ['moving', T_I32], ['pFrom', T_I32], ['pTo', T_I32], ['capPiece', T_I32], ['chgMat', T_I32], ['ct', T_I32], ['ps', T_I32], ['ph', T_I32],
     ['myKingSq', T_I32], ['kIdx', T_I32], ['lt', T_I32],
     ['oldCastle', T_I32], ['oldEp', T_I32],
-    ['hKey', T_I64], ['changedSquares', T_I64], ['pieceHashDelta', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppSliders', T_I64], ['allOcc', T_I64]
+    ['hKey', T_I64], ['fromHash', T_I64], ['changedSquares', T_I64], ['pieceHashDelta', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppSliders', T_I64], ['allOcc', T_I64]
   ], () => d.seq(
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
@@ -1023,8 +1023,9 @@ function addMovegenFuncs(b) {
     ]),
 
     d.set('moving', d.mul(d.get('us'), d.get('piece'))),
+    d.set('fromHash', h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))),
     d.set('hKey', d.i64_xor(d.gget('hash'),
-      d.i64_xor(d.gget('zSide'), h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))))),
+      d.i64_xor(d.gget('zSide'), d.get('fromHash')))),
 
     h.setBoard(d.get('from'), d.i32(0)),
     d.set('fromBit', d.bit64(d.get('from'))),
@@ -1039,7 +1040,7 @@ function addMovegenFuncs(b) {
       d.set('hKey', d.i64_xor(d.get('hKey'), d.get('pieceHashDelta'))),
       d.if_(d.eq(d.get('piece'), d.i32(1)), [
         d.gset('pawnHash', d.i64_xor(d.gget('pawnHash'), d.i64_xor(d.get('pieceHashDelta'),
-          h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from'))))))
+          d.get('fromHash'))))
       ]),
       d.if_(d.eq(d.get('us'), d.i32(1)), [
         d.gset('wOcc', d.i64_xor(d.gget('wOcc'), d.get('changedSquares'))),

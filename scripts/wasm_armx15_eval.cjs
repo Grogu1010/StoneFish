@@ -1288,8 +1288,8 @@ function addEvalFuncs(b) {
 
     // Pawn structure TT
     d.set('pIdx', h.pawnTTIdx()),
-    d.if_(d.or(d.eqz(h.ld8uA(M.pawnTTValid, d.get('pIdx'))),
-      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash'))), [
+    d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
+      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(1)), [
       d.call('evaluatePawnStruct', d.get('pIdx'), d.get('wPawnAtk'), d.get('bPawnAtk'))
     ]),
     d.set('mg', d.add(d.get('mg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
@@ -1406,10 +1406,8 @@ function addEvalFuncs(b) {
     d.set('entryPtr', d.i32(0)),
     d.if_(d.gget('evalCacheEnabled'), [
       d.set('entryPtr', h.addr16(M.evalCache, h.evalCacheIdx())),
-      d.if_(d.and(
-        d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')),
-        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash'))
-      ), [
+      d.if_(d.ifVal(d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')), T_I32,
+        d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash')), d.i32(0)), [
         d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
         d.ret(d.ld32(d.get('entryPtr'), 8))
       ])
@@ -1429,8 +1427,8 @@ function addEvalFuncs(b) {
     d.set('noHiPassers', d.i32(0)),
 
     d.set('pIdx', h.pawnTTIdx()),
-    d.if_(d.and(h.ld8uA(M.pawnTTValid, d.get('pIdx')),
-      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash'))), [
+    d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
+      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(0)), [
       d.set('lazyMg', d.add(d.get('lazyMg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
       d.set('lazyEg', d.add(d.get('lazyEg'), h.ld16sA(M.pawnTTEg, d.get('pIdx')))),
       d.set('noHiPassers', d.i64_eqz(d.i64_or(h.ld64A(M.pawnTTWPass, d.get('pIdx')), h.ld64A(M.pawnTTBPass, d.get('pIdx')))))
