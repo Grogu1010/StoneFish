@@ -25,6 +25,7 @@ test('all classic worker dependencies execute as one payload without network imp
       const result=await vm.runInContext('playTestGame("v1","v2",12,0)',context);
       assert.ok(['white','black','draw'].includes(result.outcome));
     }else{
+      assert.equal(vm.runInContext('typeof getStonefishV63Move',context),'function');
       assert.equal(vm.runInContext('typeof getStonefishV62ZeroMove',context),'function');
     }
   }

@@ -520,6 +520,11 @@
     if (options && options.softNodes) softNodeLimit = options.softNodes;
     if (options && options.hardNodes) hardNodeLimit = options.hardNodes;
 
+    const fullMaxTimeMs = maxTimeMs;
+    const fastFraction = options?.fastBudgetFraction ?? 1;
+    const canAccelerate = fastFraction < 1 && fastFraction >= 0.5 && ultraPlan && !ultraPlan.fullRootReview && !game.in_check();
+    if (canAccelerate) maxTimeMs *= fastFraction;
+
     W.setContempt((ultraPlan?.preserveStandard ? armx11Contempt : ultraContempt ?? options?.drawRecovery ?? armx11Contempt) | 0);
 
     let savedSearchMs = 0;
@@ -552,8 +557,17 @@
     let recoveredDepth = 0;
     let verifiedRivals = 0;
     let tacticalRescues = 0;
+    let convergenceExit = false;
+    let convergenceForecast = 0;
+    let previousGrowth = 3;
+    const convergence = options?.convergencePolicy === true && !fixedWork && !options?.requireFullDepth;
+    const rootChecked = convergence && game.in_check();
 
     for (let depth = 1; depth <= targetDepth; depth += 1) {
+      if (canAccelerate && depth >= (convergence ? 8 : 5) && maxTimeMs < fullMaxTimeMs && (prevScore < -35 || (depth >= (convergence ? 8 : 7) && (bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 55)))) {
+        maxTimeMs = fullMaxTimeMs;
+        searchDeadline = startTime + maxTimeMs;
+      }
       const curNodes = W.getNodeCount();
       if (fixedWork && curNodes >= hardNodeLimit) break;
       const breakFrac = depth <= 7 ? 0.88 : 0.82;
@@ -563,8 +577,23 @@
       if (selectiveGuard && reduceRootMoves) {
         const uncertain = ultraPlan.fullRootReview || completedDepth < selectiveGuard.minDepth
           || bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > selectiveGuard.osc
-          || prevScore < selectiveGuard.floor;
+          || prevScore < selectiveGuard.floor || (convergence && (completedRootRun < 3 || secondBestGap < 50));
         memI32[paramsBase + 11] = uncertain ? 0 : 1;
+      }
+      // C: convergence is assessed from completed root searches, never
+      // a partial result. Hard, checked and losing roots retain all work.
+      if (convergence && !rootChecked && lastFullDepth >= 9 && scoreFloor === null && previousIterationNodes > 0
+        && prevScore >= -25 && Math.abs(prevScore) < MATE_BOUND && bestMove === prevBestMove
+        && Math.abs(prevScore-prevPrevScore) <= 24 && completedRootRun >= 3 && !recoveredMove) {
+        const sharp = ultraPlan.fullRootReview;
+        const confident = sharp ? lastFullDepth >= 12 && completedRootRun >= 4 && secondBestGap >= 100
+          : secondBestGap >= (prevScore >= 100 ? 35 : 55);
+        const elapsed = searchNow()-startTime;
+        const target = fullMaxTimeMs * (sharp ? 0.68 : prevScore >= 100 ? 0.37 : 0.46);
+        const forecast = previousIterationNodes * Math.max(2.1,Math.min(6,previousGrowth)) / Math.max(100,estNodesPerMs);
+        if (confident && elapsed >= target * 0.32 && (elapsed >= target || elapsed + forecast > target * 1.15)) {
+          convergenceExit=true; convergenceForecast=forecast; budgetExit=true; break;
+        }
       }
       // Only the discretionary budget changes: the original maximum deadline,
       // node ceiling and configured depth are still available if confidence falls.
@@ -776,7 +805,9 @@
 
       if (ultraPlan) {
         const completedNodes = W.getNodeCount();
-        previousIterationNodes = completedNodes - previousFullNodes;
+        const iterationWork = completedNodes - previousFullNodes;
+        if (convergence && previousIterationNodes > 0) previousGrowth = 0.6*previousGrowth+0.4*(iterationWork/previousIterationNodes);
+        previousIterationNodes = iterationWork;
         previousFullNodes = completedNodes;
         lastCompleteRoot = { move: iterBestMove, score: iterBestScore, second: iterSecondScore };
         ultraStableFullIterations = iterBestMove === bestMove && Math.abs(iterBestScore - prevScore) <= 18
@@ -850,7 +881,7 @@
 
     if (recoveredMove) chosenMove = recoveredMove;
     const review = ultraPlan?.rivalReview;
-    if (review && !fixedWork && lastFullDepth >= review.minDepth && rootLen > 1
+    if (review && !fixedWork && !(convergenceExit && secondBestGap >= 55 && !recoveredMove && scoreFloor === null) && lastFullDepth >= review.minDepth && rootLen > 1
       && Math.abs(prevScore) < MATE_BOUND && W.getNodeCount() < hardNodeLimit
       && (secondBestGap <= review.gap || scoreFloor !== null || recoveredMove)) {
       // Verify leading candidates at the same depth and using identical
@@ -906,6 +937,7 @@
       ...(recoveredMove ? { recoveredDepth } : {}),
       ...(review ? {verifiedRivals,tacticalRescues} : {}),
       ...(timePolicy ? { budgetLimitedIterations, budgetExit, verifiedBudgetExtensions, effectiveDeadlineFraction: (searchDeadline - startTime) / maxTimeMs } : {}),
+      ...(convergence ? {convergenceExit,convergenceForecast} : {}),
       nodes: totalNodes,
       score: scoreFloor === null ? prevScore : null,
       ...(scoreFloor === null ? {} : { scoreFloor }),

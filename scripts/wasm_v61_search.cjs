@@ -52,10 +52,9 @@ function drawAtPly() {
 function pickHighestScoreScalar() {
   const pick = offset => [
     d.set('sc', d.ld32(d.get('p'), 0x10000 + offset)),
-    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
-      d.set('bestSc', d.get('sc')),
-      d.set('bestPtr', d.add(d.get('p'), d.i32(offset)))
-    ])
+    d.set('betterScalar', d.gt(d.get('sc'), d.get('bestSc'))),
+    d.set('bestPtr', d.select(d.add(d.get('p'), d.i32(offset)), d.get('bestPtr'), d.get('betterScalar'))),
+    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('betterScalar')))
   ];
   return d.seq(
     d.set('p', d.add(d.get('startPtr'), d.i32(4))),
@@ -472,7 +471,7 @@ function addSearchFuncs(b, vectorPicker = false) {
   // 8. pickNextMove(ply, start, count) -> i32
   b.addFunc('pickNextMove', [['ply', T_I32], ['start', T_I32], ['count', T_I32]], T_I32, [
     ['base', T_I32], ['startPtr', T_I32], ['endPtr', T_I32], ['bestPtr', T_I32], ['p', T_I32],
-    ['bestSc', T_I32], ['startSc', T_I32], ['sc', T_I32], ['tm', T_I32], ['bm', T_I32],
+    ['bestSc', T_I32], ['startSc', T_I32], ['sc', T_I32], ['tm', T_I32], ['bm', T_I32], ['betterScalar', T_I32],
     ...(vectorPicker ? [['bestIdx', T_I32], ['i', T_I32], ['better', T_I32], ['maxScores', T_V128]] : [])
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
@@ -501,10 +500,12 @@ function addSearchFuncs(b, vectorPicker = false) {
   b.addFunc('storeTT', [
     ['ttIdx', T_I32], ['depth', T_I32], ['score', T_I32], ['move', T_I32],
     ['ply', T_I32], ['flag', T_I32], ['staticEvalVal', T_I32]
-  ], T_VOID, [['ptr', T_I32], ['storeVal', T_I32]], () => d.seq(
+  ], T_VOID, [['ptr', T_I32], ['storeVal', T_I32], ['oldAge', T_I32], ['oldDepth', T_I32]], () => d.seq(
     d.set('ptr', h.addr16(M.ttTable, d.get('ttIdx'))),
-    d.if_(andThen(d.and(d.eq(d.ld16u(d.get('ptr'),12),d.gget('searchAge')),d.eq(d.ld8s(d.get('ptr'),10),d.get('depth'))),d.and(d.and(d.eq(d.ld8u(d.get('ptr'),11),d.i32(1)),d.ne(d.get('flag'),d.i32(1))),d.i64_eq(h.ld64A(TT_KEYS,d.get('ttIdx')),d.gget('hash')))),[d.ret()]),
-    d.if_(d.or(d.ne(d.ld16u(d.get('ptr'), 12), d.gget('searchAge')), d.le(d.ld8s(d.get('ptr'), 10), d.get('depth'))), [
+    d.set('oldAge', d.ld16u(d.get('ptr'),12)),
+    d.set('oldDepth', d.ld8s(d.get('ptr'),10)),
+    d.if_(andThen(d.and(d.eq(d.get('oldAge'),d.gget('searchAge')),d.eq(d.get('oldDepth'),d.get('depth'))),d.and(d.and(d.eq(d.ld8u(d.get('ptr'),11),d.i32(1)),d.ne(d.get('flag'),d.i32(1))),d.i64_eq(h.ld64A(TT_KEYS,d.get('ttIdx')),d.gget('hash')))),[d.ret()]),
+    d.if_(d.or(d.ne(d.get('oldAge'), d.gget('searchAge')), d.le(d.get('oldDepth'), d.get('depth'))), [
       d.set('storeVal', d.get('score')),
       d.if_(d.gt(d.get('storeVal'), d.i32(MATE_BOUND)), [
         d.set('storeVal', d.add(d.get('storeVal'), d.get('ply')))

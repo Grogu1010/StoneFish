@@ -23,10 +23,10 @@ async function runWorker({ side, searchScore, staticScore = 0, positionCounts = 
       fen() { return this.loadedFen; }
     },
     stonefishV62EvaluateRaw() { return staticScore; },
-    getStonefishV62ZeroMove(game) {
+    getStonefishV63Move(game) {
       receivedGame = game;
       if (searchScore !== null) {
-        context.SF62_ZERO_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };
+        context.SF63_LAST_SEARCH = { score: searchScore, depth: 9, nodes: 12345, ms: 42 };
       }
       return { from: 'e2', to: 'e4' };
     }
@@ -65,7 +65,7 @@ test('worker restores repetition and ARMX move-history context', async () => {
   assert.equal(result.game.armxObservationStartPly, 3);
 });
 
-test('static evaluation is used when Zero has no completed root search', async () => {
+test('static evaluation is used when v6.3 has no completed root search', async () => {
   const result = await runWorker({ side: -1, searchScore: null, staticScore: 80 });
   assert.equal(result.message.whiteScore, -80);
   assert.equal(result.message.source, 'static');

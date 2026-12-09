@@ -52,11 +52,11 @@ const models = {
 function ensureLatestModelsRegistered() {
   if (!models.v63 && typeof getStonefishV63Move === 'function') {
     models.v63 = {
-      name: 'Stonefish_v6.3 Dev',
-      trait: 'Native WebAssembly search',
-      subtitle: 'Tests whether the leading move still holds up at deeper plies.',
+      name: 'Stonefish_v6.3',
+      trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',
+      subtitle: 'The flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
       logic: ['Search with the Stonefish evaluator', 'Verify the leading move as depth increases', 'Solve basic endgames exactly'],
-      getMove: getStonefishV63Move
+      getMove: sfGetV63Move
     };
   }
   if (!models.v61 && typeof getStonefishV61Move === 'function') {
@@ -72,7 +72,7 @@ function ensureLatestModelsRegistered() {
     models.v62 = {
       name: 'Stonefish_v6.2',
       trait: 'Premier WebAssembly search · ARMX 1.5',
-      subtitle: 'The flagship Stonefish model combining WebAssembly search with ARMX 1.5.',
+      subtitle: 'The previous Stonefish release combining WebAssembly search with ARMX 1.5.',
       logic: ['WebAssembly PVS search', 'ARMX 1.5 adaptive search planning', 'Exact evaluation caching and indexed root-history lookup'],
       getMove: getStonefishV62Move
     };
@@ -87,7 +87,7 @@ function ensureLatestModelsRegistered() {
         'Recognise exact draws and basic endgames',
         'Search deeper under pressure and compare the opponent’s strongest replies'
       ],
-      getMove: sfGetZeroMove
+      getMove: getStonefishV62ZeroMove
     };
   }
 }
@@ -97,7 +97,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v62zero';
+let selectedModel = 'v63';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -197,8 +197,8 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v62zero';
-  const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v63';
+  const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
 
@@ -663,13 +663,13 @@ models.v62 = {
     'Reuse exact evaluations for repeated positions using collision-checked Zobrist keys',
     'Use indexed root-game history to avoid scanning every historic position at each search node',
     'Expose cache telemetry for maximum execution speed and search efficiency',
-    'Default flagship model combining deep positional search with lightning-fast WASM execution'
+    'Deep positional search with WebAssembly execution'
   ],
   getMove: getStonefishV62Move
 };
 
-selectedModel = 'v62zero';
-modelSelect.value = 'v62zero';
+selectedModel = 'v63';
+modelSelect.value = 'v63';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1080,12 +1080,12 @@ function sfEnsureEvalWorker() {
   return sfEvalWorker;
 }
 
-async function sfGetZeroMove(targetGame) {
-  if (targetGame !== game) return getStonefishV62ZeroMove(targetGame);
+async function sfGetV63Move(targetGame) {
+  if (targetGame !== game) return getStonefishV63Move(targetGame);
   const key = sfEvalPositionKey();
   const result = await sfRequestFullEval(key, targetGame.fen());
   if (targetGame !== game || sfEvalPositionKey() !== key) return null;
-  if (!result) return getStonefishV62ZeroMove(targetGame);
+  if (!result) return getStonefishV63Move(targetGame);
   const uci = result.bestMove;
   return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] } : null;
 }
@@ -1649,8 +1649,8 @@ sfCancelPromotion.addEventListener('click', () => {
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v62zero';
-if (modelSelect) modelSelect.value = 'v62zero';
+selectedModel = 'v63';
+if (modelSelect) modelSelect.value = 'v63';
 updateModelUI();
 updateWatchButtonLabel();
 

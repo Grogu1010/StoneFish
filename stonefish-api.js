@@ -28,7 +28,10 @@
     'ARMX/ARMX.js',
     'ARMX/ARMX_1_1.js',
     'ARMX/ARMX_1_5.js',
-    'models/v6_2.js'
+    'ARMX/ARMX_1_5_Ultra.js',
+  'models/v6_2.js',
+  'models/v6_2_zero.js',
+  'models/v6_3.js'
   ];
 
   const releasedModels = Object.freeze({
@@ -43,7 +46,9 @@
     v55artemis: Object.freeze({ id: 'v55artemis', name: 'Stonefish_v5.5 Artemis', functionName: 'getStonefishV55ArtemisMove' }),
     v6: Object.freeze({ id: 'v6', name: 'Stonefish_v6', functionName: 'getStonefishV6Move' }),
     v61: Object.freeze({ id: 'v61', name: 'Stonefish_v6.1', functionName: 'getStonefishV61Move' }),
-    v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' })
+    v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' }),
+  v62zero: Object.freeze({ id: 'v62zero', name: 'Stonefish_v6.2 Zero', functionName: 'getStonefishV62ZeroMove' }),
+  v63: Object.freeze({ id: 'v63', name: 'Stonefish_v6.3', functionName: 'getStonefishV63Move' })
   });
 
   function absolute(path) {
@@ -94,7 +99,7 @@
   const ready = loadDependencies();
 
   function normalizeModelId(modelId) {
-    const key = String(modelId || '').trim().toLowerCase();
+    const key = String(modelId || 'v63').trim().toLowerCase();
     if (!releasedModels[key]) {
       throw new Error(
         `Unknown or unavailable StoneFish model "${modelId}". Released model IDs: ${Object.keys(releasedModels).join(', ')}`

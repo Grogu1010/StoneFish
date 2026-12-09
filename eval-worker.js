@@ -2,7 +2,7 @@
 // same dependencies in one response, avoiding worker import network failures.
 if (!globalThis.__stonefishBundledWorker) {
   const suffix = self.location && self.location.search ? self.location.search : '';
-  const assets = ["StonefishChess.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","models/v6_2.js","models/v6_2_zero.js"];
+  const assets = ["StonefishChess.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js"];
   for (const asset of assets) importScripts('./'+asset+suffix);
 }
 // END WORKER IMPORTS
@@ -34,10 +34,10 @@ async function evaluate(data) {
     // Capture the root side before running any mutable search.
     const rootSide = game.side;
     const staticScore = stonefishV62EvaluateRaw(game);
-    globalThis.SF62_ZERO_LAST_SEARCH = null;
+    globalThis.SF63_LAST_SEARCH = null;
     const started = performance.now();
-    const bestMove = getStonefishV62ZeroMove(game);
-    const search = globalThis.SF62_ZERO_LAST_SEARCH;
+    const bestMove = getStonefishV63Move(game);
+    const search = globalThis.SF63_LAST_SEARCH;
     if (game.side !== rootSide || game.fen() !== fen) throw new Error('Evaluation search changed the root position');
     const score = search?.score;
     const sideToMoveScore = Number.isFinite(score)
