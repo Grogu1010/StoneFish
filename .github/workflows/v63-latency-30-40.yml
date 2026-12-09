@@ -1,0 +1,193 @@
+name: v6.3 further 30-40 percent latency reduction
+on:
+  push:
+    branches: [perf/v63-latency-30-40]
+    paths: ['.github/workflows/v63-latency-30-40.yml']
+permissions:
+  contents: read
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        fraction: ['0.70', '0.60']
+        game: [1, 2, 11, 12, 21, 22, 31, 32, 41, 42, 51, 52, 61, 62, 71, 72, 81, 82, 91, 92]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build exact native improvements and adaptive budget
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/stonefish-binaryen" --no-audit --no-fund binaryen@123.0.0
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const replace = (src,a,b) => {
+            assert.equal(src.split(a).length,2,'Unexpected anchor: '+a.slice(0,100));
+            return src.replace(a,b);
+          };
+          const path = 'scripts/wasm_v61_search.cjs';
+          let s=fs.readFileSync(path,'utf8');
+          const start=s.indexOf('function pickHighestScoreScalar() {');
+          const end=s.indexOf('function pickHighestScoreVector()',start);
+          assert.ok(start>=0&&end>start);
+          // A single comparison, conditional select instead of a hard-to-predict
+          // branch. Strict greater-than retains the first occurrence of a tie.
+          let pick=s.slice(start,end);
+          pick=replace(pick,
+            "    d.if_(d.gt(d.get('sc'), d.get('bestSc')), [\n      d.set('bestSc', d.get('sc')),\n      d.set('bestPtr', d.add(d.get('p'), d.i32(offset)))\n    ])",
+            "    d.set('betterScalar', d.gt(d.get('sc'), d.get('bestSc'))),\n    d.set('bestPtr', d.select(d.add(d.get('p'), d.i32(offset)), d.get('bestPtr'), d.get('betterScalar'))),\n    d.set('bestSc', d.select(d.get('sc'), d.get('bestSc'), d.get('betterScalar')))");
+          s=s.slice(0,start)+pick+s.slice(end);
+          s=replace(s,"['bestSc', T_I32], ['startSc', T_I32], ['sc', T_I32], ['tm', T_I32], ['bm', T_I32],","['bestSc', T_I32], ['startSc', T_I32], ['sc', T_I32], ['tm', T_I32], ['bm', T_I32], ['betterScalar', T_I32],");
+          // Reuse transposition metadata across the replacement checks.
+          const a=s.indexOf("b.addFunc('storeTT',");
+          const b=s.indexOf("  // 10. updateQuietCutoffStats",a);
+          assert.ok(a>=0&&b>a);
+          let tt=s.slice(a,b);
+          tt=replace(tt,"T_VOID, [['ptr', T_I32], ['storeVal', T_I32]],","T_VOID, [['ptr', T_I32], ['storeVal', T_I32], ['oldAge', T_I32], ['oldDepth', T_I32]],");
+          tt=tt.replaceAll(/d\.ld16u\(d\.get\('ptr'\),\s*12\)/g,"d.get('oldAge')").replaceAll(/d\.ld8s\(d\.get\('ptr'\),\s*10\)/g,"d.get('oldDepth')");
+          tt=replace(tt,"    d.set('ptr', h.addr16(M.ttTable, d.get('ttIdx'))),","    d.set('ptr', h.addr16(M.ttTable, d.get('ttIdx'))),\n    d.set('oldAge', d.ld16u(d.get('ptr'),12)),\n    d.set('oldDepth', d.ld8s(d.get('ptr'),10)),");
+          s=s.slice(0,a)+tt+s.slice(b);
+          fs.writeFileSync(path,s);
+          const bytes=require('./scripts/build_v6_1_armx15_wasm.cjs').buildArmx15WasmBytes(true);
+          assert.ok(WebAssembly.validate(bytes));
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/raw.wasm',bytes);
+          NODE
+          "$RUNNER_TEMP/stonefish-binaryen/node_modules/.bin/wasm-opt" --enable-simd --enable-bulk-memory -O4 --converge "$RUNNER_TEMP/raw.wasm" -o "$RUNNER_TEMP/fast.wasm"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const path='models/v6_3.js';
+          let s=fs.readFileSync(path,'utf8');
+          const wasm=fs.readFileSync(process.env.RUNNER_TEMP+'/fast.wasm');
+          assert.ok(WebAssembly.validate(wasm));
+          const marker=/\/\* __WASM_B64_START__ \*\/ '[^']*'/;
+          assert.ok(marker.test(s));
+          s=s.replace(marker,"/* __WASM_B64_START__ */ '"+wasm.toString('base64')+"'");
+          // Explicit opt-in budget profile. Preserve all depth and node ceilings;
+          // restore the ordinary deadline for checked, sharp or losing roots.
+          const anchor="      maxTimeMs: options.timeMs ?? (material.endgame ? 3600 : 4900),";
+          assert.ok(s.includes(anchor));
+          s=s.replace(anchor,anchor+"\n      fastBudgetFraction: options.timeMs === undefined && nodeLimit === null && !options.requireFullDepth && !standard ? Number(options.fastBudgetFraction ?? 1) : 1,");
+          fs.writeFileSync(path,s);
+          const controller='models/v6_2.js';
+          let c=fs.readFileSync(controller,'utf8');
+          const old="    W.setContempt((ultraPlan?.preserveStandard";
+          assert.ok(c.includes(old));
+          // Apply the shorter clock only to the default Ultra engine and keep
+          // the original hard time for tactical or adverse root evaluations.
+          // At each iteration use the full deadline again if the lead changes,
+          // the score drops sharply, or the position becomes unfavorable.
+          c=c.replace(old,"    const fullMaxTimeMs = maxTimeMs;\n    const fastFraction = options?.fastBudgetFraction ?? 1;\n    const canAccelerate = fastFraction < 1 && fastFraction >= 0.5 && ultraPlan && !ultraPlan.fullRootReview && !game.in_check();\n    if (canAccelerate) maxTimeMs *= fastFraction;\n\n"+old);
+          const loop="    for (let depth = 1; depth <= targetDepth; depth += 1) {\n      const curNodes";
+          assert.ok(c.includes(loop));
+          c=c.replace(loop,"    for (let depth = 1; depth <= targetDepth; depth += 1) {\n      if (canAccelerate && depth >= 5 && maxTimeMs < fullMaxTimeMs && (prevScore < -35 || (depth >= 7 && (bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 55)))) {\n        maxTimeMs = fullMaxTimeMs;\n        searchDeadline = startTime + maxTimeMs;\n      }\n      const curNodes");
+          fs.writeFileSync(controller,c);
+          NODE
+          node --check models/v6_2.js
+          node --check models/v6_3.js
+      - name: Benchmark speed and strength against released v6.3
+        shell: bash
+        env:
+          FRACTION: ${{ matrix.fraction }}
+          GAME: ${{ matrix.game }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs=require('node:fs');
+          const vm=require('node:vm');
+          const assert=require('node:assert/strict');
+          const {execFileSync}=require('node:child_process');
+          const ref='2a92916775acccd1e844c6b4f28c2511a1a86bf5';
+          const {games}=require('./benchmarks/v6_2_zero_100.cjs');
+          const id=Number(process.env.GAME), fraction=Number(process.env.FRACTION);
+          const opening=games.find(g=>g.id===id);
+          assert.ok(opening);
+          const files=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','ARMX/ARMX_1_5_Ultra.js','models/v6_2.js','models/v6_2_zero.js','models/v6_3.js'];
+          function load(original) {
+            const ctx=vm.createContext({performance});
+            for(const file of files) vm.runInContext(original?execFileSync('git',['show',ref+':'+file],{encoding:'utf8'}):fs.readFileSync(file,'utf8'),ctx,{filename:file});
+            return ctx;
+          }
+          const candidate=load(false), released=load(true), paired=load(true);
+          const game=vm.runInContext('new Chess()',released);
+          for(const uci of opening.opening.split(' ')) assert.ok(game.move({from:uci.slice(0,2),to:uci.slice(2)}));
+          // Verify the native changes under identical fixed work before
+          // allowing the live-clock candidate into a game.
+          for(const nodes of [4096,16384,65536]) {
+            const a=released.getStonefishV63Move(game,{nodes,depth:14});
+            const b=candidate.getStonefishV63Move(game,{nodes,depth:14});
+            assert.equal(JSON.stringify(a),JSON.stringify(b),'fixed-work move mismatch');
+            const {ms:am,...as}=released.SF63_LAST_SEARCH;
+            const {ms:bm,...bs}=candidate.SF63_LAST_SEARCH;
+            assert.equal(JSON.stringify(as),JSON.stringify(bs),'fixed-work search mismatch');
+          }
+          let candidateMs=0,baselineMs=0,pairedMs=0,candidateMoves=0,baselineMoves=0,changed=0,plies=0,depthSum=0,pairedDepthSum=0;
+          const candidateSide=opening.zeroSide;
+          while(!game.game_over()&&plies<500) {
+            let move;
+            if(game.side===candidateSide) {
+              let t=performance.now();
+              move=candidate.getStonefishV63Move(game,{fastBudgetFraction:fraction});
+              candidateMs+=performance.now()-t;
+              candidateMoves++;
+              depthSum+=candidate.SF63_LAST_SEARCH?.depth??0;
+              t=performance.now();
+              const expected=paired.getStonefishV63Move(game);
+              pairedMs+=performance.now()-t;
+              pairedDepthSum+=paired.SF63_LAST_SEARCH?.depth??0;
+              if(JSON.stringify(move)!==JSON.stringify(expected)) changed++;
+            } else {
+              const t=performance.now();
+              move=released.getStonefishV63Move(game);
+              baselineMs+=performance.now()-t;
+              baselineMoves++;
+            }
+            assert.ok(move&&game.move(move),'illegal move');
+            plies++;
+          }
+          const outcome=game.in_checkmate()?(game.side===candidateSide?'loss':'win'):game.game_over()?'draw':'unfinished';
+          const row={id,fraction,plies,outcome,candidateMs,baselineMs,pairedMs,candidateMoves,baselineMoves,changed,depthSum,pairedDepthSum};
+          console.log('RESULT '+JSON.stringify(row));
+          fs.writeFileSync('game-'+fraction+'-'+id+'.json',JSON.stringify(row));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-${{ matrix.fraction }}-${{ matrix.game }}
+          path: game-*.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.game == 1
+        with:
+          name: candidate-${{ matrix.fraction }}
+          path: |
+            models/v6_3.js
+            models/v6_2.js
+            scripts/wasm_v61_search.cjs
+  summary:
+    if: always()
+    needs: game
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: game-*
+          merge-multiple: true
+      - run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const rows=fs.readdirSync('.').filter(f=>f.startsWith('game-')&&f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(f)));
+          for(const fraction of [0.70,0.60]){
+            const g=rows.filter(r=>r.fraction===fraction), sum=k=>g.reduce((a,b)=>a+b[k],0);
+            const report={fraction,games:g.length,win:g.filter(r=>r.outcome==='win').length,draw:g.filter(r=>r.outcome==='draw').length,loss:g.filter(r=>r.outcome==='loss').length,unfinished:g.filter(r=>r.outcome==='unfinished').length,pairedSpeed:sum('pairedMs')/sum('candidateMs'),timeReduction:1-sum('candidateMs')/sum('pairedMs'),headToHeadMoveSpeed:(sum('baselineMs')/sum('baselineMoves'))/(sum('candidateMs')/sum('candidateMoves')),averageDepth:sum('depthSum')/sum('candidateMoves'),referenceDepth:sum('pairedDepthSum')/sum('candidateMoves'),changed:sum('changed')};
+            console.log(JSON.stringify(report));
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+JSON.stringify(report)+'\n');
+          }
+          if(rows.length!==40) process.exitCode=1;
+          NODE
