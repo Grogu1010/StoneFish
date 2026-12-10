@@ -745,7 +745,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
     ]),
     d.for_('ci', d.i32(0), d.lt(d.get('ci'), d.get('capTriedCount')), d.add(d.get('ci'), d.i32(1)),
-      d.set('cm', h.ld32A(M.quietTriedBuf, d.add(d.get('quietBase'), d.get('ci')))),
+      d.set('cm', h.ld32A(M.captureTriedBuf, d.add(d.get('quietBase'), d.get('ci')))),
       d.set('cap', d.and(d.shru(d.get('cm'), d.i32(15)), d.i32(7))),
       d.if_(d.and(d.gt(d.get('cap'), d.i32(0)), d.le(d.get('cap'), d.i32(5))), [
         d.set('piece', d.and(d.shru(d.get('cm'), d.i32(12)), d.i32(7))),
@@ -1444,8 +1444,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                     ])
                   ])
                 ]),
-                d.if_(d.and(d.ge(d.get('depth'), d.i32(2)), d.lt(d.get('capTriedCount'), d.i32(64))), [
-                  h.st32A(M.quietTriedBuf, d.add(d.get('quietBase'), d.get('capTriedCount')), d.get('m')),
+                d.if_(d.and(d.ge(d.get('depth'), d.i32(2)), d.lt(d.get('capTriedCount'), d.i32(128))), [
+                  h.st32A(M.captureTriedBuf, d.add(d.get('quietBase'), d.get('capTriedCount')), d.get('m')),
                   d.set('capTriedCount', d.add(d.get('capTriedCount'), d.i32(1)))
                 ])
               ])
@@ -1783,10 +1783,14 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 d.if_(d.gt(d.get('score'), d.get('alpha')), [
                   d.set('alpha', d.get('score')),
                   d.if_(d.ge(d.get('alpha'), d.get('beta')), [
-                    d.call('updateCapCutoffStats', d.get('m'), d.get('depth'), d.get('quietBase'), d.i32(0)),
+                    d.call('updateCapCutoffStats', d.get('m'), d.get('depth'), d.get('quietBase'), d.get('capTriedCount')),
                     d.brL('s5Done')
                   ])
                 ])
+              ]),
+              d.if_(d.and(d.ge(d.get('depth'),d.i32(2)),d.lt(d.get('capTriedCount'),d.i32(128))),[
+                h.st32A(M.captureTriedBuf,d.add(d.get('quietBase'),d.get('capTriedCount')),d.get('m')),
+                d.set('capTriedCount',d.add(d.get('capTriedCount'),d.i32(1)))
               ])
             ])
           ]),
