@@ -497,9 +497,10 @@
         ? scope.ARMX_1_5_ULTRA.plan(game, { phase, pieces }, staticScore)
         : null;
 
-      if (armxPlan && armxPlan.kingAtkScale) {
-        memI32[paramsBase + 7] = armxPlan.kingAtkScale;
-      }
+      // The position hash does not encode ARMX's king-attack multiplier.
+      // Keep the static evaluator invariant across roots so cached evaluations
+      // and transposition scores never mix differently scaled king attacks.
+      // ARMX still adapts the search budget, draw policy and root protection.
 
       const rootLen = W.prepareSearch();
       if (!rootLen) return { move: null, search: null };
@@ -724,7 +725,7 @@
         && secondBestGap <= 50 && Math.abs(prevScore) < MATE_BOUND) {
         const remaining = searchDeadline - performance.now();
         if (remaining >= 25 && W.getNodeCount() < hardNodeLimit) {
-          const reviewDepth = lastFullDepth - 1;
+          const reviewDepth = completedDepth - 1;
           let leaderIndex = -1;
           for (let i = 0; i < rootLen; i += 1) {
             if (memI32[rootMoveBase + i] === bestMove) { leaderIndex = i; break; }
@@ -823,7 +824,7 @@
 
   scope.getStonefishV64Move = function(game, options = {}) {
     scope.SF64_LAST_SEARCH = null;
-    if (!game || game.game_over()) return null;
+    if (!game) return null;
     const isFixed = options.nodes !== undefined;
     const engine = isFixed ? (fixedEngine ||= createEngineInstance()) : (timedEngine ||= createEngineInstance());
     const res = engine.getStonefishV64Move(game, options);
