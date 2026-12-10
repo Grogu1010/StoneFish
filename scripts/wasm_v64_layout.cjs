@@ -9,7 +9,11 @@ const ttMiB = Number(process.env.STONEFISH_V64_TT_MIB || 2);
 if (![2, 4, 8, 16].includes(ttMiB)) throw new Error('Unsupported v6.4 TT size: ' + ttMiB);
 const ttBytes = ttMiB * 1024 * 1024;
 const ttBase = ttMiB === 2 ? 0x220000 : 0x600000;
-const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536);
+const evalMiB = Number(process.env.STONEFISH_V64_EVAL_MIB || 1);
+if (![1,2,4,8].includes(evalMiB)) throw new Error('Unsupported v6.4 evaluation cache size: ' + evalMiB);
+const evalBytes = evalMiB * 1024 * 1024;
+const evalBase = evalMiB === 1 ? 0x120000 : Math.max(0x600000, ttBase + ttBytes);
+const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
 
 const M = {
   // IO & Root buffers
@@ -118,9 +122,9 @@ const M = {
   pawnTTValid: 0x110000,    // u8[16384]  = 16384B  -> 0x114000
 
   // EVAL_CACHE_SIZE = 1<<16 (65536), 16B struct: key(0), score(8), epoch(12)
-  EVAL_CACHE_SIZE: 65536,
-  EVAL_CACHE_MASK: 65535,
-  evalCache: 0x120000,      // 65536 * 16 = 1,048,576B -> 0x220000
+  EVAL_CACHE_SIZE: evalBytes / 16,
+  EVAL_CACHE_MASK: evalBytes / 16 - 1,
+  evalCache: evalBase,
 
   // v6.4 Inline 2-Way Bucketed 16B TT (65,536 buckets * 32B = 2,097,152B -> 0x420000)
   // Bucket = 32B aligned (two 16B slots inside one cache line).
