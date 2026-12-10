@@ -2075,10 +2075,13 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         d.if_(d.eq(h.ld32A(M.rootMoveBuf, d.get('ri')), d.get('bestM')), [d.set('bIdx', d.get('ri'))])
       ),
       d.if_(d.gt(d.get('bIdx'), d.i32(0)), [
+        d.set('sc', h.ld32A(M.rootScoreBuf, d.get('bIdx'))),
         d.for_('ri', d.get('bIdx'), d.gt(d.get('ri'), d.i32(0)), d.sub(d.get('ri'), d.i32(1)),
-          h.st32A(M.rootMoveBuf, d.get('ri'), h.ld32A(M.rootMoveBuf, d.sub(d.get('ri'), d.i32(1))))
+          h.st32A(M.rootMoveBuf, d.get('ri'), h.ld32A(M.rootMoveBuf, d.sub(d.get('ri'), d.i32(1)))),
+          h.st32A(M.rootScoreBuf, d.get('ri'), h.ld32A(M.rootScoreBuf, d.sub(d.get('ri'), d.i32(1))))
         ),
-        h.st32A(M.rootMoveBuf, d.i32(0), d.get('bestM'))
+        h.st32A(M.rootMoveBuf, d.i32(0), d.get('bestM')),
+        h.st32A(M.rootScoreBuf, d.i32(0), d.get('sc'))
       ])
     ]),
     d.gget('abortSearch')
