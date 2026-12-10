@@ -185,6 +185,7 @@ function verifyV64Wasm(bytes) {
     const rootMoves = new Int32Array(w.memory.buffer, M.rootMoveBuf, n);
     const legal = game.fastMoves();
     const checked = Number(game.in_check());
+    if(w.cachedCheckState(0)!==checked)throw new Error('Cached root check mismatch: '+game.fen());
     const rootState = Array.from({length:29},(_,i)=>w.debugState(i));
     const rootBoard = Array.from(new Int8Array(w.memory.buffer,M.board,80));
     if (n !== legal.length) throw new Error('Legal move count mismatch in check-detector probe: ' + game.fen());
@@ -196,6 +197,11 @@ function verifyV64Wasm(bytes) {
       game._applyRaw(raw, false);
       const expected = Number(game.in_check());
       const actual = w.givesCheckAfterMake(m);
+      // Alternate which exact detector populates the child slot first.
+      // Check both paths and repeated reads before moving to the next sibling.
+      const first = i % 2 ? w.cachedCheckState(1) : w.cacheCheckAfterMake(m,1);
+      const second = i % 2 ? w.cacheCheckAfterMake(m,1) : w.cachedCheckState(1);
+      if(first!==expected||second!==expected)throw new Error('Cached child check mismatch: '+game.fen());
       if (actual !== expected) throw new Error('Check detector mismatch: ' + game.fen() + ' native=' + actual + ' js=' + expected);
       // Compare incremental child evaluation with a full rebuild from the
       // same board, using an independent WASM instance and no stale cache.
@@ -216,6 +222,7 @@ function verifyV64Wasm(bytes) {
       checkedEvals += 1;
       game._undoRaw();
       w.unmakeMove(m, 0);
+      if(w.cachedCheckState(0)!==checked)throw new Error('Cached parent check lost on unmake: '+game.fen());
       for(let i=0;i<rootState.length;i++) if(w.debugState(i)!==rootState[i]) throw new Error('Unmake state mismatch: '+game.fen()+' global='+i);
       const unmadeBoard = new Int8Array(w.memory.buffer,M.board,80);
       for(let i=0;i<rootBoard.length;i++) if(unmadeBoard[i]!==rootBoard[i]) throw new Error('Unmake board mismatch: '+game.fen()+' index='+i);
