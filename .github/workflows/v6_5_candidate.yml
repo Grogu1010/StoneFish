@@ -1,0 +1,30 @@
+name: Stonefish v6.5 candidate validation
+on:
+  push:
+    branches: ['dev/v6.5']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node --check models/v6_5.js && node --check benchmarks/v6_5.cjs
+      - run: node --test tests/v6_5_candidate.test.js
+      - name: Fixed-depth speed comparison
+        run: node benchmarks/v6_5.cjs --mode fixed-depth-speed
+  strength-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Color-paired equal-time screening (not final acceptance)
+        run: node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 4 --skip-speed
