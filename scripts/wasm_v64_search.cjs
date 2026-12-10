@@ -132,6 +132,8 @@ function pickHighestScoreVector() {
 }
 
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const filterChecks = process.env.STONEFISH_V64_EVASIONS === '1';
+  const filterEvasionList = (count, inCheck, ply) => filterChecks ? [d.if_(d.ne(d.get(inCheck),d.i32(0)),[d.set(count,d.call('filterEvasions',ply,d.get(count)))])] : [];
   const ttPolicy = process.env.STONEFISH_V64_TT_POLICY || 'legacy';
   if (!['legacy', 'depth-age'].includes(ttPolicy)) throw new Error('Unknown TT policy: ' + ttPolicy);
   // Score older entries by depth and age instead of automatically evicting
@@ -868,6 +870,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     // The global ply cap and node limit already bound long forcing lines.
 
     d.set('count', d.call('generatePseudoMoves', d.get('ply'), d.eqz(d.get('inCheck')))),
+    ...filterEvasionList('count','inCheck',d.get('ply')),
     d.set('base', h.addr4(M.moveBuf, d.shl(d.get('ply'), d.i32(8)))),
     d.set('filtered', d.get('count')),
     d.if_(d.and(d.eqz(d.get('inCheck')), d.gt(d.get('count'), d.i32(0))), [
@@ -1291,6 +1294,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
 
     // Stage 2: Captures & Promotions
     d.set('capCount', d.call('generatePseudoMoves', d.get('ply'), d.i32(1))),
+    ...filterEvasionList('capCount','inCheck',d.get('ply')),
     d.set('badCapCount', d.i32(0)),
     d.set('capTriedCount', d.i32(0)),
     d.if_(d.gt(d.get('capCount'), d.i32(0)), [
@@ -1421,6 +1425,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.if_(d.eqz(d.get('qLen')), [
         d.set('qPhase', d.i32(1)),
         d.set('qLen', d.call('generateQuietMoves', d.get('ply'))),
+        ...filterEvasionList('qLen','inCheck',d.get('ply')),
         d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
           d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
         d.if_(d.and(d.eqz(d.get('fastCheckOnly')), d.gt(d.get('qLen'), d.i32(0))), [
@@ -1436,6 +1441,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             d.brIfL('qDone', d.eq(d.get('qPhase'), d.i32(1))),
             d.set('qPhase', d.i32(1)),
             d.set('qLen', d.call('generateQuietMoves', d.get('ply'))),
+        ...filterEvasionList('qLen','inCheck',d.get('ply')),
             d.brIfL('qDone', d.eqz(d.get('qLen'))),
             d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
               d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
@@ -1870,6 +1876,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.i32(0))
     ]),
     d.set('rootInCheck', d.call('isSquareAttacked', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk')), d.neg(d.gget('side')))),
+    ...filterEvasionList('rootCount','rootInCheck',d.i32(0)),
     d.set('rLen', d.i32(0)),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('rootCount')), d.add(d.get('i'), d.i32(1)),
       d.set('m', h.ld32A(M.moveBuf, d.get('i'))),
