@@ -101,6 +101,7 @@ const M = {
   seeRemPiece: 0x62C80,     // i32[32]
   rootHistCounts: 0x63000,  // u8[512]
   undoNullPly: 0x63200,     // i32[64]
+  checkStack: 0x63300,      // i32[65], cached side-to-move check per ply (through 0x63404)
   kingExposure: 0x64000,    // i32[2*4096] = 32768B -> 0x6C000
 
   // Compact Learning Tables packed into hot L1/L2 low memory
