@@ -156,6 +156,48 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   const fastDraw = process.env.STONEFISH_V64_FAST_DRAW === '1';
   const correctionEnabled = experiments.correction !== false;
   const singularEnabled = experiments.singular !== false;
+  const nativeEndgames=process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1';
+  // Exact three-piece distance-to-mate in legal positions. Decline a
+  // winning table result if the current fifty-move clock could intervene.
+  // Draws are definitive, but never probe artificial null-move positions.
+  b.addFunc('probeThreePiece', [['ply',T_I32]], T_I32, [
+    ['extra',T_I64],['sq',T_I32],['p',T_I32],['kind',T_I32],
+    ['attacker',T_I32],['defender',T_I32],['turn',T_I32],
+    ['flip',T_I32],['base',T_I32],['index',T_I32],['distance',T_I32],['score',T_I32]
+  ], () => d.seq(
+    d.if_(d.i32(nativeEndgames?0:1),[d.ret(d.i32(32767))]),
+    d.if_(d.or(d.ne(d.gget('castling'),d.i32(0)),d.ge(d.gget('nullPly'),d.i32(0))),[d.ret(d.i32(32767))]),
+    d.set('extra',d.i64_or(d.i64_or(d.gget('wPawns'),d.gget('bPawns')),
+      d.i64_or(d.gget('wNonPawn'),d.gget('bNonPawn')))),
+    d.if_(d.or(d.i64_eqz(d.get('extra')),d.i64_ne(d.i64_and(d.get('extra'),d.i64_sub(d.get('extra'),d.i64(1n))),d.i64(0n))),[d.ret(d.i32(32767))]),
+    d.set('sq',d.ctz64(d.get('extra'))),
+    d.set('p',h.getBoard(d.get('sq'))),
+    d.set('kind',d.abs32(d.get('p'))),
+    d.if_(d.and(d.ne(d.get('kind'),d.i32(1)),d.and(d.ne(d.get('kind'),d.i32(4)),d.ne(d.get('kind'),d.i32(5)))),[d.ret(d.i32(32767))]),
+    d.set('attacker',d.ifVal(d.gt(d.get('p'),d.i32(0)),T_I32,d.gget('wk'),d.gget('bk'))),
+    d.set('defender',d.ifVal(d.gt(d.get('p'),d.i32(0)),T_I32,d.gget('bk'),d.gget('wk'))),
+    d.set('turn',d.lt(d.mul(d.get('p'),d.gget('side')),d.i32(0))),
+    d.set('flip',d.or(d.ifVal(d.lt(d.get('p'),d.i32(0)),T_I32,d.i32(56),d.i32(0)),
+      d.ifVal(d.ge(d.and(d.get('sq'),d.i32(7)),d.i32(4)),T_I32,d.i32(7),d.i32(0)))),
+    d.set('sq',d.xor(d.get('sq'),d.get('flip'))),
+    d.set('attacker',d.xor(d.get('attacker'),d.get('flip'))),
+    d.set('defender',d.xor(d.get('defender'),d.get('flip'))),
+    d.set('base',d.ifVal(d.eq(d.get('kind'),d.i32(1)),T_I32,d.i32(M.ENDGAME_KPK),
+      d.ifVal(d.eq(d.get('kind'),d.i32(4)),T_I32,d.i32(M.ENDGAME_KRK),d.i32(M.ENDGAME_KQK)))),
+    d.set('index',d.add(d.shl(d.shr(d.get('sq'),d.i32(3)),d.i32(2)),d.and(d.get('sq'),d.i32(3)))),
+    d.if_(d.eq(d.get('kind'),d.i32(1)),[
+      d.if_(d.or(d.lt(d.get('sq'),d.i32(8)),d.ge(d.get('sq'),d.i32(56))),[d.ret(d.i32(32767))]),
+      d.set('index',d.sub(d.get('index'),d.i32(4)))
+    ]),
+    d.set('index',d.or(d.shl(d.get('index'),d.i32(13)),d.or(d.shl(d.get('attacker'),d.i32(7)),
+      d.or(d.shl(d.get('defender'),d.i32(1)),d.get('turn'))))),
+    d.set('distance',d.ld8u(d.add(d.get('base'),d.get('index')),0)),
+    d.if_(d.eqz(d.get('distance')),[d.ret(d.i32(0))]),
+    d.if_(d.gt(d.add(d.gget('halfmove'),d.sub(d.get('distance'),d.i32(1))),d.i32(100)),[d.ret(d.i32(32767))]),
+    d.set('score',d.sub(d.i32(MATE_SCORE+1),d.add(d.get('ply'),d.get('distance')))),
+    d.ifVal(d.get('turn'),T_I32,d.neg(d.get('score')),d.get('score'))
+  ),true);
+
   // 0. isExactDraw(ply) -> i32
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
     ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
@@ -823,6 +865,10 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.i32(0))
     ]),
 
+    ...(nativeEndgames ? [d.if_(d.le(d.popcnt64(d.i64_or(d.gget('wOcc'),d.gget('bOcc'))),d.i32(3)),[
+      d.set('ttVal',d.call('probeThreePiece',d.get('ply'))),
+      d.if_(d.ne(d.get('ttVal'),d.i32(32767)),[d.ret(d.get('ttVal'))])
+    ])] : []),
     // A mate cannot be delivered sooner than the remaining distance from
     // root. Tightening the window is exact, not a selective depth reduction.
     d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
@@ -1073,6 +1119,10 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.i32(0))
     ]),
 
+    ...(nativeEndgames ? [d.if_(d.and(d.eqz(d.get('excludedMove')),d.le(d.popcnt64(d.i64_or(d.gget('wOcc'),d.gget('bOcc'))),d.i32(3))),[
+      d.set('ttVal',d.call('probeThreePiece',d.get('ply'))),
+      d.if_(d.ne(d.get('ttVal'),d.i32(32767)),[d.ret(d.get('ttVal'))])
+    ])] : []),
     // A mate cannot be delivered sooner than the remaining distance from
     // root. Tightening the window is exact, not a selective depth reduction.
     d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
