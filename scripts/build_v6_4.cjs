@@ -143,6 +143,42 @@ function verifyV64Wasm(bytes) {
     }
   }
 
+  // Differential check detection over every legal move of fixture positions
+  // and a deterministic sample of ordinary game positions.
+  let checkedMoves = 0;
+  const checkPositions = testFens.map(fen => new ctx.Chess(fen));
+  const sample = new ctx.Chess();
+  let seed = 0x1234abcd;
+  for (let ply = 0; ply < 80 && !sample.game_over(); ply += 1) {
+    if (ply % 2 === 0) checkPositions.push(new ctx.Chess(sample.fen()));
+    const moves = sample.fastMoves();
+    if (!moves.length) break;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    sample._applyRaw(moves[seed % moves.length], false);
+  }
+  for (const game of checkPositions) {
+    loadWasmPos(game, 1);
+    const n = w.prepareSearch();
+    const rootMoves = new Int32Array(w.memory.buffer, M.rootMoveBuf, n);
+    const legal = game.fastMoves();
+    const checked = Number(game.in_check());
+    if (n !== legal.length) throw new Error('Legal move count mismatch in check-detector probe: ' + game.fen());
+    for (let i = 0; i < n; i += 1) {
+      const m = rootMoves[i];
+      const raw = legal.find(r => r.from === (m & 63) && r.to === ((m >>> 6) & 63) && (r.promotion || 0) === ((m >>> 18) & 7));
+      if (!raw) throw new Error('Native root move missing from JS: ' + game.fen() + ' move=' + m);
+      if (!w.makeMove(m, 0, checked)) throw new Error('Native root move rejected on replay');
+      game._applyRaw(raw, false);
+      const expected = Number(game.in_check());
+      const actual = w.givesCheckAfterMake(m);
+      if (actual !== expected) throw new Error('Check detector mismatch: ' + game.fen() + ' native=' + actual + ' js=' + expected);
+      game._undoRaw();
+      w.unmakeMove(m, 0);
+      checkedMoves += 1;
+    }
+  }
+  console.log('Check detector parity: ' + checkedMoves + ' legal moves, zero mismatches.');
+
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
