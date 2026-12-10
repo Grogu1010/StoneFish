@@ -294,6 +294,36 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
   console.log('Excluded-move verification fixtures passed.');
+  // Verify terminal outcomes by generating legal moves, not consulting
+  // pre-solved positions. Sparse pawn stalemates must be recognised at
+  // quiescence horizons as well as at ordinary search nodes.
+  for(const target of [w,...(comparison?[comparison]:[])]){
+    for(const fen of [
+      'k7/p1K5/P7/8/8/8/8/8 b - - 0 1',
+      '8/8/8/8/8/p7/P1k5/K7 w - - 0 1',
+      '7k/5K1p/7P/8/8/8/8/8 b - - 0 1'
+    ]){
+      const g=new ctx.Chess(fen);
+      if(g.in_check()||g.fastMoves().length!==0)throw Error('Invalid pawn stalemate fixture: '+fen);
+      target.clearSearchTables();target.clearEvalCache();loadWasmPos(g,1,target);
+      target.prepareSearch();
+      const state=Array.from({length:29},(_,i)=>target.debugState(i));
+      if(target.debugQsearch()!==0)throw Error('Quiescence missed pawn stalemate: '+fen);
+      for(let i=0;i<state.length;i++)if(target.debugState(i)!==state[i])throw Error('Stalemate check changed board state');
+    }
+    // The same king geometry with an unblocked pawn is NOT stalemate.
+    for(const fen of ['k7/p1K5/8/8/8/8/8/8 b - - 0 1',
+      '8/8/8/8/8/8/P1k5/K7 w - - 0 1']){
+      const g=new ctx.Chess(fen);
+      if(g.in_check()||!g.fastMoves().length)throw Error('Invalid movable pawn fixture: '+fen);
+      target.clearSearchTables();target.clearEvalCache();loadWasmPos(g,1,target);
+      target.prepareSearch();
+      const score=target.debugQsearch();
+      if(!Number.isFinite(score)||score===0)throw Error('Unexpected pawn stand-pat score: '+fen);
+    }
+  }
+  console.log('Live sparse-pawn stalemate fixtures passed.');
+
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
