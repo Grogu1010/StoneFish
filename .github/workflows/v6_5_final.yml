@@ -1,0 +1,94 @@
+name: Stonefish v6.5 final natural-play validation
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'One previously screened candidate; freeze before running'
+        required: true
+        type: choice
+        options: [combined-age, age-admission, age-passer, age-onepass, age-fusion, age-tt4, age-tt8, age-tt4-eval2, age-qdraw]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Freeze candidate and validate final manifest
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/build_v6_5_native.cjs "$VARIANT"
+          node --test tests/v6_5_native.test.js tests/v6_5_acceptance.test.js tests/v6_5_holdout.test.js tests/v6_5_diagnostics.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_4.js models/v6_5.js > engine-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-frozen-candidate
+          path: |
+            models/v6_5.js
+            engine-sha256.txt
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-frozen-candidate
+          path: frozen
+      - run: |
+          cp frozen/models/v6_5.js models/v6_5.js
+          sha256sum -c frozen/engine-sha256.txt
+      - name: Complete four natural games per shard
+        env:
+          STONEFISH_OPENING_SPLIT: holdout
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 100 --shard ${{ matrix.shard }}/25 | tee results-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-games-${{ matrix.shard }}
+          path: results-${{ matrix.shard }}.jsonl
+  accept:
+    needs: match
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: final-games-*
+          merge-multiple: true
+          path: games
+      - name: Report game diagnostics
+        run: node benchmarks/v6_5_diagnostics.cjs games/results-*.jsonl > diagnostics.json
+      - name: Enforce simultaneous speed and strength requirements
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_acceptance.cjs games/results-*.jsonl | tee acceptance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-report
+          path: |
+            diagnostics.json
+            acceptance.json
