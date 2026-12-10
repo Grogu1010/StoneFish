@@ -122,7 +122,10 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     '4r2k/8/8/8/1b6/8/3B4/4K3 w - - 0 1',
     '4r2k/8/8/8/1b6/8/8/4K3 w - - 0 1',
     '7k/8/8/3pP3/4K3/8/8/8 w - d6 0 1',
-    'k7/8/8/8/8/5n2/3P4/4K3 w - - 0 1'
+    'k7/8/8/8/8/5n2/3P4/4K3 w - - 0 1',
+    '4k3/8/8/8/4N3/8/8/4R1K1 w - - 0 1',
+    '4k3/8/8/8/4N3/8/8/4B1K1 w - - 0 1',
+    '4k3/8/8/4R3/8/8/8/K7 b - - 0 1'
   ];
 
   const jsPerft = (game, depth) => {
@@ -197,9 +200,12 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       const m = rootMoves[i];
       const raw = legal.find(r => r.from === (m & 63) && r.to === ((m >>> 6) & 63) && (r.promotion || 0) === ((m >>> 18) & 7));
       if (!raw) throw new Error('Native root move missing from JS: ' + game.fen() + ' move=' + m);
+      const quietPrediction=!(raw.captured||raw.promotion||((m>>>21)&14))
+        ? w.quietGivesCheckBeforeMake(m) : null;
       if (!w.makeMove(m, 0, checked)) throw new Error('Native root move rejected on replay');
       game._applyRaw(raw, false);
       const expected = Number(game.in_check());
+      if(quietPrediction!==null&&quietPrediction!==expected)throw new Error('Pre-move quiet check mismatch: '+game.fen()+' move='+m+' prediction='+quietPrediction+' expected='+expected);
       const actual = w.givesCheckAfterMake(m);
       // Alternate which exact detector populates the child slot first.
       // Check both paths and repeated reads before moving to the next sibling.
