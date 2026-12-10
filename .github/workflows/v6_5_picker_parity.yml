@@ -1,0 +1,24 @@
+name: Stonefish v6.5 direct picker differential tests
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_picker_parity.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Compare single-pass picker with original and scalar oracle
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V65_PICK_ONEPASS=1 STONEFISH_V65_PICKER_TEST=1
+          node scripts/build_v6_4.cjs --verify-picker-parity
+          git diff --exit-code -- models/v6_4.js

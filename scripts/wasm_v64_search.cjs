@@ -599,7 +599,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.get('bm'))
     ]),
     d.get('tm')
-  ));
+  ), process.env.STONEFISH_V65_PICKER_TEST === '1');
 
   // 9. storeTT(ttBucket, depth, score, move, ply, flag, staticEvalVal)
   // Inline 16-byte 2-Way bucketed replacement (32B aligned) with move preservation

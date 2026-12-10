@@ -169,6 +169,34 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
   const comparison = comparisonBytes
     ? new WebAssembly.Instance(new WebAssembly.Module(comparisonBytes),{}).exports : null;
   if(comparison) initV64TablesInWasmMemory(comparison.memory.buffer);
+  if(process.env.STONEFISH_V65_PICKER_TEST==='1'){
+    if(!comparison||!w.pickNextMove||!comparison.pickNextMove)throw Error('Missing picker test exports');
+    const sizes=[1,2,3,4,7,8,15,16,17,18,19,20,23,31,32,33,63,64,65,127,128,129,255,256];
+    let calls=0,seed=0x31415926;
+    const rng=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;};
+    for(const size of sizes)for(let trial=0;trial<16;trial++){
+      const base=(trial%2?63:0)*256;
+      const original=Array.from({length:size},(_,i)=>trial===0?-7:trial===1?i:trial===2?-i:trial===3?((i%3===0)?2147483647:-2147483648):trial===4?-(i%3):trial===5?((i===size-1)?100:0):trial===6?((i===1||i===4)?100:-1):trial===7?(rng()|0):((rng()%17)-8));
+      const expectedMoves=Array.from({length:size},(_,i)=>i+1),expectedScores=[...original];
+      const buffers=[w,comparison].map(x=>({moves:new Int32Array(x.memory.buffer,M.moveBuf+base*4,size),scores:new Int32Array(x.memory.buffer,M.scoreBuf+base*4,size)}));
+      for(const p of buffers){p.moves.set(expectedMoves);p.scores.set(expectedScores);}
+      for(let start=0;start<size;start++){
+        let best=start;for(let i=start+1;i<size;i++)if(expectedScores[i]>expectedScores[best])best=i;
+        const expected=expectedMoves[best];
+        [expectedMoves[start],expectedMoves[best]]=[expectedMoves[best],expectedMoves[start]];
+        [expectedScores[start],expectedScores[best]]=[expectedScores[best],expectedScores[start]];
+        for(const [idx,kernel] of [w,comparison].entries()){
+          const selected=kernel.pickNextMove(base/256,start,size);
+          const p=buffers[idx];
+          if(selected!==expected||p.moves.some((m,i)=>m!==expectedMoves[i])||p.scores.some((score,i)=>score!==expectedScores[i]))
+            throw Error('Picker differential mismatch: size='+size+' trial='+trial+' start='+start+' kernel='+idx);
+        }
+        calls++;
+      }
+    }
+    console.log('Picker differential parity: '+calls+' selections, exact move/score swaps including ties and signed extremes.');
+  }
+
   let checkedMoves = 0;
   let checkedEvals = 0;
   const checkPositions = testFens.map(fen => new ctx.Chess(fen));
