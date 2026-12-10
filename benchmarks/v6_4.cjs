@@ -80,7 +80,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
 
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   let plies = 0;
-  const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0};
+  const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0,sharpMoves:0,checkedMoves:0};
   const times={v64:[],v63:[]};
   let v64EvalHits=0,v64EvalMisses=0,v63EvalHits=0,v63EvalMisses=0,v64TTEvalHits=0;
 
@@ -93,7 +93,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
     if (isV64) {
       times.v64.push(res.ms);
       const s=res.stats;
-      if(res.nodes>1){decisions.ordinaryMoves++;decisions.convergence+=Number(!!s.convergenceExit);decisions.warmStarts+=Number(s.startingDepth>1);decisions.proofAttempts+=s.allRivalAttempts||0;decisions.proofConfirmed+=s.allRivalConfirmed||0;decisions.proofNodes+=s.allRivalNodes||0;decisions.leaderProbes+=s.leaderProbes||0;decisions.rivalProbes+=s.rivalProbes||0;decisions.recovered+=Number(s.recoveredDepth>0);decisions.fullRootDepth+=res.fullRootDepth;decisions.verifiedRootDepth+=s.verifiedRootDepth||0;}
+      if(res.nodes>1){decisions.ordinaryMoves++;decisions.sharpMoves+=Number(!!s.sharpContext);decisions.checkedMoves+=Number(!!s.rootInCheck);decisions.convergence+=Number(!!s.convergenceExit);decisions.warmStarts+=Number(s.startingDepth>1);decisions.proofAttempts+=s.allRivalAttempts||0;decisions.proofConfirmed+=s.allRivalConfirmed||0;decisions.proofNodes+=s.allRivalNodes||0;decisions.leaderProbes+=s.leaderProbes||0;decisions.rivalProbes+=s.rivalProbes||0;decisions.recovered+=Number(s.recoveredDepth>0);decisions.fullRootDepth+=res.fullRootDepth;decisions.verifiedRootDepth+=s.verifiedRootDepth||0;}
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses; v64TTEvalHits+=res.ttEvalHits;
     } else {
       times.v63.push(res.ms);
@@ -308,6 +308,7 @@ function summarize(results, mode = 'default', handicap = null, nodes = null) {
   const allTimes = side => results.flatMap(r=>r.times?.[side]||[]).sort((a,b)=>a-b);
   const pct = (arr,p) => arr.length ? Number(arr[Math.min(arr.length-1,Math.floor(p*(arr.length-1)))].toFixed(2)) : null;
   const t4=allTimes('v64'),t3=allTimes('v63');
+  const gameSpeedRatios=results.filter(r=>r.v64Moves>0&&r.v63Moves>0&&r.v64Ms>0).map(r=>(r.v63Ms/r.v63Moves)/(r.v64Ms/r.v64Moves)).sort((a,b)=>a-b);
   const decisions={};for(const r of results)for(const [k,v] of Object.entries(r.decisions||{}))decisions[k]=(decisions[k]||0)+v;
   const v64AvgMs = v64Ms / Math.max(1, v64Moves);
   const v63AvgMs = v63Ms / Math.max(1, v63Moves);
@@ -328,6 +329,7 @@ function summarize(results, mode = 'default', handicap = null, nodes = null) {
     pointRatio: matchPoints < results.length ? Number((matchPoints / (results.length - matchPoints)).toFixed(3)) : null,
     scorePct: Number(((matchPoints / Math.max(1, results.length)) * 100).toFixed(1)),
     decisions,
+    medianGameSpeedRatio:pct(gameSpeedRatios,0.5),
     v64MedianMs:pct(t4,0.5),v63MedianMs:pct(t3,0.5),
     v64P90Ms:pct(t4,0.9),v63P90Ms:pct(t3,0.9),
     v64AvgMs: Number(v64AvgMs.toFixed(2)),
