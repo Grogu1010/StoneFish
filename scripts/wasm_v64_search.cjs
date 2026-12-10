@@ -2310,6 +2310,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   ),true);
   // Test hook only: construct entries for the current runtime position,
   // then inspect their packed score, static evaluation and depth.
+  b.addFunc('debugSearchWindow',[['depth',T_I32],['alpha',T_I32],['beta',T_I32]],T_I32,[],()=>d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('alphaBeta',d.get('depth'),d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0),d.i32(0),d.i32(0),d.i32(0))
+  ),true);
   b.addFunc('debugStoreTT', [['depth',T_I32],['score',T_I32],['flag',T_I32],['ev',T_I32]],T_VOID,[],()=>d.call(
     'storeTT',h.ttBucketIdx(),d.get('depth'),d.get('score'),d.i32(0),d.i32(0),d.get('flag'),d.get('ev')),true);
   b.addFunc('debugReadTT', [['field',T_I32]], T_I32,[
