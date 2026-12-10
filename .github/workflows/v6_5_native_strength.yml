@@ -1,0 +1,50 @@
+name: Stonefish v6.5 native strength trials
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_native_strength.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [control, combined, pv-iir]
+        mode: [equal-time, default]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch the exact validated native candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: v65-native-${{ matrix.variant }}
+          run-id: 48511100337
+          github-token: ${{ github.token }}
+          path: native-artifact
+      - name: Install isolated candidate and verify correctness
+        run: |
+          cp native-artifact/models/v6_5.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Color-balanced matches, one worker per runner
+        env:
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.mode }}" = "equal-time" ]; then
+            node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 12 --skip-speed | tee results.jsonl
+          else
+            node benchmarks/v6_5.cjs --mode default --count 8 | tee results.jsonl
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: strength-${{ matrix.variant }}-${{ matrix.mode }}
+          path: results.jsonl
