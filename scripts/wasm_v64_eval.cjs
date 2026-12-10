@@ -40,6 +40,17 @@ function pawnShield(side) {
 }
 
 function addEvalFuncs(b, experiments = {}) {
+  // All pawn structure data for one hash lives in a 36-byte record.
+  // The separate validity array stays at 0x110000, so reset cost is unchanged.
+  const packedPawn = process.env.STONEFISH_V64_PACKED_PAWN === '1';
+  const pawnOffset = {pawnTTKey:0,pawnTTWPass:8,pawnTTBPass:16,pawnTTMg:24,pawnTTEg:26,pawnTTWFiles:28,pawnTTBFiles:32};
+  const pawnAddr = index => d.add(d.i32(0x80000), d.mul(index,d.i32(36)));
+  const pawnLoad = (name,index,type) => packedPawn
+    ? d[type](pawnAddr(index),pawnOffset[name])
+    : h[type+'A'](M[name],index);
+  const pawnStore = (name,index,value,type) => packedPawn
+    ? d[type](pawnAddr(index),value,pawnOffset[name])
+    : h[type+'A'](M[name],index,value);
   const spaceEnabled = experiments.space !== false;
 
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
@@ -287,13 +298,13 @@ function addEvalFuncs(b, experiments = {}) {
       ])
     ),
 
-    h.st64A(M.pawnTTKey, d.get('pIdx'), d.gget('pawnHash')),
-    h.st16A(M.pawnTTMg, d.get('pIdx'), d.get('pMg')),
-    h.st16A(M.pawnTTEg, d.get('pIdx'), d.get('pEg')),
-    h.st32A(M.pawnTTWFiles, d.get('pIdx'), d.get('wFiles')),
-    h.st32A(M.pawnTTBFiles, d.get('pIdx'), d.get('bFiles')),
-    h.st64A(M.pawnTTWPass, d.get('pIdx'), d.get('wPassHi')),
-    h.st64A(M.pawnTTBPass, d.get('pIdx'), d.get('bPassHi')),
+    pawnStore('pawnTTKey',d.get('pIdx'),d.gget('pawnHash'),'st64'),
+    pawnStore('pawnTTMg',d.get('pIdx'),d.get('pMg'),'st16'),
+    pawnStore('pawnTTEg',d.get('pIdx'),d.get('pEg'),'st16'),
+    pawnStore('pawnTTWFiles',d.get('pIdx'),d.get('wFiles'),'st32'),
+    pawnStore('pawnTTBFiles',d.get('pIdx'),d.get('bFiles'),'st32'),
+    pawnStore('pawnTTWPass',d.get('pIdx'),d.get('wPassHi'),'st64'),
+    pawnStore('pawnTTBPass',d.get('pIdx'),d.get('bPassHi'),'st64'),
     h.st8A(M.pawnTTValid, d.get('pIdx'), d.i32(1))
   ));
 
@@ -1287,15 +1298,15 @@ function addEvalFuncs(b, experiments = {}) {
     // Pawn structure TT
     d.set('pIdx', h.pawnTTIdx()),
     d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
-      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(1)), [
+      d.i64_ne(pawnLoad('pawnTTKey',d.get('pIdx'),'ld64'), d.gget('pawnHash')), d.i32(1)), [
       d.call('evaluatePawnStruct', d.get('pIdx'), d.get('wPawnAtk'), d.get('bPawnAtk'))
     ]),
-    d.set('mg', d.add(d.get('mg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
-    d.set('eg', d.add(d.get('eg'), h.ld16sA(M.pawnTTEg, d.get('pIdx')))),
-    d.set('wFiles', h.ld32A(M.pawnTTWFiles, d.get('pIdx'))),
-    d.set('bFiles', h.ld32A(M.pawnTTBFiles, d.get('pIdx'))),
-    d.set('wPassHi', h.ld64A(M.pawnTTWPass, d.get('pIdx'))),
-    d.set('bPassHi', h.ld64A(M.pawnTTBPass, d.get('pIdx'))),
+    d.set('mg', d.add(d.get('mg'), pawnLoad('pawnTTMg',d.get('pIdx'),'ld16s'))),
+    d.set('eg', d.add(d.get('eg'), pawnLoad('pawnTTEg',d.get('pIdx'),'ld16s'))),
+    d.set('wFiles', pawnLoad('pawnTTWFiles',d.get('pIdx'),'ld32')),
+    d.set('bFiles', pawnLoad('pawnTTBFiles',d.get('pIdx'),'ld32')),
+    d.set('wPassHi', pawnLoad('pawnTTWPass',d.get('pIdx'),'ld64')),
+    d.set('bPassHi', pawnLoad('pawnTTBPass',d.get('pIdx'),'ld64')),
 
     // Passed king race (always) + passer race pressure (endgame/late middlegame)
     d.if_(d.eqz(d.i64_eqz(d.i64_or(d.get('wPassHi'), d.get('bPassHi')))), [
@@ -1462,10 +1473,10 @@ function addEvalFuncs(b, experiments = {}) {
 
     d.set('pIdx', h.pawnTTIdx()),
     d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
-      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(0)), [
-      d.set('lazyMg', d.add(d.get('lazyMg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
-      d.set('lazyEg', d.add(d.get('lazyEg'), h.ld16sA(M.pawnTTEg, d.get('pIdx')))),
-      d.set('noHiPassers', d.i64_eqz(d.i64_or(h.ld64A(M.pawnTTWPass, d.get('pIdx')), h.ld64A(M.pawnTTBPass, d.get('pIdx')))))
+      d.i64_eq(pawnLoad('pawnTTKey',d.get('pIdx'),'ld64'), d.gget('pawnHash')), d.i32(0)), [
+      d.set('lazyMg', d.add(d.get('lazyMg'), pawnLoad('pawnTTMg',d.get('pIdx'),'ld16s'))),
+      d.set('lazyEg', d.add(d.get('lazyEg'), pawnLoad('pawnTTEg',d.get('pIdx'),'ld16s'))),
+      d.set('noHiPassers', d.i64_eqz(d.i64_or(pawnLoad('pawnTTWPass',d.get('pIdx'),'ld64'), pawnLoad('pawnTTBPass',d.get('pIdx'),'ld64'))))
     ]),
 
     d.set('rawDiff', d.sub(d.gget('incWRawMat'), d.gget('incBRawMat'))),
