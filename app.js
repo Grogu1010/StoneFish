@@ -63,6 +63,7 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
+  if (!models.v65) models.v65 = { name: "Stonefish_v6.5 CloseProof", trait: "Experimental preview", subtitle: "Screened CloseProof candidate: adaptive all-rival verification and two-way evaluation cache. Not yet final-validated.", logic: ["Live WebAssembly search", "Two-way evaluation cache", "Verify stable close positions against every legal rival"], getMove: resolveModelMove("getStonefishV65Move") };
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',

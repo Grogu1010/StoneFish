@@ -81,6 +81,7 @@
             <p class="bot-label">YOUR OPPONENT</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
+                <option value="v65">Stonefish_v6.5 CloseProof (preview)</option>
                 <option value="v64" selected>Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -129,6 +130,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
+                <option value="v65">Stonefish_v6.5 CloseProof (preview)</option>
                 <option value="v64" selected>Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -149,6 +151,7 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
+                <option value="v65">Stonefish_v6.5 CloseProof (preview)</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62">Stonefish_v6.2</option>
@@ -190,6 +193,7 @@
                 <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
                 <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
                 <label><input type="checkbox" name="test-model" value="v63" checked /> Stonefish_v6.3</label>
+                <label><input type="checkbox" name="test-model" value="v65" /> Stonefish_v6.5 CloseProof (preview)</label>
                 <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
               </div>
 
@@ -364,6 +368,7 @@ console.log(reply.move.uci);</code></pre>
   <script src="models/v6_2_zero.js"></script>
   <script src="models/v6_3.js"></script>
   <script src="models/v6_4.js"></script>
+  <script src="models/v6_5.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

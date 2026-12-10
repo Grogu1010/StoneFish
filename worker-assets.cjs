@@ -23,7 +23,8 @@ const manifest=Object.freeze({
   "models/v6_2.js",
   "models/v6_2_zero.js",
   "models/v6_3.js",
-  "models/v6_4.js"
+  "models/v6_4.js",
+  "models/v6_5.js"
 ]),
   'eval-worker.js':Object.freeze([
   "StonefishChess.js",
