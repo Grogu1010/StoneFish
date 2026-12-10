@@ -116,7 +116,9 @@ function verifyV64Wasm(bytes) {
     '8/2P2pk1/6p1/3R4/8/4K3/5PP1/8 w - - 0 1',
     '8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1',
     'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
-    '4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1'
+    '4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1',
+    'r3k2r/8/8/8/8/8/8/R3K2R w Q - 0 1',
+    'r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1'
   ];
 
   const jsPerft = (game, depth) => {
