@@ -24,6 +24,14 @@ function buildV64WasmBytes(vectorPicker = true) {
   addMovegenFuncs(b);
   addEvalFuncs(b, experiments);
   addSearchFuncs(b, vectorPicker && variant !== 'scalar-picker', experiments);
+  if(process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1'){
+    const {compactThreePiece}=require('./wasm_v64_endgames.cjs');
+    for(const [type,offset] of [[1,M.ENDGAME_KPK],[4,M.ENDGAME_KRK],[5,M.ENDGAME_KQK]]){
+      const table=compactThreePiece(type);
+      b.addDataSegment(offset,table);
+      console.log('Native endgame table '+type+': '+table.length+' bytes');
+    }
+  }
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v64-'));
