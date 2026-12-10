@@ -906,7 +906,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
-          d.set('ePtr', h.addr16(M.evalCache, d.get('eIdx'))),
+          d.set('ePtr', process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
           d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('rawStandPat', d.ld32(d.get('ePtr'), 8)),
@@ -1183,7 +1183,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
-          d.set('ePtr', h.addr16(M.evalCache, d.get('eIdx'))),
+          d.set('ePtr', process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
           d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('rawStaticEval', d.ld32(d.get('ePtr'), 8)),

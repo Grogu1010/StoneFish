@@ -1452,10 +1452,27 @@ function addEvalFuncs(b, experiments = {}) {
     d.get('val')
   ));
 
+  // Two adjacent entries share a bucket, retaining the direct slot on full collisions.
+  // Probe both full hashes before selecting a stale slot; never accept a partial key.
+  const evalTwoWay = process.env.STONEFISH_V65_EVAL_2WAY === '1';
+  if (evalTwoWay) b.addFunc('evalCacheSlot', [['idx', T_I32]], T_I32,
+    [['p0', T_I32], ['p1', T_I32]], () => d.seq(
+      d.set('p0', h.addr16(M.evalCache, d.get('idx'))),
+      d.set('p1', h.addr16(M.evalCache, d.xor(d.get('idx'), d.i32(1)))),
+      d.if_(d.ifVal(d.eq(d.ld32(d.get('p0'), 12), d.gget('evalCacheEpochCount')), T_I32,
+        d.i64_eq(d.ld64(d.get('p0'), 0), d.gget('hash')), d.i32(0)), [d.ret(d.get('p0'))]),
+      d.if_(d.ifVal(d.eq(d.ld32(d.get('p1'), 12), d.gget('evalCacheEpochCount')), T_I32,
+        d.i64_eq(d.ld64(d.get('p1'), 0), d.gget('hash')), d.i32(0)), [d.ret(d.get('p1'))]),
+      d.if_(d.eq(d.ld32(d.get('p0'), 12), d.gget('evalCacheEpochCount')), [
+        d.if_(d.eqz(d.eq(d.ld32(d.get('p1'), 12), d.gget('evalCacheEpochCount'))), [d.ret(d.get('p1'))])
+      ]),
+      d.get('p0')
+    ));
+
   b.addFunc('evaluate', [], T_I32, [['entryPtr', T_I32]], () => d.seq(
     d.set('entryPtr', d.i32(0)),
     d.if_(d.gget('evalCacheEnabled'), [
-      d.set('entryPtr', h.addr16(M.evalCache, h.evalCacheIdx())),
+      d.set('entryPtr', evalTwoWay ? d.call('evalCacheSlot', h.evalCacheIdx()) : h.addr16(M.evalCache, h.evalCacheIdx())),
       d.if_(d.ifVal(d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')), T_I32,
         d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash')), d.i32(0)), [
         d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
