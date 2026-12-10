@@ -323,6 +323,24 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
   console.log('Live sparse-pawn stalemate fixtures passed.');
+  // Test the replacement policy on the current runtime position only.
+  // Synthetic entries are never included in a production match.
+  for(const target of [w,...(comparison?[comparison]:[])]){
+    target.clearSearchTables();target.clearEvalCache();
+    loadWasmPos(new ctx.Chess(),1,target);
+    target.prepareSearch();
+    target.debugStoreTT(14,56,1,32767);
+    target.debugStoreTT(-2,19,1,23);
+    const read=()=>[0,1,2,3].map(i=>target.debugReadTT(i)).join(',');
+    if(read()!=='14,56,23,1')throw Error('Shallow exact TT entry evicted deeper search: '+read());
+    target.debugStoreTT(12,200,2,25);
+    if(read()!=='14,56,23,1')throw Error('Shallow lower bound evicted deeper exact TT result: '+read());
+    target.debugStoreTT(15,60,1,32767);
+    if(read()!=='15,60,23,1')throw Error('Deeper TT replacement or static eval preservation failed: '+read());
+    target.clearSearchTables();
+  }
+  console.log('Runtime TT replacement fixtures passed.');
+
 
   w.clearSearchTables();
   w.clearEvalCache();
