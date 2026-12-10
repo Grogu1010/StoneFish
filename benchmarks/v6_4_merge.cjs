@@ -44,9 +44,9 @@ assert.ok(results.every(g=>['win','draw','loss'].includes(g.outcome)&&
 const score=summary.matchPoints/summary.games;
 const speed=(total('v63Ms')/total('v63Moves'))/(total('v64Ms')/total('v64Moves'));
 summary.acceptance={
-  minGames:24, minScoreFraction:2/3, minSpeedRatio:2,
+  minGames:24, minScoreFraction:5/7, minSpeedRatio:2.5,
   actualScoreFraction:score,actualSpeedRatio:speed,
-  passed:summary.games>=24&&score>=2/3&&speed>=2,
+  passed:summary.games>=24&&score>=5/7&&speed>=2.5,
   commit:process.env.GITHUB_SHA||null
 };
 fs.writeFileSync(path.join(root,'production-summary.json'),JSON.stringify(summary,null,2)+'\n');
