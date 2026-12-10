@@ -6,9 +6,10 @@ const original=fs.readFileSync(process.argv[2],'utf8');
 function instrument(src){
  function patch(from,to){assert.equal(src.split(from).length,2,'Anchor mismatch '+from);src=src.replace(from,to);}
  patch('let allRivalAttempts = 0;', 'let allRivalAttempts = 0;\n      const proofBlocks = Object.create(null);');
- const from='if (adaptive && rootGuard && !rootInCheck && proofStable && (allRivalAttempts === 0 || retryCloseProof)';
+ const gate=src.includes('const evasionProof =')?'(!rootInCheck || evasionProof)':'!rootInCheck';
+ const from='if (adaptive && rootGuard && '+gate+' && proofStable && (allRivalAttempts === 0 || retryCloseProof)';
  patch(from,`if (adaptive && lastFullDepth >= 10) {
-          const checks={check:!rootInCheck,stable:proofStable,retry:allRivalAttempts===0||retryCloseProof,
+          const checks={check:${gate},stable:proofStable,retry:allRivalAttempts===0||retryCloseProof,
             full:completedDepth===lastFullDepth,leader:bestMove===prevBestMove,run:completedRootRun>=3,
             score:prevScore<MATE_BOUND,drift:Math.abs(prevScore-prevPrevScore)<=18,
             evidence:dominance||closeProof||tightClose,window:elapsed>=120&&elapsed<fullMaxTimeMs*0.65,
