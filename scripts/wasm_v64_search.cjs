@@ -41,9 +41,19 @@ function corrOffsetExpr() {
 }
 
 function drawAtPly() {
+  // In exact mode two repetitions require eight reversible half-moves.
+  // Avoid the wrapper and its redundant halfmove check in the hot path.
+  const exactFast = process.env.STONEFISH_V64_FAST_DRAW === '1';
+  const repeated = exactFast
+    ? d.ifVal(d.gget('exactRepetition'),T_I32,
+      d.ifVal(d.and(d.ge(d.gget('halfmove'),d.i32(8)),d.lt(d.gget('nullPly'),d.i32(0))),T_I32,
+        d.call('isExactDraw',d.get('ply')),d.i32(0)),
+      d.ifVal(d.ge(d.gget('halfmove'),d.i32(4)),T_I32,
+        d.call('isRepetitionOrFiftyMove',d.get('ply')),d.i32(0)))
+    : d.ifVal(d.ge(d.gget('halfmove'),d.i32(4)),T_I32,
+        d.call('isRepetitionOrFiftyMove',d.get('ply')),d.i32(0));
   return d.ifVal(
-    d.ifVal(d.ge(d.gget('halfmove'), d.i32(4)), T_I32,
-      d.call('isRepetitionOrFiftyMove', d.get('ply')), d.i32(0)),
+    repeated,
     T_I32, d.i32(1),
     d.ifVal(d.i64_eqz(d.i64_or(d.gget('wPawns'), d.gget('bPawns'))), T_I32,
       d.call('isInsufficientMaterial'), d.i32(0))
