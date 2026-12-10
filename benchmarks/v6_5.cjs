@@ -7,7 +7,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const os = require('node:os');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
-const { games } = require('./v6_2_zero_100.cjs');
+const { games: developmentGames } = require('./v6_2_zero_100.cjs');
+const { games: holdoutGames, bookHash: holdoutBookHash } = require('./v6_5_holdout.cjs');
 
 const root = path.resolve(__dirname, '..');
 const commonFiles = [
@@ -219,6 +220,10 @@ async function run() {
   if ((mode !== 'default' && !skipSpeed) || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
   if (mode === 'fixed-depth-speed') return;
 
+  const split = process.env.STONEFISH_OPENING_SPLIT || 'all';
+  assert.ok(['all','development','holdout'].includes(split),'Invalid opening split');
+  const games = split==='holdout' ? holdoutGames : developmentGames;
+  // Holdout is a separate frozen book, never used in development.
   // Sample across the whole 100-game opening book, not just its first family.
   // Every selected opening is played with both engines as White and Black.
   const pairs = [];
@@ -233,10 +238,8 @@ async function run() {
   }
   assert.ok(pairs.every(p => p.length === 2 && p[0].zeroSide === -p[1].zeroSide), 'Opening book must contain color pairs');
   if (!ids.length) assert.ok(Number.isInteger(count) && count >= 2 && count <= games.length && count % 2 === 0, 'Select an even game count within the opening book');
-  // Partition before sampling; holdout pairs cannot overlap development pairs.
-  const split = process.env.STONEFISH_OPENING_SPLIT || 'all';
-  assert.ok(['all','development','holdout'].includes(split),'Invalid opening split');
-  const eligible = pairs.filter((_,i)=>split==='all'||(split==='holdout' ? i%4===3 : i%4!==3));
+  const eligible = pairs.filter((_,i)=>split!=='development'||i%4!==3);
+  if(split==='holdout') assert.ok(!ids.length && count===holdoutGames.length,'Final holdout requires the full frozen book, sharding allowed');
   const pairCount = count / 2;
   if(!ids.length) assert.ok(pairCount<=eligible.length,'Not enough opening pairs in split');
   let suite = ids.length
@@ -252,7 +255,7 @@ async function run() {
   const candidateHash=sha256(fs.readFileSync(path.join(root,'models/v6_5.js')));
   const baselineHash=sha256(fs.readFileSync(path.join(root,'models/v6_4.js')));
   const bundleHash=sha256(source);
-  console.log(JSON.stringify({type:'suite', candidateHash, baselineHash, bundleHash, split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  console.log(JSON.stringify({type:'suite', candidateHash, baselineHash, bundleHash, bookHash:split==='holdout'?holdoutBookHash:null, split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');

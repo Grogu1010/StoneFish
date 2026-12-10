@@ -70,3 +70,7 @@ First completed genuine default Age comparison (round 5): 2 wins, 6 draws, 0 los
 ## Picker differential validation
 
 OnePass passed initial cross-kernel evaluation parity (6681 positions) and identical opening search move, score and nodes, with default-position screening 2.020x versus 1.520x for Age on separate runners. This is not proof of intrinsic speed; natural games pending. Add a direct test-only picker export and scalar oracle to exercise all suffix lengths, boundary sizes 1–256, both first and last ply buffers, ties, signed extreme scores and complete move/score swaps. The flag is not enabled in production candidate builds. Age-Passer first natural shard 2/2/0 (75%, 1.762x); other shard pending. Do not add further match matrices until existing natural-play evidence is available.
+
+## Frozen final holdout book
+
+Added 50 manually specified new opening continuations across ten standard families, selected without candidate results or engine evaluations, each with both colors (100 games). They are deeper continuations than the old development book, not wholly unrelated opening families; validate legality and uniqueness against all old starting positions. The holdout selector requires all 100 games with optional color-pair sharding, and the acceptance gate checks the exact book hash and game-ID/opening/color manifest, not merely the count. No final games are launched before choosing one candidate. This leaves all current development tests natural default only and avoids consuming more CI capacity for unvalidated variants.

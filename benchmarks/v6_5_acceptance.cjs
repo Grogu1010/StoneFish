@@ -2,6 +2,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {summarize}=require('./v6_5.cjs');
+const {games:holdoutGames,bookHash}=require('./v6_5_holdout.cjs');
+const expectedGames=new Map(holdoutGames.map(g=>[g.id,g]));
 
 // Only score complete, color-paired, real-default matches on one exact
 // candidate and one exact baseline. Never combine speed from one candidate
@@ -15,12 +17,14 @@ function evaluate(shards){
  assert.match(first.bundleHash,/^[a-f0-9]{64}$/);
  const seen=new Set(),pairs=new Map(),games=[];
  for(const {suite,results} of shards){
-  assert.equal(suite.mode,'default');assert.equal(suite.split,'holdout');
+  assert.equal(suite.mode,'default');assert.equal(suite.split,'holdout');assert.equal(suite.bookHash,bookHash,'Frozen holdout book mismatch');
   for(const k of ['candidateHash','baselineHash','bundleHash'])assert.equal(suite[k],first[k],k+' mismatch');
   assert.equal(results.length,suite.games,'Incomplete shard');
   assert.deepEqual(results.map(g=>g.id).sort((a,b)=>a-b),[...suite.ids].sort((a,b)=>a-b),'Unexpected game IDs');
   for(const g of results){
    assert.ok(!seen.has(g.id),'Duplicate game ID');seen.add(g.id);
+   const expected=expectedGames.get(g.id);
+   assert.ok(expected&&g.opening===expected.opening&&g.v65Side===expected.zeroSide,'Game does not match frozen holdout manifest');
    assert.ok(['win','draw','loss'].includes(g.outcome),'Invalid outcome');
    assert.equal(g.truncated,false,'Unfinished game cannot qualify');
    assert.ok([1,-1].includes(g.v65Side),'Invalid color');
@@ -34,7 +38,7 @@ function evaluate(shards){
  const {win,loss,draw}=summary;
  const rawSpeed=(games.reduce((s,g)=>s+g.v64Ms,0)/games.reduce((s,g)=>s+g.v64Moves,0))/(games.reduce((s,g)=>s+g.v65Ms,0)/games.reduce((s,g)=>s+g.v65Moves,0));
  const checks={
-  sample:games.length>=100,
+  sample:games.length===holdoutGames.length&&holdoutGames.every(g=>seen.has(g.id)),
   ratio:win>0&&win>=5*loss,
   score:6*(2*win+draw)>=10*games.length,
   speed:rawSpeed>=2.5
