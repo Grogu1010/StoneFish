@@ -53,10 +53,10 @@ function measure(game, getMove, stats) {
     && (raw.promotion ? game._typeChar(raw.promotion) : undefined) === move.promotion
   ), `Illegal move returned: ${JSON.stringify(move)}`);
   const s = stats() || {};
-  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0 };
+  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0 };
 }
 
-function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, handicap }, source) {
+function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, handicap, nodes }, source) {
   const v63Ctx = loadContext(source);
   const v64Ctx = loadContext(source);
   const game = opening(v63Ctx, line);
@@ -65,7 +65,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
     ? { timeMs, referenceClock: false }
     : mode === 'equal-depth'
       ? { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false }
-      : undefined;
+      : mode === 'equal-nodes' ? { nodes } : undefined;
   const v64Opts = mode === 'handicap' ? { timeMs: timeMs / handicap } : opts;
 
   // Warm up both WASM JITs once before timing
@@ -77,6 +77,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
 
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   let plies = 0;
+  let v64EvalHits=0,v64EvalMisses=0,v63EvalHits=0,v63EvalMisses=0;
 
   while (plies < 360 && !game.game_over()) {
     const isV64 = game.side === v64Side;
@@ -85,9 +86,9 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
       : measure(game, g => v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
 
     if (isV64) {
-      v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1;
+      v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses;
     } else {
-      v63Ms += res.ms; v63Nodes += res.nodes; v63Depth += res.depth; v63Moves += 1;
+      v63Ms += res.ms; v63Nodes += res.nodes; v63Depth += res.depth; v63Moves += 1; v63EvalHits+=res.evalHits; v63EvalMisses+=res.evalMisses;
     }
     assert.ok(game.move(res.move));
     plies += 1;
@@ -112,7 +113,8 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
     v64Depth,
     v63Depth,
     v64Moves,
-    v63Moves
+    v63Moves,
+    v64EvalHits,v64EvalMisses,v63EvalHits,v63EvalMisses
   };
 }
 
@@ -194,6 +196,7 @@ async function run() {
   let depth = 9;
   let count = 24;
   let handicap = 3;
+  let nodes = 200000;
   let skipSpeed = false;
   const ids = [];
 
@@ -203,13 +206,15 @@ async function run() {
     else if (args[i] === '--depth') depth = Number(args[++i]);
     else if (args[i] === '--count') count = Number(args[++i]);
     else if (args[i] === '--handicap') handicap = Number(args[++i]);
+    else if (args[i] === '--nodes') nodes = Number(args[++i]);
     else if (args[i] === '--skip-speed') skipSpeed = true;
     else if (!Number.isNaN(Number(args[i]))) ids.push(Number(args[i]));
   }
 
   const source = readBundle();
-  assert.ok(['default', 'equal-time', 'equal-depth', 'fixed-depth-speed', 'handicap'].includes(mode), 'Unknown mode');
+  assert.ok(['default', 'equal-time', 'equal-depth', 'fixed-depth-speed', 'handicap', 'equal-nodes'].includes(mode), 'Unknown mode');
   assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
+  assert.ok(Number.isInteger(nodes) && nodes>=256 && nodes<=12000000,'Invalid fixed node budget');
   if (!skipSpeed || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
   if (mode === 'fixed-depth-speed') return;
 
@@ -232,7 +237,7 @@ async function run() {
     ? games.filter(g => ids.includes(g.id))
     : Array.from({length: pairCount}, (_, i) => pairs[Math.floor((i + 0.5) * pairs.length / pairCount)]).flat();
   assert.ok(suite.length > 0, 'No games selected');
-  console.log(JSON.stringify({type:'suite', mode, timeMs, handicap, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  console.log(JSON.stringify({type:'suite', mode, timeMs, handicap, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');
@@ -240,7 +245,7 @@ async function run() {
   let next = 0;
 
   await Promise.all(Array.from({ length: workers }, () => new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { source, mode, timeMs, depth, handicap } });
+    const worker = new Worker(__filename, { workerData: { source, mode, timeMs, depth, handicap, nodes } });
     function startNext() {
       if (next < suite.length) worker.postMessage(suite[next++]);
       else worker.terminate().then(resolve, reject);
@@ -266,6 +271,7 @@ async function run() {
     v64Moves += r.v64Moves; v63Moves += r.v63Moves;
   }
 
+  const evalRate = prefix => {const hits=results.reduce((s,r)=>s+r[prefix+'EvalHits'],0);const misses=results.reduce((s,r)=>s+r[prefix+'EvalMisses'],0);return {hits,misses,hitPct:Number((100*hits/Math.max(1,hits+misses)).toFixed(2))};};
   const matchPoints = counts.win + counts.draw * 0.5;
   const pairedScores = new Map();
   for (const r of results) {
@@ -290,6 +296,9 @@ async function run() {
     matchPoints,
     truncatedGames: results.filter(r => r.truncated).length,
     timeHandicap: mode === 'handicap' ? handicap : null,
+    nodeBudget: mode==='equal-nodes'?nodes:null,
+    v64EvalCache: evalRate('v64'),
+    v63EvalCache: evalRate('v63'),
     pointRatio: matchPoints < results.length ? Number((matchPoints / (results.length - matchPoints)).toFixed(3)) : null,
     scorePct: Number(((matchPoints / Math.max(1, results.length)) * 100).toFixed(1)),
     v64AvgMs: Number(v64AvgMs.toFixed(2)),
@@ -309,6 +318,6 @@ if (isMainThread) {
   });
 } else {
   parentPort.on('message', game => {
-    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap }, workerData.source));
+    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap, nodes: workerData.nodes }, workerData.source));
   });
 }
