@@ -201,6 +201,7 @@ async function run() {
   let handicap = 3;
   let nodes = 200000;
   let skipSpeed = false;
+  let shard = null;
   const ids = [];
 
   for (let i = 0; i < args.length; i += 1) {
@@ -211,6 +212,7 @@ async function run() {
     else if (args[i] === '--handicap') handicap = Number(args[++i]);
     else if (args[i] === '--nodes') nodes = Number(args[++i]);
     else if (args[i] === '--skip-speed') skipSpeed = true;
+    else if (args[i] === '--shard') shard = args[++i].split('/').map(Number);
     else if (!Number.isNaN(Number(args[i]))) ids.push(Number(args[i]));
   }
 
@@ -236,9 +238,14 @@ async function run() {
   assert.ok(pairs.every(p => p.length === 2 && p[0].zeroSide === -p[1].zeroSide), 'Opening book must contain color pairs');
   if (!ids.length) assert.ok(Number.isInteger(count) && count >= 2 && count <= games.length && count % 2 === 0, 'Select an even game count within the opening book');
   const pairCount = count / 2;
-  const suite = ids.length
+  let suite = ids.length
     ? games.filter(g => ids.includes(g.id))
     : Array.from({length: pairCount}, (_, i) => pairs[Math.floor((i + 0.5) * pairs.length / pairCount)]).flat();
+  if (shard) {
+    const [index,total] = shard;
+    assert.ok(!ids.length && Number.isInteger(index) && Number.isInteger(total) && index>=0 && index<total && total<=pairCount, 'Invalid pair shard');
+    suite = suite.filter((_,i)=>Math.floor(i/2)%total===index);
+  }
   assert.ok(suite.length > 0, 'No games selected');
   console.log(JSON.stringify({type:'suite', mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
@@ -264,6 +271,10 @@ async function run() {
     startNext();
   })));
 
+  console.log(JSON.stringify(summarize(results, mode, handicap, nodes)));
+}
+
+function summarize(results, mode = 'default', handicap = null, nodes = null) {
   const counts = { win: 0, draw: 0, loss: 0 };
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   for (const r of results) {
@@ -289,7 +300,7 @@ async function run() {
   const interval = se === null ? null : [Math.max(0,mean-2.2*se),Math.min(1,mean+2.2*se)].map(x=>Number((x*100).toFixed(1)));
   const v64AvgMs = v64Ms / Math.max(1, v64Moves);
   const v63AvgMs = v63Ms / Math.max(1, v63Moves);
-  console.log(JSON.stringify({
+  return {
     type: 'summary',
     mode,
     games: results.length,
@@ -312,15 +323,17 @@ async function run() {
     v63AvgDepth: Number((v63Depth / Math.max(1, v63Moves)).toFixed(2)),
     v64Nps: Math.round((v64Nodes / Math.max(1, v64Ms)) * 1000),
     v63Nps: Math.round((v63Nodes / Math.max(1, v63Ms)) * 1000)
-  }));
+  };
 }
 
-if (isMainThread) {
+module.exports = { summarize };
+
+if (isMainThread && require.main === module) {
   run().catch(err => {
     console.error(err);
     process.exit(1);
   });
-} else {
+} else if (!isMainThread) {
   parentPort.on('message', game => {
     parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap, nodes: workerData.nodes }, workerData.source));
   });
