@@ -131,7 +131,9 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchFuncs(b, vectorPicker = true) {
+function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const correctionEnabled = experiments.correction !== false;
+  const singularEnabled = experiments.singular !== false;
   // 0. isExactDraw(ply) -> i32
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
     ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
@@ -802,7 +804,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.if_(d.i64_eq(d.get('ownPieces'), d.bit64(d.get('myKing'))), [
         d.if_(d.call('isStalemateNoMoves', d.get('myKing')), [d.ret(d.i32(0))])
       ]),
-      d.set('corr', corrOffsetExpr()),
+      d.set('corr', correctionEnabled ? corrOffsetExpr() : d.i32(0)),
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStandPat', d.get('ttStaticEval')),
@@ -1061,7 +1063,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     h.st32A(M.staticEvalStack, d.get('ply'), d.i32(-INF)),
 
     d.if_(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), [
-      d.set('corr', corrOffsetExpr()),
+      d.set('corr', correctionEnabled ? corrOffsetExpr() : d.i32(0)),
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStaticEval', d.get('ttStaticEval')),
@@ -1219,11 +1221,11 @@ function addSearchFuncs(b, vectorPicker = true) {
     // Stage 1: TT move + Singular Extensions & Multi-Cut
     d.if_(andThen(d.and(d.eqz(d.get('excludedMove')), d.ne(d.get('ttBest'), d.i32(0))), d.call('isPseudoLegal', d.get('ttBest'))), [
       d.set('ext', d.i32(0)),
-      d.if_(d.and(
+      d.if_(d.and(d.i32(singularEnabled ? 1 : 0), d.and(
         d.and(d.gt(d.get('ply'), d.i32(0)), d.ge(d.get('depth'), d.i32(9))),
         d.and(d.or(d.eq(d.get('ttFlag'), d.i32(1)), d.eq(d.get('ttFlag'), d.i32(2))),
           d.and(d.ge(d.get('ttDepth'), d.sub(d.get('depth'), d.i32(3))), d.lt(d.abs32(d.get('ttVal')), d.i32(MATE_BOUND))))
-      ), [
+      )), [
         d.set('singularBeta', d.sub(d.get('ttVal'), d.shl(d.get('depth'), d.i32(1)))),
         d.set('singularDepth', d.shr(d.sub(d.get('depth'), d.i32(1)), d.i32(1))),
         d.set('sc', d.call('alphaBeta', d.get('singularDepth'), d.sub(d.get('singularBeta'), d.i32(1)),
@@ -1694,10 +1696,10 @@ function addSearchFuncs(b, vectorPicker = true) {
           T_I32, d.get('rawStaticEval'), d.i32(32767))),
 
       // Update Correction History on quiet/non-tactical bounds
-      d.if_(d.and(
+      d.if_(d.and(d.i32(correctionEnabled ? 1 : 0), d.and(
         d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
         d.and(d.eqz(d.get('lazyFutility')), d.and(d.lt(d.abs32(d.get('rawStaticEval')), d.i32(25000)), d.lt(d.abs32(d.get('bestScore')), d.i32(MATE_BOUND))))
-      ), [
+      )), [
         d.set('bestCap', d.ifVal(d.ne(d.get('bestMove'), d.i32(0)), T_I32, d.and(d.shru(d.get('bestMove'), d.i32(15)), d.i32(7)), d.i32(0))),
         d.set('bestPromo', d.ifVal(d.ne(d.get('bestMove'), d.i32(0)), T_I32, d.and(d.shru(d.get('bestMove'), d.i32(18)), d.i32(7)), d.i32(0))),
         d.if_(d.and(d.eqz(d.get('bestCap')), d.eqz(d.get('bestPromo'))), [
