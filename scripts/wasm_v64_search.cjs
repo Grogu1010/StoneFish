@@ -153,6 +153,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       : d.neg(d.shl(d.and(d.sub(d.gget('searchAge'), d.shru(d.get(word), d.i32(16))), d.i32(65535)), d.i32(2))),
     d.add(d.shr(d.shl(d.get(word), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get(flag), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
   );
+  const fastDraw = process.env.STONEFISH_V64_FAST_DRAW === '1';
   const correctionEnabled = experiments.correction !== false;
   const singularEnabled = experiments.singular !== false;
   // 0. isExactDraw(ply) -> i32
@@ -161,7 +162,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   ], () => d.seq(
     d.if_(d.ge(d.gget('nullPly'), d.i32(0)), [d.ret(d.i32(0))]),
     d.if_(d.ge(d.gget('halfmove'), d.i32(100)), [d.ret(d.i32(1))]),
-    d.if_(d.lt(d.gget('halfmove'), d.i32(4)), [d.ret(d.i32(0))]),
+    // Two repetitions need at least eight reversible half-moves.
+    // This does not change the non-exact search-cycle policy.
+    d.if_(d.lt(d.gget('halfmove'), d.i32(fastDraw ? 8 : 4)), [d.ret(d.i32(0))]),
     d.set('curHash', d.gget('hash')),
     d.set('minIdx', d.max32(d.i32(1), d.sub(d.get('ply'), d.gget('halfmove')))),
     d.set('count', d.i32(0)),
@@ -231,6 +234,24 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   );
 
   // 3. isInsufficientMaterial() -> i32
+  if (fastDraw) {
+    // The exact same dead-material predicate, using the existing bitboards
+    // rather than six piece-count reads and a per-bishop board scan.
+    b.addFunc('isInsufficientMaterial', [], T_I32, [
+      ['bishops', T_I64], ['knights', T_I64], ['minor', T_I64]
+    ], () => d.seq(
+      d.if_(d.i64_ne(d.i64_or(d.i64_or(d.gget('wPawns'),d.gget('bPawns')),
+        d.i64_or(d.i64_or(d.gget('wRooks'),d.gget('bRooks')),
+          d.i64_or(d.gget('wQueens'),d.gget('bQueens')))),d.i64(0n)),[d.ret(d.i32(0))]),
+      d.set('bishops',d.i64_or(d.gget('wBishops'),d.gget('bBishops'))),
+      d.set('knights',d.i64_or(d.gget('wKnights'),d.gget('bKnights'))),
+      d.set('minor',d.i64_or(d.get('bishops'),d.get('knights'))),
+      d.if_(d.i64_eqz(d.i64_and(d.get('minor'),d.i64_sub(d.get('minor'),d.i64(1n)))),[d.ret(d.i32(1))]),
+      d.if_(d.i64_ne(d.get('knights'),d.i64(0n)),[d.ret(d.i32(0))]),
+      d.or(d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(BigInt.asIntN(64,0xAA55AA55AA55AA55n)))),
+        d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(BigInt.asIntN(64,0x55AA55AA55AA55AAn)))))
+    ));
+  } else {
   b.addFunc('isInsufficientMaterial', [], T_I32, [
     ['wm', T_I32], ['bm', T_I32], ['color', T_I32], ['sq', T_I32], ['p', T_I32], ['c', T_I32], ['bits', T_I64]
   ], () => d.seq(
@@ -261,6 +282,10 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ),
     d.i32(1)
   ));
+
+  }
+  b.addFunc('debugExactDraw', [['ply', T_I32]], T_I32, [], () => d.call('isExactDraw',d.get('ply')), true);
+  b.addFunc('debugInsufficientMaterial', [], T_I32, [], () => d.call('isInsufficientMaterial'), true);
 
   // 4. isStalemateNoMoves(myKing) -> i32
   b.addFunc('isStalemateNoMoves', [['myKing', T_I32]], T_I32, [
