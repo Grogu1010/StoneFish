@@ -573,6 +573,7 @@
       let allRivalAttempts = 0;
       let allRivalConfirmed = 0;
       let allRivalNodes = 0;
+      let boundedRegretExits = 0;
       let verifiedRootDepth = 0;
       const salvagePartial = options.salvagePartial !== false;
       const retryBudget = options.retryBudget !== false;
@@ -612,13 +613,20 @@
         // Opponent history influences aspiration and reduction, but is not
         // itself a tactical refutation. In a historically sharp position,
         // allow a full-rival proof only with stronger fresh search evidence.
-        const proofStable = !sharp || (lastFullDepth >= 12 && completedRootRun >= 4
-          && prevScore >= 50 && secondBestGap >= 50 && Math.abs(prevScore-prevPrevScore) <= 12);
+        const proofStable = !sharp || (lastFullDepth >= 13 && completedRootRun >= 4
+          && prevScore >= -25 && Math.abs(prevScore-prevPrevScore) <= 12);
+        const dominance = prevScore >= 20 && secondBestGap >= 30;
+        // In close positions insist on more full-root depth and stable
+        // iterations. A narrow regret bound can establish that the incumbent
+        // is within 12 cp of all rivals, even when no move wins by 30 cp.
+        const closeProof = lastFullDepth >= (sharp ? 14 : 12)
+          && completedRootRun >= 4 && prevScore >= -80
+          && Math.abs(prevScore - prevPrevScore) <= 12;
         if (adaptive && rootGuard && !rootInCheck && proofStable && allRivalAttempts === 0
           && lastFullDepth >= 10 && completedDepth === lastFullDepth
           && depth <= targetDepth && bestMove === prevBestMove
-          && completedRootRun >= 3 && prevScore >= 20 && prevScore < MATE_BOUND
-          && Math.abs(prevScore - prevPrevScore) <= 18 && secondBestGap >= 30
+          && completedRootRun >= 3 && prevScore < MATE_BOUND
+          && Math.abs(prevScore - prevPrevScore) <= 18 && (dominance || closeProof)
           && elapsed >= 120 && elapsed < fullMaxTimeMs * 0.65
           && searchDeadline - now >= 100 && memI32[rootMoveBase] === bestMove
           && rootLen <= 48) {
@@ -628,8 +636,8 @@
           const proofWork = Math.max(4096, Math.floor(Math.min(remaining * 0.36,
             fullMaxTimeMs * 0.16) * estNodesPerMs));
           const proofLimit = Math.min(hardNodeLimit, startNodes + proofWork);
-          const floor = prevScore - 18;
-          const threshold = floor - 10;
+          const floor = prevScore - (dominance ? 18 : 8);
+          const threshold = floor + (dominance ? -10 : 12);
           const lower = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
           let rivals = 0;
           if (lower >= floor && W.getNodeCount() < proofLimit) {
@@ -646,6 +654,7 @@
             verifiedRootDepth = depth;
             verifiedRivals += rivals;
             allRivalConfirmed++;
+            boundedRegretExits += Number(!dominance);
             convergenceExit = true;
             break;
           }
@@ -907,6 +916,7 @@
         allRivalAttempts,
         allRivalConfirmed,
         allRivalNodes,
+        boundedRegretExits,
         verifiedRootDepth,
         sharpContext: sharp,
         rootInCheck,
