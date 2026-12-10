@@ -1197,7 +1197,7 @@ function addMovegenFuncs(b) {
       ])
     ]),
 
-    d.if_(d.and(d.gget('castling'),
+    d.if_(d.and(d.ne(d.gget('castling'), d.i32(0)),
       d.i64_ne(d.i64_and(d.i64_or(d.get('fromBit'), d.get('toBit')), d.i64(BigInt.asIntN(64, 0x8100000000000081n))), d.i64(0n))), [
       d.if_(d.or(d.eq(d.get('from'), d.i32(0)), d.eq(d.get('to'), d.i32(0))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~2)))]),
       d.if_(d.or(d.eq(d.get('from'), d.i32(7)), d.eq(d.get('to'), d.i32(7))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~1)))]),
