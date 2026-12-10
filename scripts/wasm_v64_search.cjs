@@ -658,11 +658,25 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.if_(d.eq(d.get('staticEvalVal'), d.i32(32767)), [
         d.set('staticEvalVal', d.ld16s(d.get('ptr'), 10))
       ]),
+      // An exact result is exact only for its own search horizon. A shallow
+      // exact quiescence result must not evict a deeper exact live search
+      // of the same position. Keep the existing age boundary so results
+      // from earlier root histories can still be replaced.
       d.if_(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),
         d.or(
-          d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.and(d.ne(d.get('flag'), d.i32(1)), d.ge(d.get('oldDepth'), d.get('depth')))),
+          d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.or(
+            d.gt(d.get('oldDepth'),d.get('depth')),
+            d.and(d.ne(d.get('flag'),d.i32(1)),d.ge(d.get('oldDepth'),d.get('depth'))))),
           d.and(d.gt(d.get('oldDepth'), d.add(d.get('depth'), d.i32(1))), d.ne(d.get('flag'), d.i32(1)))
-        )), [d.ret()]),
+        )), [
+          // Even if the search bound is retained, a missing raw static
+          // evaluation can be filled independently.
+          d.if_(d.and(d.eq(d.ld16s(d.get('ptr'),10),d.i32(32767)),
+            d.ne(d.get('staticEvalVal'),d.i32(32767))),[
+            d.st16(d.get('ptr'),d.get('staticEvalVal'),10)
+          ]),
+          d.ret()
+        ]),
       d.if_(d.eqz(d.get('moveToStore')), [
         d.set('moveToStore', d.ld32(d.get('ptr'), 4))
       ])
@@ -2282,6 +2296,21 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
     d.gset('abortSearch',d.i32(0)),
     d.call('qsearch',d.i32(-INF),d.i32(INF),d.i32(0),d.i32(4))
+  ),true);
+  // Test hook only: construct entries for the current runtime position,
+  // then inspect their packed score, static evaluation and depth.
+  b.addFunc('debugStoreTT', [['depth',T_I32],['score',T_I32],['flag',T_I32],['ev',T_I32]],T_VOID,[],()=>d.call(
+    'storeTT',h.ttBucketIdx(),d.get('depth'),d.get('score'),d.i32(0),d.i32(0),d.get('flag'),d.get('ev')),true);
+  b.addFunc('debugReadTT', [['field',T_I32]], T_I32,[
+    ['ttBucket',T_I32],['ttPtr',T_I32],['ttPtr2',T_I32],['ttTag',T_I32],['ttHit',T_I32],
+    ['w2',T_I32],['fl2',T_I32],['ttWord2',T_I32],['flag',T_I32]
+  ],()=>d.seq(
+    emitTTProbe(),
+    d.if_(d.eqz(d.get('ttHit')),[d.ret(d.i32(32767))]),
+    d.if_(d.eq(d.get('field'),d.i32(0)),[d.ret(d.shr(d.shl(d.get('ttWord2'),d.i32(24)),d.i32(24)))]),
+    d.if_(d.eq(d.get('field'),d.i32(1)),[d.ret(d.ld16s(d.get('ttPtr'),8))]),
+    d.if_(d.eq(d.get('field'),d.i32(2)),[d.ret(d.ld16s(d.get('ttPtr'),10))]),
+    d.get('flag')
   ),true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
   b.addFunc('getResumedRoots', [], T_I32, [], () => h.ld32A(M.rootResume,d.i32(15)), true);
