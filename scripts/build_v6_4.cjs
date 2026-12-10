@@ -84,7 +84,9 @@ function verifyV64Wasm(bytes) {
   const chessCode = fs.readFileSync(path.join(root, 'StonefishChess.js'), 'utf8') + '\nglobalThis.Chess = Chess;\n';
   vm.runInContext(chessCode, ctx, { filename: 'StonefishChess.js' });
 
-  const loadWasmPos = (game, forceCache = 0) => {
+  const loadWasmPos = (game, forceCache = 0, target = w) => {
+    const memI8 = new Int8Array(target.memory.buffer);
+    const memI32 = new Int32Array(target.memory.buffer);
     memI8.set(game.boardState, M.board);
     const pBase = M.params >>> 2;
     memI32[pBase + 0] = game.side;
@@ -101,7 +103,7 @@ function verifyV64Wasm(bytes) {
     memI32[pBase + 12] = 2;
     memI32[pBase + 13] = 2;
     memI32[pBase + 14] = 5;
-    return w.preparePosition(0, forceCache);
+    return target.preparePosition(0, forceCache);
   };
 
   const testFens = [
@@ -156,7 +158,10 @@ function verifyV64Wasm(bytes) {
 
   // Differential check detection over every legal move of fixture positions
   // and a deterministic sample of ordinary game positions.
+  const reference = new WebAssembly.Instance(mod, {}).exports;
+  initV64TablesInWasmMemory(reference.memory.buffer);
   let checkedMoves = 0;
+  let checkedEvals = 0;
   const checkPositions = testFens.map(fen => new ctx.Chess(fen));
   const sample = new ctx.Chess();
   let seed = 0x1234abcd;
@@ -183,12 +188,22 @@ function verifyV64Wasm(bytes) {
       const expected = Number(game.in_check());
       const actual = w.givesCheckAfterMake(m);
       if (actual !== expected) throw new Error('Check detector mismatch: ' + game.fen() + ' native=' + actual + ' js=' + expected);
+      // Compare incremental child evaluation with a full rebuild from the
+      // same board, using an independent WASM instance and no stale cache.
+      w.clearEvalCache();
+      reference.clearEvalCache();
+      loadWasmPos(game, 1, reference);
+      const incremental = w.evaluate();
+      const rebuilt = reference.evaluate();
+      if (incremental !== rebuilt) throw new Error('Incremental eval mismatch: ' + game.fen() + ' native=' + incremental + ' rebuilt=' + rebuilt);
+      checkedEvals += 1;
       game._undoRaw();
       w.unmakeMove(m, 0);
       checkedMoves += 1;
     }
   }
   console.log('Check detector parity: ' + checkedMoves + ' legal moves, zero mismatches.');
+  console.log('Incremental eval parity: ' + checkedEvals + ' legal child positions, zero mismatches.');
 
   w.clearSearchTables();
   w.clearEvalCache();
