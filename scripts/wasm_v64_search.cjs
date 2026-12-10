@@ -2098,6 +2098,14 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   ), true);
 
   // 21. Utility / stats / reset exports
+  // Diagnostic only: compare incremental globals with a freshly rebuilt board.
+  const state32 = ['side','castling','ep','halfmove','wk','bk','incMg','incEg','incPhase','incWPhase','incBPhase','incWRawMat','incBRawMat'];
+  const state64 = ['hash','pawnHash','wOcc','bOcc','wPawns','bPawns','wNonPawn','bNonPawn','wKnights','wBishops','wRooks','wQueens','bKnights','bBishops','bRooks','bQueens'];
+  b.addFunc('debugState', [['index', T_I32]], T_I64, [], () => d.seq(
+    ...state32.map((name,i)=>d.if_(d.eq(d.get('index'),d.i32(i)),[d.ret(d.ext_s(d.gget(name)))])),
+    ...state64.map((name,i)=>d.if_(d.eq(d.get('index'),d.i32(state32.length+i)),[d.ret(d.gget(name))])),
+    d.i64(0n)
+  ), true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
   b.addFunc('getPhaseInfo', [], T_I32, [['ph', T_I32], ['nkp', T_I32], ['t', T_I32]], () => d.seq(
