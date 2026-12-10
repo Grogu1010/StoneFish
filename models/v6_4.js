@@ -538,6 +538,11 @@
       const contempt = armxPlan?.contempt ?? ultraPlan?.drawRecovery ?? (staticScore <= -30 ? -12 : 18);
       W.setContempt(contempt | 0);
       W.orderRootMoves(phase);
+      // A prior exact TT entry can supply a shallow starting depth, but
+      // every move must still pass a new full-root search. No old score is
+      // accepted as a result; explicit work/depth modes remain unchanged.
+      const rootHint = adaptive ? (W.rootDepthHint?.() ?? 0) : 0;
+      const startingDepth = Math.min(targetDepth, Math.max(1, Math.min(6, rootHint - 3)));
 
       const startTime = performance.now();
       let searchDeadline = startTime + maxTimeMs;
@@ -564,6 +569,10 @@
       let leaderProbes = 0;
       let rivalProbes = 0;
       let lastProbeDepth = 0;
+      let allRivalAttempts = 0;
+      let allRivalConfirmed = 0;
+      let allRivalNodes = 0;
+      let verifiedRootDepth = 0;
       const salvagePartial = options.salvagePartial !== false;
       const retryBudget = options.retryBudget !== false;
 
@@ -571,7 +580,7 @@
       const aspMax = ultraPlan?.aspirationMax ?? (sharp ? 200 : 125);
       const aspPad = ultraPlan?.aspirationPad ?? (sharp ? 50 : 20);
 
-      for (let depth = 1; depth <= targetDepth; depth += 1) {
+      for (let depth = startingDepth; depth <= targetDepth; depth += 1) {
         if (!fixedWork && !requireFullDepth && depth >= 7 && maxTimeMs < fullMaxTimeMs
           && (prevScore < -35 || bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 40)) {
           maxTimeMs = fullMaxTimeMs;
@@ -590,6 +599,48 @@
 
         const now = performance.now();
         const elapsed = now - startTime;
+
+        // New confidence path: spend bounded work on a same-depth proof
+        // instead of another exact root sweep. Unlike a stale root gap or
+        // a two-rival check, every legal rival must fail below the leader.
+        // If any proof fails or aborts, normal search resumes with the
+        // unchanged maximum time and node limits.
+        if (adaptive && rootGuard && !sharp && allRivalAttempts === 0
+          && lastFullDepth >= 10 && completedDepth === lastFullDepth
+          && depth <= targetDepth && bestMove === prevBestMove
+          && completedRootRun >= 3 && prevScore >= 20 && prevScore < MATE_BOUND
+          && Math.abs(prevScore - prevPrevScore) <= 18 && secondBestGap >= 30
+          && elapsed >= 120 && elapsed < fullMaxTimeMs * 0.65
+          && searchDeadline - now >= 100 && memI32[rootMoveBase] === bestMove
+          && rootLen <= 48) {
+          allRivalAttempts++;
+          const startNodes = W.getNodeCount();
+          const remaining = searchDeadline - now;
+          const proofWork = Math.max(4096, Math.floor(Math.min(remaining * 0.36,
+            fullMaxTimeMs * 0.16) * estNodesPerMs));
+          const proofLimit = Math.min(hardNodeLimit, startNodes + proofWork);
+          const floor = prevScore - 18;
+          const threshold = floor - 10;
+          const lower = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
+          let rivals = 0;
+          if (lower >= floor && W.getNodeCount() < proofLimit) {
+            for (let i = 1; i < rootLen; i++) {
+              if (W.getNodeCount() >= proofLimit || performance.now() >= searchDeadline) break;
+              const upper = W.evalCandidate(i, depth - 1, -threshold - 1, -threshold, proofLimit);
+              if (upper <= -INF || upper > threshold) break;
+              rivals++;
+            }
+          }
+          allRivalNodes += W.getNodeCount() - startNodes;
+          if (rivals === rootLen - 1 && lower >= floor) {
+            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, depth);
+            verifiedRootDepth = depth;
+            verifiedRivals += rivals;
+            allRivalConfirmed++;
+            convergenceExit = true;
+            break;
+          }
+        }
 
         // Convergence & forecast early-stop when leader is rock-solid.
         const minConvDepth = maxTimeMs >= 800 ? 11 : 8;
@@ -662,7 +713,7 @@
         let alpha = -INF;
         let beta = INF;
         let delta = 30;
-        if (depth >= 4 && Math.abs(prevScore) < MATE_BOUND) {
+        if (completedDepth > 0 && depth >= 4 && Math.abs(prevScore) < MATE_BOUND) {
           const osc = Math.abs(prevScore - prevPrevScore);
           delta = Math.max(aspMin, Math.min(aspMax, osc + aspPad));
           alpha = prevScore - delta;
@@ -842,6 +893,12 @@
         budgetRetries,
         leaderProbes,
         rivalProbes,
+        startingDepth,
+        rootHint,
+        allRivalAttempts,
+        allRivalConfirmed,
+        allRivalNodes,
+        verifiedRootDepth,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
