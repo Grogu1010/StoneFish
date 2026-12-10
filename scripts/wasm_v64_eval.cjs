@@ -39,7 +39,8 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b) {
+function addEvalFuncs(b, experiments = {}) {
+  const spaceEnabled = experiments.space !== false;
 
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
@@ -1331,8 +1332,8 @@ function addEvalFuncs(b) {
       d.set('eg', d.add(d.get('eg'), d.gget('evalResEg')))
     ]),
 
-    // Unconditional space & pawn levers (v6.4)
-    d.if_(d.ge(d.get('phase'), d.i32(12)), [
+    // Optional space & pawn levers ablation (default: enabled).
+    d.if_(d.and(d.i32(spaceEnabled ? 1 : 0), d.ge(d.get('phase'), d.i32(12))), [
       d.set('mg', d.add(d.get('mg'), d.call('evaluateSpaceAndLevers', d.get('wPawnAtk'), d.get('bPawnAtk'))))
     ]),
 
