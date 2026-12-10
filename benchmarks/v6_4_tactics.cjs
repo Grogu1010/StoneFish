@@ -43,3 +43,27 @@ for (const [name, fen] of positions) {
   }
 }
 console.log('Mate-in-one smoke passed for both engines.');
+
+if(process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1'){
+  for(const fen of [
+    '7k/8/5KQ1/8/8/8/8/8 w - - 0 1',
+    '8/8/8/8/8/2K5/7R/k7 b - - 0 1',
+    'k7/P7/2K5/8/8/8/8/8 w - - 0 1',
+    '8/8/8/8/3p4/3k4/8/K7 b - - 0 1',
+    'k7/2P5/1K6/8/8/8/8/8 w - - 0 1'
+  ]){
+    const game=new ctx.Chess(fen);
+    const history=JSON.stringify([...game.positionCounts]);
+    const move=ctx.getStonefishV64Move(game);
+    assert.equal(game.fen(),fen,'Native tablebase changed root position');
+    assert.equal(JSON.stringify([...game.positionCounts]),history,'Native tablebase changed repetition history');
+    assert.equal(ctx.SF64_LAST_SEARCH?.strategy,'native three-piece tablebase');
+    // Both implementations use the same distance-to-mate ranking and
+    // deterministic legal move ordering. Compare the actual chosen move.
+    const old=ctx.stonefishZeroEndings.probeEnding(game,ctx.stonefishZeroEndings.inspectMaterial(game));
+    assert.ok(old?.move&&move,'Missing exact endgame move');
+    assert.equal(move.from+move.to+(move.promotion||''),old.move.from+old.move.to+(old.move.promotion||''),'Native/JS endgame choice differs: '+fen);
+    assert.ok(game.move(move),'Native tablebase returned illegal move');
+  }
+  console.log('Native root endgame choices match existing solver; repetition history restored.');
+}
