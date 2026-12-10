@@ -549,6 +549,12 @@
       let reducedRootDepth = 0;
       let verifiedLeaderDepth = 0;
       let verifiedRivals = 0;
+      let recoveredMove = 0;
+      let recoveredDepth = 0;
+      let recoveredScore = 0;
+      let budgetRetries = 0;
+      const salvagePartial = options.salvagePartial !== false;
+      const retryBudget = options.retryBudget !== false;
 
       const aspMin = ultraPlan?.aspirationMin ?? (sharp ? 95 : 45);
       const aspMax = ultraPlan?.aspirationMax ?? (sharp ? 200 : 125);
@@ -634,6 +640,8 @@
           beta = prevScore + delta;
         }
 
+        const iterationLeader = memI32[rootMoveBase];
+        let retries = 0;
         let iterBestMove = bestMove;
         let iterBestScore = -INF;
         let iterSecondScore = -INF;
@@ -661,6 +669,18 @@
           }
 
           if (aborted) {
+            // Node-to-time conversion is an estimate, not a wall-clock limit.
+            // Resume only when enough real time remains and the next node
+            // allowance is materially larger; TT entries retain completed work.
+            const remaining = searchDeadline - performance.now();
+            if (!fixedWork && retryBudget && retries < 1 && remaining >= 12
+              && remaining >= (searchDeadline - startTime) * 0.12
+              && W.getNodeCount() + 2048 < hardNodeLimit) {
+              retries++;
+              budgetRetries++;
+              aborted = false;
+              continue;
+            }
             if (!fixedWork && searchDeadline < startTime + fullMaxTimeMs && W.getNodeCount() < hardNodeLimit
               && performance.now() < startTime + fullMaxTimeMs * 0.85) {
               const partialMove = memI32[outBase + 0];
@@ -696,7 +716,24 @@
           }
         }
 
-        if (aborted) break;
+        if (aborted) {
+          // As in v6.3, an entirely completed challenger may beat the old
+          // leader in a partially completed root iteration. Never use an
+          // unfinished child or advertise the partial depth as full-root depth.
+          const candidate = memI32[outBase];
+          const score = memI32[outBase + 1];
+          const leaderScore = memI32[outBase + 3];
+          const searched = memI32[outBase + 4];
+          if (salvagePartial && !fixedWork && !requireFullDepth && !reducedRoot
+            && lastFullDepth >= 7 && iterationLeader === bestMove && searched >= 2
+            && candidate !== bestMove && leaderScore > -INF && score > alpha && score < beta
+            && Math.abs(score) < MATE_BOUND && score - leaderScore >= 12) {
+            recoveredMove = candidate;
+            recoveredDepth = depth;
+            recoveredScore = score;
+          }
+          break;
+        }
 
         const completedNodes = W.getNodeCount();
         const iterationWork = completedNodes - previousFullNodes;
@@ -721,7 +758,7 @@
 
       // Reserve no extra time beyond the current deadline. On uncertain roots,
       // compare candidates at identical depth and with exact (full-window) scores.
-      if (!fixedWork && !requireFullDepth && !convergenceExit && lastFullDepth >= 8
+      if (!fixedWork && !requireFullDepth && !convergenceExit && !recoveredMove && lastFullDepth >= 8
         && secondBestGap <= 50 && Math.abs(prevScore) < MATE_BOUND) {
         const remaining = searchDeadline - performance.now();
         if (remaining >= 25 && W.getNodeCount() < hardNodeLimit) {
@@ -751,6 +788,10 @@
         }
       }
 
+      if (recoveredMove) {
+        bestMove = recoveredMove;
+        prevScore = recoveredScore;
+      }
       const hitsAfter = W.getEvalHits();
       const missesAfter = W.getEvalMisses();
       const dHits = hitsAfter - evalHitsBefore;
@@ -764,6 +805,8 @@
         reducedRootDepth,
         verifiedLeaderDepth,
         verifiedRivals,
+        recoveredDepth,
+        budgetRetries,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
