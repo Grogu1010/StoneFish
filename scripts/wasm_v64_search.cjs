@@ -132,6 +132,16 @@ function pickHighestScoreVector() {
 }
 
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const ttPolicy = process.env.STONEFISH_V64_TT_POLICY || 'legacy';
+  if (!['legacy', 'depth-age'].includes(ttPolicy)) throw new Error('Unknown TT policy: ' + ttPolicy);
+  // Score older entries by depth and age instead of automatically evicting
+  // an old deep result in favor of a current shallow quiescence entry.
+  const ttQuality = (word, flag) => d.add(
+    ttPolicy === 'legacy'
+      ? d.ifVal(d.eq(d.shru(d.get(word), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0))
+      : d.neg(d.shl(d.and(d.sub(d.gget('searchAge'), d.shru(d.get(word), d.i32(16))), d.i32(65535)), d.i32(2))),
+    d.add(d.shr(d.shl(d.get(word), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get(flag), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
+  );
   const correctionEnabled = experiments.correction !== false;
   const singularEnabled = experiments.singular !== false;
   // 0. isExactDraw(ply) -> i32
@@ -571,14 +581,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.if_(d.eqz(d.get('fl1')), [
             d.set('ptr', d.get('p1'))
           ], [
-            d.set('q0', d.add(
-              d.ifVal(d.eq(d.shru(d.get('word0'), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.shr(d.shl(d.get('word0'), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get('fl0'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
-            )),
-            d.set('q1', d.add(
-              d.ifVal(d.eq(d.shru(d.get('word1'), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.shr(d.shl(d.get('word1'), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get('fl1'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
-            )),
+            d.set('q0', ttQuality('word0', 'fl0')),
+            d.set('q1', ttQuality('word1', 'fl1')),
             d.if_(d.le(d.get('q0'), d.get('q1')), [
               d.set('ptr', d.get('p0'))
             ], [
