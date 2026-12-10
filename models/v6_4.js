@@ -511,15 +511,15 @@
       }
 
       const fixedWork = nodeLimit !== null;
-      const requireFullDepth = options.requireFullDepth === true;
+      const requireFullDepth = options.requireFullDepth === true || options.requireFullRootDepth === true;
+      const adaptive = !fixedWork && !requireFullDepth && options.timeMs === undefined;
+      const rootGuard = options.rootGuard !== false;
       const targetDepth = options.depth ?? (material.endgame ? 32 : 28);
       // Fast adaptive time budget: faster than v6.3 in both blitz and default controls.
       const baseTimeMs = options.timeMs ?? (material.endgame ? 2650 : 3200);
       const sharp = !!(ultraPlan && ultraPlan.fullRootReview) || !!(armxPlan && armxPlan.sharpContext) || game.in_check();
-      const fastFraction = !fixedWork && !requireFullDepth
-        ? (options.timeMs === undefined
-          ? Number(options.fastBudgetFraction ?? (sharp ? 0.90 : 0.75))
-          : (sharp ? 0.95 : 0.88))
+      const fastFraction = adaptive
+        ? Number(options.fastBudgetFraction ?? (sharp ? 1 : 0.85))
         : 1;
       let maxTimeMs = baseTimeMs * fastFraction;
       const fullMaxTimeMs = baseTimeMs;
@@ -545,6 +545,9 @@
       let previousIterationNodes = 0;
       let previousGrowth = 2.6;
       let convergenceExit = false;
+      let reducedRootDepth = 0;
+      let verifiedLeaderDepth = 0;
+      let verifiedRivals = 0;
 
       const aspMin = ultraPlan?.aspirationMin ?? (sharp ? 95 : 45);
       const aspMax = ultraPlan?.aspirationMax ?? (sharp ? 200 : 125);
@@ -561,22 +564,24 @@
         if (fixedWork && curNodes >= hardNodeLimit) break;
 
         // Selective root reduction only once root PV has stabilized.
-        const uncertain = sharp || completedDepth < 8 || bestMove !== prevBestMove
-          || Math.abs(prevScore - prevPrevScore) > 30 || prevScore < -35 || completedRootRun < 2;
-        memI32[paramsBase + 11] = uncertain ? 0 : 1;
+        const uncertain = !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
+          || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
+          || completedRootRun < 3 || secondBestGap < 55;
+        const reducedRoot = !uncertain && rootGuard;
+        memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
         const elapsed = now - startTime;
 
         // Convergence & forecast early-stop when leader is rock-solid.
         const minConvDepth = maxTimeMs >= 800 ? 11 : 8;
-        if (!fixedWork && !requireFullDepth && lastFullDepth >= minConvDepth && previousIterationNodes > 0
+        if (adaptive && lastFullDepth >= minConvDepth && previousIterationNodes > 0
           && prevScore >= -20 && Math.abs(prevScore) < MATE_BOUND
           && bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 20
-          && completedRootRun >= 2) {
+          && completedRootRun >= 3) {
           const confident = sharp
-            ? (lastFullDepth >= minConvDepth + 2 && completedRootRun >= 3 && secondBestGap >= 75)
-            : (secondBestGap >= (prevScore >= 80 ? 22 : 34));
+            ? (lastFullDepth >= minConvDepth + 2 && completedRootRun >= 4 && secondBestGap >= 100)
+            : (secondBestGap >= (prevScore >= 100 ? 35 : 55));
           const targetBudget = maxTimeMs * (sharp ? 0.62 : prevScore >= 80 ? (maxTimeMs >= 800 ? 0.42 : 0.34) : (maxTimeMs >= 800 ? 0.56 : 0.46));
           const forecast = previousIterationNodes * Math.max(1.9, Math.min(5.0, previousGrowth)) / Math.max(150, estNodesPerMs);
           if (confident && elapsed >= targetBudget * 0.32 && (elapsed >= targetBudget || elapsed + forecast > targetBudget * 1.12)) {
@@ -585,18 +590,12 @@
           }
         }
 
-        if (!requireFullDepth && !fixedWork && depth >= (maxTimeMs >= 800 ? 10 : 8) && completedDepth >= 7
-          && bestMove === prevBestMove && secondBestGap >= 140
-          && Math.abs(prevScore - prevPrevScore) < 18 && Math.abs(prevScore) < MATE_BOUND) {
-          break;
-        }
-
         // Verify a stable leader +2 plies cheaply before paying for a full deeper root sweep
         const remBeforeProbe = searchDeadline - now;
-        if (!fixedWork && !requireFullDepth && !sharp && depth >= 9 && remBeforeProbe >= 16
+        if (adaptive && !sharp && lastFullDepth >= 9 && depth >= 10 && remBeforeProbe >= 16
           && now < startTime + (searchDeadline - startTime) * 0.80
           && bestMove === prevBestMove && prevScore >= -25 && Math.abs(prevScore - prevPrevScore) <= 20
-          && completedRootRun >= 2 && secondBestGap >= 20 && Math.abs(prevScore) < MATE_BOUND
+          && completedRootRun >= 3 && secondBestGap >= 100 && Math.abs(prevScore) < MATE_BOUND
           && memI32[rootMoveBase] === bestMove) {
           const margin = 18 + Math.min(16, Math.abs(prevScore - prevPrevScore));
           const floor = prevScore - margin;
@@ -605,14 +604,13 @@
           const probeLimit = Math.min(hardNodeLimit, W.getNodeCount() + Math.max(768, remainingNodes >>> 2));
           const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);
           if (bound >= floor) {
-            completedDepth = probeDepth;
-            lastFullDepth = Math.max(lastFullDepth, depth - 1);
-            depth = probeDepth;
-            if (secondBestGap >= 100 && prevScore >= 70 && floor >= 45 && (performance.now() - startTime) >= maxTimeMs * 0.38) {
+            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, probeDepth);
+            if (prevScore >= 100 && floor >= 70 && (performance.now() - startTime) >= maxTimeMs * 0.46) {
               convergenceExit = true;
               break;
             }
-            continue;
+            // A leader-only null-window probe does not establish the best move
+            // or a full-root score. Search this depth normally if not stopping.
           } else if (bound > -INF && searchDeadline < startTime + fullMaxTimeMs) {
             maxTimeMs = fullMaxTimeMs;
             searchDeadline = startTime + maxTimeMs;
@@ -620,9 +618,7 @@
         }
 
         const curAfterProbe = performance.now();
-        const breakFrac = maxTimeMs >= 800
-          ? (depth <= 7 ? 0.82 : 0.68)
-          : (depth <= 7 ? 0.72 : 0.56);
+        const breakFrac = adaptive ? (depth <= 7 ? 0.88 : 0.82) : 0.98;
         if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && curAfterProbe >= startTime + (searchDeadline - startTime) * breakFrac))) {
           break;
         }
@@ -714,11 +710,44 @@
         prevBestMove = bestMove;
         bestMove = iterBestMove;
         prevScore = iterBestScore;
-        lastFullDepth = depth;
+        if (reducedRoot) reducedRootDepth = depth;
+        else lastFullDepth = depth;
         completedDepth = depth;
-        secondBestGap = iterSecondScore > -INF ? (iterBestScore - iterSecondScore) : 200;
+        secondBestGap = iterSecondScore > -INF ? Math.max(0, iterBestScore - iterSecondScore) : 0;
 
         if (Math.abs(prevScore) > MATE_BOUND) break;
+      }
+
+      // Reserve no extra time beyond the current deadline. On uncertain roots,
+      // compare candidates at identical depth and with exact (full-window) scores.
+      if (!fixedWork && !requireFullDepth && !convergenceExit && lastFullDepth >= 8
+        && secondBestGap <= 50 && Math.abs(prevScore) < MATE_BOUND) {
+        const remaining = searchDeadline - performance.now();
+        if (remaining >= 25 && W.getNodeCount() < hardNodeLimit) {
+          const reviewDepth = lastFullDepth - 1;
+          let leaderIndex = -1;
+          for (let i = 0; i < rootLen; i += 1) {
+            if (memI32[rootMoveBase + i] === bestMove) { leaderIndex = i; break; }
+          }
+          const limit = Math.min(hardNodeLimit, W.getNodeCount() + Math.floor(remaining * estNodesPerMs * 0.85));
+          if (leaderIndex >= 0) {
+            const leaderScore = W.evalCandidate(leaderIndex, reviewDepth, -INF, INF, limit);
+            if (leaderScore > -INF) {
+              let reviewedBest = leaderScore;
+              for (let i = 0; i < Math.min(rootLen, 4); i += 1) {
+                if (i === leaderIndex || performance.now() >= searchDeadline || W.getNodeCount() >= limit) continue;
+                const rivalScore = W.evalCandidate(i, reviewDepth, -INF, INF, limit);
+                if (rivalScore <= -INF) break;
+                verifiedRivals += 1;
+                if (rivalScore > reviewedBest + 6) {
+                  reviewedBest = rivalScore;
+                  bestMove = memI32[rootMoveBase + i];
+                  prevScore = rivalScore;
+                }
+              }
+            }
+          }
+        }
       }
 
       const hitsAfter = W.getEvalHits();
@@ -731,6 +760,9 @@
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
         convergenceExit,
+        reducedRootDepth,
+        verifiedLeaderDepth,
+        verifiedRivals,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
