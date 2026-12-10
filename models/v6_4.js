@@ -490,6 +490,7 @@
       }
 
       const evalHitsBefore = W.getEvalHits();
+      const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
       loadFromGame(game, 1, { kingAtkScale: 100, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
       const staticScore = W.evaluate();
@@ -825,6 +826,7 @@
         armxVariant: '1.5-ultra-v64',
         ...(nodeLimit === null ? {} : { nodeLimit }),
         evalCacheHits: dHits,
+        ttEvalHits: (W.getTTEvalHits?.() ?? 0) - ttEvalBefore,
         evalCacheMisses: dMisses,
         evalCacheHitRate: dHits / Math.max(1, dHits + dMisses)
       };
@@ -846,7 +848,7 @@
         W.clearEvalCache();
       },
       stonefishV64EvalCacheStats() {
-        return { hits: W.getEvalHits(), misses: W.getEvalMisses(), size: EVAL_CACHE_SIZE };
+        return { hits: W.getEvalHits(), misses: W.getEvalMisses(), size: W.getEvalCacheSize?.() ?? EVAL_CACHE_SIZE };
       },
       stonefishV64ClearEvalCache() {
         W.clearEvalCache();
