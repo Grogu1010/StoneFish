@@ -300,6 +300,44 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     console.log('Cross-kernel opening search parity: identical move, score and node count.');
   }
 
+  // Exercise multiple real interruption/resumption boundaries. This is a
+  // deterministic native correctness fixture, not a match time control.
+  w.clearSearchTables();w.clearEvalCache();
+  loadWasmPos(openGame,1);
+  const resumeLen=w.prepareSearch();w.orderRootMoves(24);
+  memI32[(M.params>>>2)+11]=0;
+  const resumeRootState=Array.from({length:29},(_,i)=>w.debugState(i));
+  const resumeRootBoard=Array.from(new Int8Array(w.memory.buffer,M.board,80));
+  let resumeAborted=true, resumeCalls=0, resumedSiblings=0;
+  let expectedResume=0;
+  while(resumeAborted && resumeCalls<96){
+    const before=w.getResumedRoots();
+    resumeAborted=!!w.searchDepth(8,-32000,32000,
+      Math.min(4000000,w.getNodeCount()+(resumeCalls<24?512:4096)),Number(resumeCalls>0));
+    if(w.getResumedRoots()-before!==expectedResume)throw Error('Root checkpoint did not resume exact completed prefix');
+    resumedSiblings+=expectedResume;
+    expectedResume=resumeAborted?memI32[(M.out>>>2)+4]:0;
+    for(let i=0;i<resumeRootState.length;i++)if(w.debugState(i)!==resumeRootState[i])throw Error('Root checkpoint corrupted board state '+i);
+    for(let i=0;i<80;i++)if(new Int8Array(w.memory.buffer,M.board,80)[i]!==resumeRootBoard[i])throw Error('Root checkpoint corrupted board bytes '+i);
+    resumeCalls++;
+  }
+  if(resumeAborted) {
+    const before=w.getResumedRoots();
+    if(w.searchDepth(8,-32000,32000,4000000,1))throw Error('Resumed root sweep failed to complete');
+    if(w.getResumedRoots()-before!==expectedResume)throw Error('Final root checkpoint prefix mismatch');
+    resumedSiblings+=expectedResume;
+  }
+  if(resumedSiblings===0||memI32[(M.out>>>2)+4]!==resumeLen||
+      memI32[M.rootMoveBuf>>>2]!==memI32[M.out>>>2])
+    throw Error('Root checkpoint did not complete all legal alternatives');
+  console.log('Root checkpoint validation: '+resumeCalls+' calls, '+resumedSiblings+' completed sibling searches reused.');
+  // A changed aspiration window must discard any saved checkpoint.
+  loadWasmPos(openGame,1);w.prepareSearch();w.orderRootMoves(24);
+  w.searchDepth(8,-32000,32000,512,0);
+  const beforeChangedWindow=w.getResumedRoots();
+  w.searchDepth(8,-80,80,4000000,1);
+  if(w.getResumedRoots()!==beforeChangedWindow)throw Error('Root checkpoint reused across a different window');
+
   console.log(`Validated Stonefish v6.4 WASM (${testFens.length} perft2+perft3+eval positions, 0 mismatches).`);
   console.log(`WASM size: ${bytes.length} bytes (${(bytes.length / 1024).toFixed(1)} KB), b64=${Buffer.from(bytes).toString('base64').length} chars`);
   console.log(`Opening depth 10 smoke: ${(t1 - t0).toFixed(2)} ms, nodes=${nodes}, bestMove=0x${bestM.toString(16)}, score=${bestSc}, rootLen=${rLen}`);
