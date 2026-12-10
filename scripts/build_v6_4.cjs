@@ -308,8 +308,8 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       '7k/8/4K3/4P3/8/8/8/8 w - - 0 1',
       'k7/P7/2K5/8/8/8/8/8 w - - 0 1',
       '8/8/8/8/3p4/3k4/8/K7 b - - 0 1',
-      '8/8/8/8/8/2K5/8/k6R w - - 0 1',
-      '8/8/8/8/8/2K5/8/k6R b - - 0 1',
+      '8/8/8/8/8/2K5/7R/k7 w - - 0 1',
+      '8/8/8/8/8/2K5/7R/k7 b - - 0 1',
       '7k/8/8/8/8/8/5K2/3Q4 w - - 0 1',
       '3q4/5k2/8/8/8/8/8/7K b - - 99 1'
     ];
@@ -326,6 +326,16 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
         const actual=target.probeThreePiece(3);
         if(actual!==expected)throw Error('Native three-piece lookup mismatch: '+fen+' got '+actual+' expected '+expected);
         if(expected===32767)clockDeclines++;else if(expected===0)draws++;else wins++;
+      }
+      // Independent known outcomes: immediate queen mate, checkmate,
+      // and a rook-pawn fortress, not just agreement with the source table.
+      for(const [fen,expected] of [
+        ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1',29999],
+        ['7k/6Q1/5K2/8/8/8/8/8 b - - 0 1',-30000],
+        ['k7/P7/2K5/8/8/8/8/8 w - - 0 1',0]
+      ]){
+        const g=new ctx.Chess(fen);loadWasmPos(g,1,target);
+        if(target.probeThreePiece(0)!==expected)throw Error('Known endgame outcome mismatch: '+fen);
       }
       const initial=new ctx.Chess();loadWasmPos(initial,1,target);
       if(target.probeThreePiece(0)!==32767)throw Error('Three-piece probe accepted ordinary opening');
