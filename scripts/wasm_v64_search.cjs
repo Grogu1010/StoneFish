@@ -1577,7 +1577,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                   d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(8)), d.ge(d.get('legalMoves'), d.i32(4))),
                     d.and(d.and(d.eqz(d.get('isPV')), d.le(d.get('hCur'), d.i32(0))),
                       d.and(d.ne(d.get('m'), d.get('k1')), d.ne(d.get('m'), d.get('k2'))))), [
-                    d.set('preRed', d.add(d.get('preRed'), d.i32(2)))
+                    d.set('preRed', d.add(d.get('preRed'), d.i32(process.env.STONEFISH_V65_LMR_GUARD === '1' ? 1 : 2)))
                   ]),
                   d.if_(d.ge(d.get('preRed'), d.get('depth')), [d.set('preRed', d.sub(d.get('depth'), d.i32(1)))]),
                   d.if_(d.lt(d.get('preRed'), d.i32(0)), [d.set('preRed', d.i32(0))]),
@@ -1650,21 +1650,21 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                   d.if_(d.lt(d.get('reduction'), d.i32(0)), [d.set('reduction', d.i32(0))])
                 ])
               ]),
-              d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('reduction')),
+              d.set('score', d.neg(d.call('alphaBeta', d.sub((process.env.STONEFISH_V65_PASSER_EXT === '1' ? d.add(d.sub(d.get('depth'), d.i32(1)), d.get('ext')) : d.sub(d.get('depth'), d.i32(1))), d.get('reduction')),
                 d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'),
                 d.i32(1), d.i32(0)))),
               d.if_(d.and(d.and(d.gt(d.get('reduction'), d.i32(0)), d.gt(d.get('score'), d.get('alpha'))), d.eqz(d.gget('abortSearch'))), [
                 d.if_(d.get('isPV'), [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', (process.env.STONEFISH_V65_PASSER_EXT === '1' ? d.add(d.sub(d.get('depth'), d.i32(1)), d.get('ext')) : d.sub(d.get('depth'), d.i32(1))), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.i32(0), d.i32(0)))),
                   d.set('reduction', d.i32(-1))
                 ], [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', (process.env.STONEFISH_V65_PASSER_EXT === '1' ? d.add(d.sub(d.get('depth'), d.i32(1)), d.get('ext')) : d.sub(d.get('depth'), d.i32(1))), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.xor(d.get('cutNode'), d.i32(1)), d.i32(0))))
                 ])
               ]),
               d.if_(d.and(d.ge(d.get('reduction'), d.i32(0)), d.and(d.and(d.gt(d.get('score'), d.get('alpha')), d.lt(d.get('score'), d.get('beta'))), d.eqz(d.gget('abortSearch')))), [
-                d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                d.set('score', d.neg(d.call('alphaBeta', (process.env.STONEFISH_V65_PASSER_EXT === '1' ? d.add(d.sub(d.get('depth'), d.i32(1)), d.get('ext')) : d.sub(d.get('depth'), d.i32(1))), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                   d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.ifVal(d.get('isPV'), T_I32, d.i32(0), d.xor(d.get('cutNode'), d.i32(1))), d.i32(0))))
               ])
             ]),

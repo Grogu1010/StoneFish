@@ -1,0 +1,58 @@
+name: Stonefish v6.5 Age search quality
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_age_search.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  age:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined-age, age-passer, age-lmr, age-search]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate and build candidate
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          case "${{ matrix.variant }}" in
+            age-passer) export STONEFISH_V65_PASSER_EXT=1 ;;
+            age-lmr) export STONEFISH_V65_LMR_GUARD=1 ;;
+            age-search) export STONEFISH_V65_PASSER_EXT=1 STONEFISH_V65_LMR_GUARD=1 ;;
+          esac
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Speed
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode fixed-depth-speed | tee fixed-depth.jsonl
+          node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
+      - name: Strength
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-nodes --nodes 262144 --count 12 --skip-speed | tee equal-nodes.jsonl
+          node benchmarks/v6_5.cjs --mode equal-time --time 150 --count 12 --skip-speed | tee equal-time.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: age-search-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            fixed-depth.jsonl
+            default-positions.jsonl
+            equal-time.jsonl
+            equal-nodes.jsonl
