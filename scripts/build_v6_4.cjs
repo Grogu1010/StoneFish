@@ -195,7 +195,15 @@ function verifyV64Wasm(bytes) {
       loadWasmPos(game, 1, reference);
       const incremental = w.evaluate();
       const rebuilt = reference.evaluate();
-      if (incremental !== rebuilt) throw new Error('Incremental eval mismatch: ' + game.fen() + ' native=' + incremental + ' rebuilt=' + rebuilt);
+      const stateNames = ['side','castling','ep','halfmove','wk','bk','incMg','incEg','incPhase','incWPhase','incBPhase','incWRawMat','incBRawMat','hash','pawnHash','wOcc','bOcc','wPawns','bPawns','wNonPawn','bNonPawn','wKnights','wBishops','wRooks','wQueens','bKnights','bBishops','bRooks','bQueens'];
+      const differences = stateNames.flatMap((name,i) => {
+        const a=w.debugState(i), b=reference.debugState(i);
+        return a === b ? [] : [name + ':' + a + '/' + b];
+      });
+      const boardA = new Int8Array(w.memory.buffer,M.board,80);
+      const boardB = new Int8Array(reference.memory.buffer,M.board,80);
+      for(let j=0;j<80;j++) if(boardA[j]!==boardB[j]) differences.push('board/count['+j+']:'+boardA[j]+'/'+boardB[j]);
+      if (differences.length || incremental !== rebuilt) throw new Error('Incremental state mismatch: ' + game.fen() + ' move=' + raw.from + '-' + raw.to + ' native=' + incremental + ' rebuilt=' + rebuilt + ' state=' + differences.join(','));
       checkedEvals += 1;
       game._undoRaw();
       w.unmakeMove(m, 0);
