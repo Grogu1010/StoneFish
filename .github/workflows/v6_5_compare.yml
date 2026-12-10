@@ -1,0 +1,17 @@
+name: Stonefish v6.5 paired comparison validation
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_compare.yml', 'benchmarks/v6_5_compare.cjs', 'tests/v6_5_compare.test.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/v6_5_compare.test.js
