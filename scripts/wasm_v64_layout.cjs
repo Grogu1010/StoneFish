@@ -13,9 +13,15 @@ const evalMiB = Number(process.env.STONEFISH_V64_EVAL_MIB || 1);
 if (![1,2,4,8].includes(evalMiB)) throw new Error('Unsupported v6.4 evaluation cache size: ' + evalMiB);
 const evalBytes = evalMiB * 1024 * 1024;
 const evalBase = evalMiB === 1 ? 0x120000 : Math.max(0x600000, ttBase + ttBytes);
-const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
+const nativeEndgames = process.env.STONEFISH_V64_NATIVE_ENDGAMES === '1';
+const endgameBase = Math.max(0x600000, ttBase + ttBytes, evalBase + evalBytes);
+const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536,
+  nativeEndgames ? (endgameBase + 0xB0000) / 65536 : 0);
 
 const M = {
+  ENDGAME_KPK: endgameBase,
+  ENDGAME_KRK: endgameBase + 0x30000,
+  ENDGAME_KQK: endgameBase + 0x70000,
   // IO & Root buffers
   board: 0x0000,         // i8[64]
   pieceCnt: 0x0040,      // i8[16]
