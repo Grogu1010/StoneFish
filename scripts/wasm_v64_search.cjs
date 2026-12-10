@@ -157,6 +157,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   const correctionEnabled = experiments.correction !== false;
   const singularEnabled = experiments.singular !== false;
   const nativeEndgames=process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1';
+  b.addFunc('hasNativeEndgames', [], T_I32, [], () => d.i32(nativeEndgames?1:0),true);
   // Exact three-piece distance-to-mate in legal positions. Decline a
   // winning table result if the current fifty-move clock could intervene.
   // Draws are definitive, but never probe artificial null-move positions.
