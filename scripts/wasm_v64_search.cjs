@@ -840,7 +840,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ]),
     d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
     d.if_(drawAtPly(), [
-      d.ret(d.i32(0))
+      // Match the main search's draw utility at the quiescence horizon.
+      // A draw must not become more attractive merely because depth reaches 0.
+      d.ret(process.env.STONEFISH_V65_QDRAW === '1'
+        ? d.ifVal(d.eq(d.gget('side'),d.gget('rootSide')),T_I32,d.neg(d.gget('armx11Contempt')),d.gget('armx11Contempt'))
+        : d.i32(0))
     ]),
 
     // A mate cannot be delivered sooner than the remaining distance from
