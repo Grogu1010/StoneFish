@@ -561,6 +561,9 @@
       let recoveredDepth = 0;
       let recoveredScore = 0;
       let budgetRetries = 0;
+      let leaderProbes = 0;
+      let rivalProbes = 0;
+      let lastProbeDepth = 0;
       const salvagePartial = options.salvagePartial !== false;
       const retryBudget = options.retryBudget !== false;
 
@@ -605,13 +608,18 @@
           }
         }
 
-        // Verify a stable leader +2 plies cheaply before paying for a full deeper root sweep
+        // Only probe when a full next iteration is unlikely to fit. Repeated
+        // leader-only searches followed by full sweeps waste work and cannot
+        // establish that the best move is still superior to its alternatives.
         const remBeforeProbe = searchDeadline - now;
-        if (adaptive && !sharp && lastFullDepth >= 9 && depth >= 10 && remBeforeProbe >= 16
-          && now < startTime + (searchDeadline - startTime) * 0.80
-          && bestMove === prevBestMove && prevScore >= -25 && Math.abs(prevScore - prevPrevScore) <= 20
-          && completedRootRun >= 3 && secondBestGap >= 100 && Math.abs(prevScore) < MATE_BOUND
+        const forecastFull = previousIterationNodes * Math.max(1.9, Math.min(5.0, previousGrowth)) / Math.max(150, estNodesPerMs);
+        if (adaptive && !sharp && lastFullDepth >= 9 && depth >= 10 && remBeforeProbe >= 40
+          && depth >= lastProbeDepth + 2 && forecastFull > remBeforeProbe * 0.9
+          && bestMove === prevBestMove && prevScore >= 25 && Math.abs(prevScore - prevPrevScore) <= 20
+          && completedRootRun >= 3 && secondBestGap >= 80 && Math.abs(prevScore) < MATE_BOUND
           && memI32[rootMoveBase] === bestMove) {
+          lastProbeDepth = depth;
+          leaderProbes++;
           const margin = 18 + Math.min(16, Math.abs(prevScore - prevPrevScore));
           const floor = prevScore - margin;
           const probeDepth = Math.min(targetDepth, depth + 2);
@@ -620,12 +628,25 @@
           const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);
           if (bound >= floor) {
             verifiedLeaderDepth = Math.max(verifiedLeaderDepth, probeDepth);
-            if (prevScore >= 100 && floor >= 70 && (performance.now() - startTime) >= maxTimeMs * 0.46) {
+            const threshold = floor - 12;
+            // Check the two strongest ranked challengers at the same depth
+            // and require upper bounds below the verified leader's floor.
+            const rivals = Math.min(2, rootLen - 1);
+            let confirmed = 0;
+            for (let i = 1; i <= rivals; i++) {
+              const remaining = searchDeadline - performance.now();
+              if (remaining < 12 || W.getNodeCount() >= hardNodeLimit) break;
+              const limit = Math.min(hardNodeLimit, W.getNodeCount() + Math.max(512, Math.floor(remaining * estNodesPerMs * 0.25)));
+              rivalProbes++;
+              const upper = W.evalCandidate(i, probeDepth - 1, -threshold - 1, -threshold, limit);
+              if (upper <= -INF || upper > threshold) break;
+              confirmed++;
+            }
+            if (confirmed === rivals && rivals > 0 && prevScore >= 100 && floor >= 70) {
+              verifiedRivals += confirmed;
               convergenceExit = true;
               break;
             }
-            // A leader-only null-window probe does not establish the best move
-            // or a full-root score. Search this depth normally if not stopping.
           } else if (bound > -INF && searchDeadline < startTime + fullMaxTimeMs) {
             maxTimeMs = fullMaxTimeMs;
             searchDeadline = startTime + maxTimeMs;
@@ -634,7 +655,7 @@
 
         const curAfterProbe = performance.now();
         const breakFrac = adaptive ? (depth <= 7 ? 0.88 : 0.82) : 0.98;
-        if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && curAfterProbe >= startTime + (searchDeadline - startTime) * breakFrac))) {
+        if (depth >= 5 && (W.getNodeCount() >= softNodeLimit || (!fixedWork && curAfterProbe >= startTime + (searchDeadline - startTime) * breakFrac))) {
           break;
         }
 
@@ -819,6 +840,8 @@
         verifiedRivals,
         recoveredDepth,
         budgetRetries,
+        leaderProbes,
+        rivalProbes,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
