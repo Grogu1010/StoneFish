@@ -1374,8 +1374,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                   d.or(d.eqz(d.get('legalMoves')),
                     d.ge(d.get('sc'), d.sub(d.i32(-50000), d.mul(d.ifVal(d.le(d.get('depth'), d.i32(2)), T_I32, d.i32(40), d.i32(95)), d.get('depth'))))))
               ), [
-                h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('badCapCount')), d.get('m')),
-                h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('badCapCount')), d.get('sc')),
+                h.st32A(M.badCaptureMoves, d.add(d.get('base'), d.get('badCapCount')), d.get('m')),
+                h.st32A(M.badCaptureScores, d.add(d.get('base'), d.get('badCapCount')), d.get('sc')),
                 d.set('badCapCount', d.add(d.get('badCapCount'), d.i32(1)))
               ])
             ], [
@@ -1703,8 +1703,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.blockL('s5Done', [
         d.loopL('s5Lp', [
           d.brIfL('s5Done', d.ge(d.get('i'), d.get('badCapCount'))),
-          d.set('m', h.ld32A(M.moveBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('i')))),
-          d.set('sc', h.ld32A(M.scoreBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('i')))),
+          d.set('m', h.ld32A(M.badCaptureMoves, d.add(d.get('base'), d.get('i')))),
+          d.set('sc', h.ld32A(M.badCaptureScores, d.add(d.get('base'), d.get('i')))),
           d.set('i', d.add(d.get('i'), d.i32(1))),
           d.set('isPromo', d.ne(d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7)), d.i32(0))),
           d.if_(d.and(d.ne(d.get('m'), d.get('excludedMove')), d.or(
