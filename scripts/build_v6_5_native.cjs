@@ -24,6 +24,7 @@ const variants={
   'age-2way-rule50':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2',STONEFISH_V65_EVAL_2WAY:'1',STONEFISH_V65_RULE50:'1'},
   'age-2way-proof':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2',STONEFISH_V65_EVAL_2WAY:'1'},
   'age-2way-close-proof':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2',STONEFISH_V65_EVAL_2WAY:'1'},
+  'age-2way-close-qdraw':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2',STONEFISH_V65_EVAL_2WAY:'1',STONEFISH_V65_QDRAW:'1'},
   'age-eval2':{...age,STONEFISH_V64_EVAL_MIB:'2'},
   'age-eval4':{...age,STONEFISH_V64_EVAL_MIB:'4'},
   'age-tt4-eval2-admission':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2',STONEFISH_V65_AGE_ADMISSION:'1'},
@@ -71,6 +72,6 @@ const marker=/(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ 
 if(!marker.test(original))throw Error('Missing v6.5 kernel marker');
 const encoded=Buffer.from(bytes).toString('base64');
 fs.writeFileSync(model,original.replace(marker,(_,a,b)=>a+encoded+b));
-const policyVariant={'age-2way-proof':'early-proof','age-2way-close-proof':'close-proof'}[variant];
+const policyVariant={'age-2way-proof':'early-proof','age-2way-close-proof':'close-proof','age-2way-close-qdraw':'close-proof'}[variant];
 if(policyVariant)require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'build_v6_5_policy.cjs'),policyVariant],{stdio:'inherit'});
 console.log(JSON.stringify({variant,bytes:bytes.length}));
