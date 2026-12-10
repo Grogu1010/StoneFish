@@ -1,0 +1,56 @@
+name: Stonefish v6.4 correction-free TT policy
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths: ['.github/workflows/v6_4_cache_policy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        policy: [legacy, depth-age]
+    env:
+      STONEFISH_V64_TT_MIB: '8'
+      STONEFISH_V64_TT_POLICY: ${{ matrix.policy }}
+      STONEFISH_V64_ABLATION: no-correction
+      STONEFISH_WASM_OPT_LEVEL: '-O4'
+      STONEFISH_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and validate
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+          WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs --inject-model
+          node benchmarks/v6_4_tactics.cjs
+      - name: Fixed-depth speed
+        run: |
+          set -o pipefail
+          mkdir -p candidate-results
+          for trial in 1 2 3; do
+            node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/speed-$trial.jsonl"
+          done
+      - name: Equal time - 24 games
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode equal-time --time 150 --count 24 --skip-speed | tee candidate-results/equal-time.jsonl
+      - name: Half time - 24 games
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 24 --skip-speed | tee candidate-results/half-time.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-nocorr-${{ matrix.policy }}
+          path: |
+            candidate-results/
+            models/v6_4.js
