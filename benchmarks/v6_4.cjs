@@ -53,7 +53,7 @@ function measure(game, getMove, stats) {
     && (raw.promotion ? game._typeChar(raw.promotion) : undefined) === move.promotion
   ), `Illegal move returned: ${JSON.stringify(move)}`);
   const s = stats() || {};
-  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0 };
+  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0, ttEvalHits:s.ttEvalHits || 0 };
 }
 
 function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, handicap, nodes }, source) {
@@ -77,7 +77,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
 
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   let plies = 0;
-  let v64EvalHits=0,v64EvalMisses=0,v63EvalHits=0,v63EvalMisses=0;
+  let v64EvalHits=0,v64EvalMisses=0,v63EvalHits=0,v63EvalMisses=0,v64TTEvalHits=0;
 
   while (plies < 360 && !game.game_over()) {
     const isV64 = game.side === v64Side;
@@ -86,7 +86,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
       : measure(game, g => v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
 
     if (isV64) {
-      v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses;
+      v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses; v64TTEvalHits+=res.ttEvalHits;
     } else {
       v63Ms += res.ms; v63Nodes += res.nodes; v63Depth += res.depth; v63Moves += 1; v63EvalHits+=res.evalHits; v63EvalMisses+=res.evalMisses;
     }
@@ -114,7 +114,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
     v63Depth,
     v64Moves,
     v63Moves,
-    v64EvalHits,v64EvalMisses,v63EvalHits,v63EvalMisses
+    v64EvalHits,v64EvalMisses,v63EvalHits,v63EvalMisses,v64TTEvalHits
   };
 }
 
@@ -298,6 +298,7 @@ async function run() {
     timeHandicap: mode === 'handicap' ? handicap : null,
     nodeBudget: mode==='equal-nodes'?nodes:null,
     v64EvalCache: evalRate('v64'),
+    v64TTEvalHits: results.reduce((s,r)=>s+r.v64TTEvalHits,0),
     v63EvalCache: evalRate('v63'),
     pointRatio: matchPoints < results.length ? Number((matchPoints / (results.length - matchPoints)).toFixed(3)) : null,
     scorePct: Number(((matchPoints / Math.max(1, results.length)) * 100).toFixed(1)),
