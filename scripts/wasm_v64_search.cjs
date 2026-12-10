@@ -603,7 +603,13 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
               d.set('ptr', d.get('p0'))
             ], [
               d.set('ptr', d.get('p1'))
-            ])
+            ]),
+            // Admission guard: a shallow quiescence result should not evict
+            // a valuable recent deep entry when both slots are occupied.
+            ...(process.env.STONEFISH_V65_AGE_ADMISSION === '1' ? [
+              d.if_(d.and(d.le(d.get('depth'),d.i32(0)),
+                d.ge(d.min32(d.get('q0'),d.get('q1')),d.i32(8))),[d.ret()])
+            ] : [])
           ])
         ])
       ])

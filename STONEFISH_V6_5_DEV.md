@@ -42,3 +42,7 @@ Jay selected Age as the candidate to pursue. Freeze the original depth-age formu
 ## Revised acceptance gate
 
 The new acceptance script pools raw JSONL game records from complete, color-paired default holdout shards, requiring at least 100 games, no truncated games, 5:1 or greater win/loss ratio and 5/6 or greater match score, plus 2.5x mean per-move latency measured in those same games. Compare unrounded totals and reject duplicate game IDs and mismatched candidate, baseline or bundle SHA-256. This is a necessary quantitative gate, not automatic release approval: correctness, statistical confidence, and a genuinely new holdout must also be verified. Existing holdout partition has only 12 or 13 pairs; create a new 50+ pair suite before final acceptance. Older benchmark logs without fingerprints cannot qualify.
+
+## Age admission experiment
+
+First completed Round 5 Age shard at 150ms: 4/3/5 (45.8%); prior 5/6/1 result did not reproduce on this shard. Continue with Age as experimental line, not confirmed gain. Add opt-in admission control: if both TT bucket slots contain unrelated entries with quality >=8, decline a new depth<=0 entry rather than evict either; existing matching entries and empty slots follow the old path. Compare original Age and admission variant with validated native builds, 12 equal-time games per variant and default/fixed-depth speed tests. No change to evaluation, time budget, or public engine.
