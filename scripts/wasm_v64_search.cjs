@@ -544,15 +544,17 @@ function addSearchFuncs(b, vectorPicker = true) {
     ['ply', T_I32], ['flag', T_I32], ['staticEvalVal', T_I32]
   ], T_VOID, [
     ['p0', T_I32], ['p1', T_I32], ['tag', T_I32],
-    ['fl0', T_I32], ['fl1', T_I32], ['q0', T_I32], ['q1', T_I32],
+    ['fl0', T_I32], ['fl1', T_I32], ['word0', T_I32], ['word1', T_I32], ['word', T_I32], ['q0', T_I32], ['q1', T_I32],
     ['ptr', T_I32], ['storeVal', T_I32],
     ['oldAge', T_I32], ['oldDepth', T_I32], ['oldFlag', T_I32], ['moveToStore', T_I32]
   ], () => d.seq(
     d.set('p0', h.ttBucketPtr(d.get('ttBucket'))),
     d.set('p1', d.addNoWrap(d.get('p0'), d.i32(16))),
     d.set('tag', d.wrap(d.i64_shru(d.gget('hash'), d.i64(32n)))),
-    d.set('fl0', d.ld8u(d.get('p0'), 13)),
-    d.set('fl1', d.ld8u(d.get('p1'), 13)),
+    d.set('word0', d.ld32(d.get('p0'), 12)),
+    d.set('word1', d.ld32(d.get('p1'), 12)),
+    d.set('fl0', d.and(d.shru(d.get('word0'), d.i32(8)), d.i32(255))),
+    d.set('fl1', d.and(d.shru(d.get('word1'), d.i32(8)), d.i32(255))),
     d.set('moveToStore', d.get('move')),
 
     d.if_(andThen(d.ne(d.get('fl0'), d.i32(0)), d.eq(d.ld32(d.get('p0'), 0), d.get('tag'))), [
@@ -568,12 +570,12 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.set('ptr', d.get('p1'))
           ], [
             d.set('q0', d.add(
-              d.ifVal(d.eq(d.ld16u(d.get('p0'), 14), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.ld8s(d.get('p0'), 12), d.ifVal(d.eq(d.get('fl0'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
+              d.ifVal(d.eq(d.shru(d.get('word0'), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
+              d.add(d.shr(d.shl(d.get('word0'), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get('fl0'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
             )),
             d.set('q1', d.add(
-              d.ifVal(d.eq(d.ld16u(d.get('p1'), 14), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.ld8s(d.get('p1'), 12), d.ifVal(d.eq(d.get('fl1'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
+              d.ifVal(d.eq(d.shru(d.get('word1'), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
+              d.add(d.shr(d.shl(d.get('word1'), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get('fl1'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
             )),
             d.if_(d.le(d.get('q0'), d.get('q1')), [
               d.set('ptr', d.get('p0'))
@@ -585,10 +587,16 @@ function addSearchFuncs(b, vectorPicker = true) {
       ])
     ]),
 
-    d.set('oldFlag', d.ld8u(d.get('ptr'), 13)),
+    d.set('word', d.select(d.get('word0'), d.get('word1'), d.eq(d.get('ptr'), d.get('p0')))),
+    d.set('oldFlag', d.and(d.shru(d.get('word'), d.i32(8)), d.i32(255))),
     d.if_(andThen(d.ne(d.get('oldFlag'), d.i32(0)), d.eq(d.ld32(d.get('ptr'), 0), d.get('tag'))), [
-      d.set('oldAge', d.ld16u(d.get('ptr'), 14)),
-      d.set('oldDepth', d.ld8s(d.get('ptr'), 12)),
+      d.set('oldAge', d.shru(d.get('word'), d.i32(16))),
+      d.set('oldDepth', d.shr(d.shl(d.get('word'), d.i32(24)), d.i32(24))),
+      // A PV bound without a static evaluation must not discard a previously
+      // computed raw evaluation for this same position.
+      d.if_(d.eq(d.get('staticEvalVal'), d.i32(32767)), [
+        d.set('staticEvalVal', d.ld16s(d.get('ptr'), 10))
+      ]),
       d.if_(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),
         d.or(
           d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.and(d.ne(d.get('flag'), d.i32(1)), d.ge(d.get('oldDepth'), d.get('depth')))),
@@ -1089,7 +1097,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
-      d.and(d.eqz(d.get('ttBest')), d.eqz(d.get('isPV'))))), [
+      d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(4)))))), [
       d.set('depth', d.sub(d.get('depth'), d.i32(1)))
     ]),
 
@@ -1551,7 +1559,7 @@ function addSearchFuncs(b, vectorPicker = true) {
                   d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(8)), d.ge(d.get('legalMoves'), d.i32(4))),
                     d.and(d.and(d.eqz(d.get('isPV')), d.le(d.get('hCur'), d.i32(0))),
                       d.and(d.ne(d.get('m'), d.get('k1')), d.ne(d.get('m'), d.get('k2'))))), [
-                    d.set('preRed', d.add(d.get('preRed'), d.i32(1)))
+                    d.set('preRed', d.add(d.get('preRed'), d.i32(2)))
                   ]),
                   d.if_(d.ge(d.get('preRed'), d.get('depth')), [d.set('preRed', d.sub(d.get('depth'), d.i32(1)))]),
                   d.if_(d.lt(d.get('preRed'), d.i32(0)), [d.set('preRed', d.i32(0))]),
