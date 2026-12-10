@@ -142,6 +142,7 @@ const M = {
   // reservation could overwrite moves or the next ply in dense positions.
   badCaptureMoves: 0x4B0000,  // i32[64*256]
   badCaptureScores: 0x4C0000, // i32[64*256]
+  captureTriedBuf: 0x4D0000, // i32[64*128], independent of quiet history
   MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B
   B_MAGIC_META: 0x520400,   // 64 * 32B = 2048B
   R_MAGIC_META: 0x520C00,   // 64 * 32B = 2048B
