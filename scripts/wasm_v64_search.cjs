@@ -2056,7 +2056,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     h.st32A(M.out, d.i32(4), d.get('i')),
 
     d.if_(d.and(d.eqz(d.gget('abortSearch')), d.gt(d.get('bestSc'), d.get('alpha'))), [
-      d.if_(d.and(d.lt(d.get('bestSc'), d.get('beta')), d.and(d.get('rankRoot'), d.ge(d.get('i'), d.get('rLen')))), [
+      d.if_(d.and(d.lt(d.get('bestSc'), d.get('beta')), d.and(d.ne(d.get('rankRoot'), d.i32(0)), d.ge(d.get('i'), d.get('rLen')))), [
         d.for_('i', d.i32(1), d.lt(d.get('i'), d.get('rLen')), d.add(d.get('i'), d.i32(1)),
           d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
           d.set('sc', h.ld32A(M.rootScoreBuf, d.get('i'))),
