@@ -68,9 +68,12 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
       : mode === 'equal-nodes' ? { nodes } : undefined;
   const v64Opts = mode === 'handicap' ? { timeMs: timeMs / handicap } : opts;
 
-  // Warm up both WASM JITs once before timing
-  v63Ctx.getStonefishV63Move(vm.runInContext('new Chess()', v63Ctx), { depth: 5, timeMs: 500 });
-  v64Ctx.getStonefishV64Move(vm.runInContext('new Chess()', v64Ctx), { depth: 5, timeMs: 500 });
+  // Production matches must use the real engine entrypoints with no
+  // time, depth, node, clock, or warm-up overrides. Include actual startup.
+  if (mode !== 'default') {
+    v63Ctx.getStonefishV63Move(vm.runInContext('new Chess()', v63Ctx), { depth: 5, timeMs: 500 });
+    v64Ctx.getStonefishV64Move(vm.runInContext('new Chess()', v64Ctx), { depth: 5, timeMs: 500 });
+  }
   // Both private timed engines keep their own warmed search state.
   // The public v6.2 reset does not reset v6.3's private engine, so clearing
   // only v6.4 here would bias the benchmark.
@@ -82,8 +85,8 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
   while (plies < 360 && !game.game_over()) {
     const isV64 = game.side === v64Side;
     const res = isV64
-      ? measure(game, g => v64Ctx.getStonefishV64Move(g, v64Opts), () => v64Ctx.SF64_LAST_SEARCH)
-      : measure(game, g => v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
+      ? measure(game, g => mode === 'default' ? v64Ctx.getStonefishV64Move(g) : v64Ctx.getStonefishV64Move(g, v64Opts), () => v64Ctx.SF64_LAST_SEARCH)
+      : measure(game, g => mode === 'default' ? v63Ctx.getStonefishV63Move(g) : v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
 
     if (isV64) {
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses; v64TTEvalHits+=res.ttEvalHits;
@@ -215,7 +218,7 @@ async function run() {
   assert.ok(['default', 'equal-time', 'equal-depth', 'fixed-depth-speed', 'handicap', 'equal-nodes'].includes(mode), 'Unknown mode');
   assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
   assert.ok(Number.isInteger(nodes) && nodes>=256 && nodes<=12000000,'Invalid fixed node budget');
-  if (!skipSpeed || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
+  if ((mode !== 'default' && !skipSpeed) || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
   if (mode === 'fixed-depth-speed') return;
 
   // Sample across the whole 100-game opening book, not just its first family.
@@ -237,7 +240,7 @@ async function run() {
     ? games.filter(g => ids.includes(g.id))
     : Array.from({length: pairCount}, (_, i) => pairs[Math.floor((i + 0.5) * pairs.length / pairCount)]).flat();
   assert.ok(suite.length > 0, 'No games selected');
-  console.log(JSON.stringify({type:'suite', mode, timeMs, handicap, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  console.log(JSON.stringify({type:'suite', mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');
