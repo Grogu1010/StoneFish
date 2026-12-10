@@ -274,6 +274,26 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
   console.log('Exact repetition and dead-material fixtures passed.');
+  // A singular verification that excludes the only legal move has an
+  // empty alternative set. Even a very low beta must not permit a
+  // static-evaluation fail-high from the unrestricted position.
+  for(const target of [w,...(comparison?[comparison]:[])]){
+    for(const fen of [
+      '7k/8/5K2/8/8/8/8/7R b - - 0 1',
+      '7k/8/5K2/6Q1/8/8/8/8 b - - 0 1'
+    ]){
+      const g=new ctx.Chess(fen);
+      target.clearSearchTables();target.clearEvalCache();
+      loadWasmPos(g,1,target);
+      if(g.fastMoves().length!==1||target.prepareSearch()!==1)throw Error('Excluded-move fixture must contain exactly one legal move: '+fen);
+      const m=new Int32Array(target.memory.buffer,M.rootMoveBuf,1)[0];
+      const state=Array.from({length:29},(_,i)=>target.debugState(i));
+      const score=target.debugExcludedSearch(m,4,-20000,-19999);
+      if(score!==-32000)throw Error('Excluded-move verification returned unrestricted bound: '+fen+' score='+score);
+      for(let i=0;i<state.length;i++)if(target.debugState(i)!==state[i])throw Error('Excluded-move search changed board state');
+    }
+  }
+  console.log('Excluded-move verification fixtures passed.');
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
