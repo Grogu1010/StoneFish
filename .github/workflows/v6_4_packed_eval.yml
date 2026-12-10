@@ -1,0 +1,60 @@
+name: Stonefish v6.4 packed evaluation
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths: ['.github/workflows/v6_4_packed_eval.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      STONEFISH_V64_ABLATION: no-correction
+      STONEFISH_WASM_OPT_LEVEL: '-O4'
+      STONEFISH_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+      - name: Build both kernels and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p candidate-results
+          for packed in 0 1; do
+            STONEFISH_V64_PACKED_PST="$packed" WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs --inject-model
+            node benchmarks/v6_4_tactics.cjs
+            cp models/v6_4.js "candidate-results/v64-$packed.js"
+          done
+      - name: Alternating same-runner speed probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for trial in 1 2 3 4 5; do
+            if (( trial % 2 )); then order="0 1"; else order="1 0"; fi
+            for packed in $order; do
+              cp "candidate-results/v64-$packed.js" models/v6_4.js
+              node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/speed-$packed-$trial.jsonl"
+            done
+          done
+          node -e 'const fs=require("fs"); for(let t=1;t<=5;t++){const read=p=>fs.readFileSync("candidate-results/speed-"+p+"-"+t+".jsonl","utf8").trim().split("\n").map(JSON.parse).filter(x=>x.type==="fixed-depth-fen").map(x=>[x.fen,x.v64Nodes,x.completed]); const a=read(0),b=read(1); if(JSON.stringify(a)!==JSON.stringify(b)||a.some(x=>!x[2]))throw Error("Packed PST changes fixed-depth work or failed to complete");} console.log("Fixed-depth node parity passed for all trials.");'
+      - name: 24-game half-time comparison of each build
+        shell: bash
+        run: |
+          set -euo pipefail
+          for packed in 0 1; do
+            cp "candidate-results/v64-$packed.js" models/v6_4.js
+            node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 24 --skip-speed | tee "candidate-results/match-$packed.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-packed-eval
+          path: candidate-results/
