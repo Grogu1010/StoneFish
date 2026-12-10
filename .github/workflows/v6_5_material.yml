@@ -2,7 +2,7 @@ name: Stonefish v6.5 bitboard material draw throughput
 on:
   push:
     branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_material.yml']
+    paths: ['.github/workflows/v6_5_material.yml', 'scripts/experiment_v6_5_material.cjs', 'benchmarks/v6_5_material_parity.cjs']
   workflow_dispatch:
 permissions:
   contents: read
