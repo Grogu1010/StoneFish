@@ -142,6 +142,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     w.clearEvalCache();
     loadWasmPos(game, 0);
     const ev = w.evaluate();
+    if(w.debugInsufficientMaterial()!==Number(game._insufficientMaterial()))throw new Error('Dead material mismatch: '+fen);
     if (!Number.isFinite(ev) || Math.abs(ev) > 25000) {
       throw new Error(`Invalid eval ${ev} on ${fen}`);
     }
@@ -237,6 +238,36 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
   console.log('Incremental eval parity: ' + checkedEvals + ' legal child positions, zero mismatches.');
   if(comparison)console.log('Cross-kernel evaluation parity: '+checkedEvals+' positions, zero mismatches.');
 
+  // Exact repetition: one complete reversible cycle is not a draw; two
+  // cycles from the same root are. The root occurrence is in game history.
+  for(const target of [w,...(comparison?[comparison]:[])]){
+    for(const fen of ['8/8/8/4k3/8/8/8/4K3 w - - 0 1',
+      '8/8/8/4k3/8/8/2B5/4K3 w - - 0 1',
+      '8/8/8/4k3/8/4b3/2B5/4K3 w - - 0 1',
+      '8/8/8/4k3/8/5b2/2B5/4K3 w - - 0 1',
+      '8/8/8/4k3/8/5n2/2N5/4K3 w - - 0 1']){
+      const g=new ctx.Chess(fen);loadWasmPos(g,1,target);
+      if(target.debugInsufficientMaterial()!==Number(g._insufficientMaterial()))throw new Error('Dead material fixture mismatch: '+fen);
+    }
+    const g=new ctx.Chess();
+    loadWasmPos(g,1,target);
+    new BigInt64Array(target.memory.buffer,M.rootHistHash,1)[0]=target.debugState(13);
+    new Uint8Array(target.memory.buffer,M.rootHistCounts,1)[0]=1;
+    target.preparePosition(1,1);
+    const sequence=['g1f3','g8f6','f3g1','f6g8','g1f3','g8f6','f3g1','f6g8'];
+    for(let ply=0;ply<sequence.length;ply++){
+      const uci=sequence[ply];
+      const legal=g.fastMoves().find(r=>g._alg(r.from)+g._alg(r.to)===uci);
+      if(!legal)throw new Error('Repetition fixture illegal move');
+      const n=target.prepareSearch();
+      const m=Array.from(new Int32Array(target.memory.buffer,M.rootMoveBuf,n)).find(m=>(m&63)===legal.from&&((m>>>6)&63)===legal.to);
+      new BigInt64Array(target.memory.buffer,M.repPathHash,72)[ply]=target.debugState(13);
+      if(!m||!target.makeMove(m,ply,Number(g.in_check())))throw new Error('Repetition fixture native move rejected');
+      g._applyRaw(legal,true);
+      if(target.debugExactDraw(ply+1)!==Number(ply===7))throw new Error('Exact repetition mismatch at ply '+(ply+1));
+    }
+  }
+  console.log('Exact repetition and dead-material fixtures passed.');
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
@@ -290,7 +321,7 @@ if (require.main === module) {
   }
   let controlBytes=null;
   if(process.argv.includes('--verify-kernel-parity')){
-    const keys=['STONEFISH_V64_CHECK_CACHE','STONEFISH_V64_TYPED_PINS'];
+    const keys=['STONEFISH_V64_CHECK_CACHE','STONEFISH_V64_TYPED_PINS','STONEFISH_V64_FAST_DRAW'];
     const saved=keys.map(k=>process.env[k]);
     try {for(const k of keys)process.env[k]='0';controlBytes=buildV64WasmBytes(true);}
     finally{keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i];});}
