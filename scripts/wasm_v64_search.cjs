@@ -1794,6 +1794,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ['totalPieces', T_I32], ['idx', T_I32], ['hKey', T_I64], ['pKey', T_I64], ['bit', T_I64]
   ], () => d.seq(
     h.st32A(M.checkStack,d.i32(0),d.i32(-1)),
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
+    h.st32A(M.rootResume,d.i32(15),d.i32(0)),
     d.gset('side', h.ld32A(M.params, d.i32(0))),
     d.gset('castling', h.ld32A(M.params, d.i32(1))),
     d.gset('ep', h.ld32A(M.params, d.i32(2))),
@@ -2054,7 +2056,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
 
   // 19. searchDepth(depth, alpha, beta, hardLimit) -> abortFlag
   b.addFunc('searchDepth', [
-    ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
+    ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32], ['resume', T_I32]
   ], T_I32, [
     ['rLen', T_I32], ['curAlpha', T_I32], ['bestSc', T_I32], ['secSc', T_I32], ['bestM', T_I32],
     ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32],
@@ -2076,6 +2078,26 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.set('bestM', h.ld32A(M.rootMoveBuf, d.i32(0))),
 
     d.set('i', d.i32(0)),
+    // Only resume a stopped sweep with identical root, search window and
+    // reduction settings. Its completed siblings need not be searched twice.
+    d.if_([
+      d.ne(d.get('resume'),d.i32(0)),
+      h.ld32A(M.rootResume,d.i32(0)),
+      d.eq(h.ld32A(M.rootResume,d.i32(1)),d.get('depth')),
+      d.eq(h.ld32A(M.rootResume,d.i32(2)),d.get('alpha')),
+      d.eq(h.ld32A(M.rootResume,d.i32(3)),d.get('beta')),
+      d.eq(h.ld32A(M.rootResume,d.i32(10)),d.get('reduceRootMoves')),
+      d.eq(h.ld32A(M.rootResume,d.i32(11)),d.get('rankRoot')),
+      d.eq(h.ld32A(M.rootResume,d.i32(12)),h.ld32A(M.params,d.i32(14))),
+      d.eq(h.ld32A(M.rootResume,d.i32(13)),d.get('rLen')),
+      d.eq(h.ld32A(M.rootResume,d.i32(14)),d.gget('searchAge')),
+      d.lt(h.ld32A(M.rootResume,d.i32(4)),d.get('rLen'))
+    ].reduce((a,b)=>d.and(a,b)), [
+      ...['i','curAlpha','bestSc','secSc','bestM','leaderSc'].map((name,i)=>
+        d.set(name,h.ld32A(M.rootResume,d.i32(i+4)))),
+      h.st32A(M.rootResume,d.i32(15),d.add(h.ld32A(M.rootResume,d.i32(15)),d.get('i')))
+    ]),
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
     d.blockL('sdDone', [
       d.loopL('sdLp', [
         d.brIfL('sdDone', d.ge(d.get('i'), d.get('rLen'))),
@@ -2125,6 +2147,16 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ])
     ]),
 
+    // Aborted child is never recorded as complete. Preserve the current
+    // sibling index and results only after its board has been unmade.
+    d.if_(d.and(d.gget('abortSearch'),d.lt(d.get('i'),d.get('rLen'))), [
+      h.st32A(M.rootResume,d.i32(0),d.i32(1)),
+      ...['depth','alpha','beta','i','curAlpha','bestSc','secSc','bestM','leaderSc','reduceRootMoves','rankRoot'].map((name,i)=>
+        h.st32A(M.rootResume,d.i32(i+1),d.get(name))),
+      h.st32A(M.rootResume,d.i32(12),h.ld32A(M.params,d.i32(14))),
+      h.st32A(M.rootResume,d.i32(13),d.get('rLen')),
+      h.st32A(M.rootResume,d.i32(14),d.gget('searchAge'))
+    ]),
     h.st32A(M.out, d.i32(0), d.get('bestM')),
     h.st32A(M.out, d.i32(1), d.get('bestSc')),
     h.st32A(M.out, d.i32(2), d.get('secSc')),
@@ -2167,6 +2199,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   b.addFunc('evalCandidate', [
     ['moveIdx', T_I32], ['reviewDepth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
   ], T_I32, [['m', T_I32], ['sc', T_I32]], () => d.seq(
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
     d.gset('hardNodeLimit', d.get('hardLimit')),
     d.gset('abortSearch', d.i32(0)),
     d.set('m', h.ld32A(M.rootMoveBuf, d.get('moveIdx'))),
@@ -2186,6 +2219,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.i64(0n)
   ), true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
+  b.addFunc('getResumedRoots', [], T_I32, [], () => h.ld32A(M.rootResume,d.i32(15)), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
   b.addFunc('getPhaseInfo', [], T_I32, [['ph', T_I32], ['nkp', T_I32], ['t', T_I32]], () => d.seq(
     d.set('ph', d.min32(d.i32(24), d.add(
