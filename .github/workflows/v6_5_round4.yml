@@ -1,0 +1,62 @@
+name: Stonefish v6.5 tactical search refinements
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_round4.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined, combined-qsoft, combined-history, combined-qhist]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build and validate candidate
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1
+          case "${{ matrix.variant }}" in
+            combined-qsoft) export STONEFISH_V65_Q_FAILSOFT=1 ;;
+            combined-history) export STONEFISH_V65_HISTORY=1 ;;
+            combined-qhist) export STONEFISH_V65_Q_FAILSOFT=1 STONEFISH_V65_HISTORY=1 ;;
+          esac
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Repeated fixed-depth benchmark
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4 5; do node benchmarks/v6_5.cjs --mode fixed-depth-speed; done | tee fixed-depth.jsonl
+      - name: Equal-node strength trial
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-nodes --nodes 262144 --count 12 --skip-speed | tee equal-nodes.jsonl
+      - name: Equal-time strength trial
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 12 --skip-speed | tee equal-time.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: round4-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            fixed-depth.jsonl
+            equal-nodes.jsonl
+            equal-time.jsonl

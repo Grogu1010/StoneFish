@@ -665,7 +665,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ]),
     d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('sqIdx', d.or(d.shl(d.and(d.get('m'), d.i32(63)), d.i32(6)), d.get('toSq'))),
-    d.set('bonus', d.min32(d.i32(400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
+    d.set('bonus', d.min32(d.i32(process.env.STONEFISH_V65_HISTORY === '1' ? 1000 : 400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
     d.set('oldV', h.ld32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')))),
     h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
       d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
@@ -944,7 +944,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
               d.call('storeTT', d.get('ttBucket'), d.get('qTTDepth'), d.get('score'), d.get('m'), d.get('ply'), d.i32(2),
                 d.ifVal(d.eqz(d.get('inCheck')), T_I32, d.get('rawStandPat'), d.i32(32767)))
             ]),
-            d.ret(d.get('beta'))
+            // Fail-soft capture cutoff retains the actual searched lower
+            // bound, rather than discarding all information beyond beta.
+            d.ret(process.env.STONEFISH_V65_Q_FAILSOFT === '1' ? d.get('score') : d.get('beta'))
           ]),
           d.if_(d.gt(d.get('score'), d.get('bestQScore')), [
             d.set('bestQScore', d.get('score')),
