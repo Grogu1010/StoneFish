@@ -137,6 +137,11 @@ function pickHighestScoreVector() {
 
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   const filterChecks = process.env.STONEFISH_V64_EVASIONS === '1';
+  const cacheChecks = process.env.STONEFISH_V64_CHECK_CACHE === '1';
+  const checkAtPly = () => cacheChecks ? d.call('cachedCheckState',d.get('ply'))
+    : d.call('isSquareAttacked',d.get('myKing'),d.neg(d.gget('side')));
+  const checkChild = (ply) => cacheChecks ? d.call('cacheCheckAfterMake',d.get('m'),ply)
+    : d.call('givesCheckAfterMake',d.get('m'));
   const filterEvasionList = (count, inCheck, ply) => filterChecks ? [d.if_(d.ne(d.get(inCheck),d.i32(0)),[d.set(count,d.call('filterEvasions',ply,d.get(count)))])] : [];
   const ttPolicy = process.env.STONEFISH_V64_TT_POLICY || 'legacy';
   if (!['legacy', 'depth-age'].includes(ttPolicy)) throw new Error('Unknown TT policy: ' + ttPolicy);
@@ -807,7 +812,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ]),
 
     d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
+    d.set('inCheck', checkAtPly()),
 
     d.set('rawStandPat', d.i32(32767)),
     d.set('standPat', d.i32(-INF)),
@@ -1079,7 +1084,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ]),
 
     d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
+    d.set('inCheck', checkAtPly()),
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
@@ -1574,7 +1579,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
               T_I32,
               d.eq(d.get('preCheck'), d.i32(1)),
               d.ifVal(d.or(d.get('canFutility'), d.or(d.ge(d.get('legalMoves'), d.i32(2)), d.gt(d.get('legalMoves'), d.get('lmpLimit')))),
-                T_I32, d.call('givesCheckAfterMake', d.get('m')), d.i32(0))
+                T_I32, checkChild(d.add(d.get('ply'),d.i32(1))), d.i32(0))
             )),
 
             d.if_(d.and(d.or(d.get('canFutility'), d.gt(d.get('legalMoves'), d.get('lmpLimit'))),
@@ -1763,6 +1768,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ['i', T_I32], ['p', T_I32], ['s', T_I32], ['t', T_I32], ['ps', T_I32], ['ph', T_I32],
     ['totalPieces', T_I32], ['idx', T_I32], ['hKey', T_I64], ['pKey', T_I64], ['bit', T_I64]
   ], () => d.seq(
+    h.st32A(M.checkStack,d.i32(0),d.i32(-1)),
     d.gset('side', h.ld32A(M.params, d.i32(0))),
     d.gset('castling', h.ld32A(M.params, d.i32(1))),
     d.gset('ep', h.ld32A(M.params, d.i32(2))),
@@ -2059,7 +2065,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
               d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
-            d.eqz(d.call('givesCheckAfterMake', d.get('m')))),
+            d.eqz(checkChild(d.i32(1)))),
             [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0)))),
           d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
