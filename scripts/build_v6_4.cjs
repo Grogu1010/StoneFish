@@ -118,7 +118,11 @@ function verifyV64Wasm(bytes) {
     'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
     '4k3/8/8/3Pp3/8/8/8/4K3 w - e6 0 1',
     'r3k2r/8/8/8/8/8/8/R3K2R w Q - 0 1',
-    'r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1'
+    'r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1',
+    '4r2k/8/8/8/1b6/8/3B4/4K3 w - - 0 1',
+    '4r2k/8/8/8/1b6/8/8/4K3 w - - 0 1',
+    '7k/8/8/3pP3/4K3/8/8/8 w - d6 0 1',
+    'k7/8/8/8/8/5n2/3P4/4K3 w - - 0 1'
   ];
 
   const jsPerft = (game, depth) => {
@@ -165,14 +169,15 @@ function verifyV64Wasm(bytes) {
   let checkedMoves = 0;
   let checkedEvals = 0;
   const checkPositions = testFens.map(fen => new ctx.Chess(fen));
-  const sample = new ctx.Chess();
-  let seed = 0x1234abcd;
-  for (let ply = 0; ply < 80 && !sample.game_over(); ply += 1) {
-    if (ply % 2 === 0) checkPositions.push(new ctx.Chess(sample.fen()));
-    const moves = sample.fastMoves();
-    if (!moves.length) break;
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    sample._applyRaw(moves[seed % moves.length], false);
+  for (let seed of [0x1234abcd,0x9e3779b9,0x4c957f2d,0xdeadbeef]) {
+    const sample = new ctx.Chess();
+    for (let ply = 0; ply < 100 && !sample.game_over(); ply += 1) {
+      if (ply % 2 === 0 || sample.in_check()) checkPositions.push(new ctx.Chess(sample.fen()));
+      const moves = sample.fastMoves();
+      if (!moves.length) break;
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      sample._applyRaw(moves[seed % moves.length], false);
+    }
   }
   for (const game of checkPositions) {
     loadWasmPos(game, 1);
