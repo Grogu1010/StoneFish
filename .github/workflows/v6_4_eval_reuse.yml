@@ -1,0 +1,56 @@
+name: Stonefish v6.4 evaluation reuse
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths: ['.github/workflows/v6_4_eval_reuse.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      STONEFISH_WASM_OPT_LEVEL: '-O4'
+      STONEFISH_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile and verify both evaluation cache sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+          mkdir -p candidate-results
+          for mib in 1 4; do
+            STONEFISH_V64_EVAL_MIB="$mib" WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs --inject-model
+            node benchmarks/v6_4_tactics.cjs
+            cp models/v6_4.js "candidate-results/v64-$mib.js"
+          done
+      - name: Alternating fixed-depth trials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for trial in 1 2 3 4 5; do
+            if (( trial % 2 )); then order="1 4"; else order="4 1"; fi
+            for mib in $order; do
+              cp "candidate-results/v64-$mib.js" models/v6_4.js
+              node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/speed-$mib-$trial.jsonl"
+            done
+          done
+      - name: 24 equal-node games per cache size
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mib in 1 4; do
+            cp "candidate-results/v64-$mib.js" models/v6_4.js
+            node benchmarks/v6_4.cjs --mode equal-nodes --nodes 200000 --count 24 --skip-speed | tee "candidate-results/match-$mib.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-eval-reuse
+          path: candidate-results/
