@@ -50,6 +50,18 @@ function drawAtPly() {
   );
 }
 
+// Draw utility varies with the root plan, and the board hash does not
+// encode the fifty-move clock. Retain old entries for move ordering and
+// static evaluation, but re-search sensitive old bounds before a cutoff.
+// This is a conservative experiment, not a complete history-sensitive TT.
+function ttBoundGuard(cond) {
+  if(process.env.STONEFISH_V65_TT_DRAW_GUARD!=='1')return cond;
+  return d.and(cond,d.or(
+    d.eq(d.shru(d.get('ttWord2'),d.i32(16)),d.gget('searchAge')),
+    d.and(d.lt(d.gget('halfmove'),d.i32(80)),d.gt(d.abs32(d.get('ttVal')),d.i32(48)))
+  ));
+}
+
 function emitTTProbe() {
   return d.seq(
     d.set('ttBucket', h.ttBucketIdx()),
@@ -866,9 +878,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         d.set('ttVal', d.ld16s(d.get('ttPtr'), 8)),
         d.if_(d.gt(d.get('ttVal'), d.i32(MATE_BOUND)), [d.set('ttVal', d.sub(d.get('ttVal'), d.get('ply')))],
           [d.if_(d.lt(d.get('ttVal'), d.i32(-MATE_BOUND)), [d.set('ttVal', d.add(d.get('ttVal'), d.get('ply')))])]),
-        d.if_(d.eq(d.get('flag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
-        d.if_(d.and(d.eq(d.get('flag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
-        d.if_(d.and(d.eq(d.get('flag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
+        d.if_(ttBoundGuard(d.eq(d.get('flag'), d.i32(1))), [d.ret(d.get('ttVal'))]),
+        d.if_(ttBoundGuard(d.and(d.eq(d.get('flag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta')))), [d.ret(d.get('ttVal'))]),
+        d.if_(ttBoundGuard(d.and(d.eq(d.get('flag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha')))), [d.ret(d.get('ttVal'))])
       ])
     ]),
 
@@ -1139,9 +1151,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 andThen(d.ne(d.get('ttBest'),d.i32(0)),d.call('isPseudoLegal',d.get('ttBest'))))))),
           [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'), d.get('depth'))), [
-          d.if_(d.eq(d.get('ttFlag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
-          d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
-          d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
+          d.if_(ttBoundGuard(d.eq(d.get('ttFlag'), d.i32(1))), [d.ret(d.get('ttVal'))]),
+          d.if_(ttBoundGuard(d.and(d.eq(d.get('ttFlag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta')))), [d.ret(d.get('ttVal'))]),
+          d.if_(ttBoundGuard(d.and(d.eq(d.get('ttFlag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha')))), [d.ret(d.get('ttVal'))])
         ])
       ])
     ]),
