@@ -8,3 +8,11 @@ Candidate A forks the released v6.4 binary without modifying it. All moves still
 - 5x stronger: provisional interpretation is at least five decisive wins per loss in a color-balanced head-to-head against v6.4; report draws, score, confidence intervals, and raw counts, and do not accept zero decisive games. This is not a fivefold Elo increase.
 - Require legal moves, unchanged caller positions, fixed-work determinism, tactical and perft parity; use disjoint opening holdouts and at least 100 games for the final comparison. Report truncations separately.
 - No public promotion until both targets are independently verified. The v6.4 kernel remains the immutable control. No preselected moves, benchmark-specific overrides, or reduced time allowance as a substitute for an actual efficiency gain.
+
+## Round 2: native and adaptive experiments
+
+Candidate A initial CI: 3/3 regression tests; six depth-10 positions both visited 303,432 nodes; 154.72 ms v6.4 vs 150.62 ms candidate, a 1.027x result not established beyond timing noise. Four 100 ms color-paired equal-time games: 1 win, 1 draw, 2 losses, 37.5% score. Equal-time disables adaptive-only policy changes, so this is not a final evaluation of Candidate A.
+
+Native experiment matrix: rebuilt control, direct full-window re-search for promising reduced root moves, delayed internal iterative reduction at PV nodes (depth threshold 7 instead of 4), and both changes. Build with the original optimized v6.4 flags. Verify perft and native state restoration, fixed-work determinism and mate tactics. Report fixed-depth and real default position timings; the matrix is not a promotion decision.
+
+Adaptive experiment: compare Candidate A with a policy permitting an earlier same-depth proof in a quiet, stable, clearly dominant root (depth >=8, 4 stable iterations, score >=100 cp, gap >=90 cp, score drift <=10 cp). Require fresh bounds for the incumbent and every rival; resume normal search if inconclusive. Keep original deadlines, tactical policy and fixed-work behavior. Run color-paired default games plus default position screening. These are exploratory results, not final holdouts.
