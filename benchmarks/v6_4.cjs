@@ -53,19 +53,20 @@ function measure(game, getMove, stats) {
     && (raw.promotion ? game._typeChar(raw.promotion) : undefined) === move.promotion
   ), `Illegal move returned: ${JSON.stringify(move)}`);
   const s = stats() || {};
-  return { move, ms: elapsed, depth: s.depth || 0, nodes: s.nodes || 0 };
+  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0 };
 }
 
-function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth }, source) {
+function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, handicap }, source) {
   const v63Ctx = loadContext(source);
   const v64Ctx = loadContext(source);
   const game = opening(v63Ctx, line);
 
-  const opts = mode === 'equal-time'
-    ? { timeMs }
+  const opts = mode === 'equal-time' || mode === 'handicap'
+    ? { timeMs, referenceClock: false }
     : mode === 'equal-depth'
-      ? { depth, timeMs: 10000, requireFullDepth: true }
+      ? { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false }
       : undefined;
+  const v64Opts = mode === 'handicap' ? { timeMs: timeMs / handicap } : opts;
 
   // Warm up both WASM JITs once before timing
   v63Ctx.getStonefishV63Move(vm.runInContext('new Chess()', v63Ctx), { depth: 5, timeMs: 500 });
@@ -79,7 +80,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth }
   while (plies < 360 && !game.game_over()) {
     const isV64 = game.side === v64Side;
     const res = isV64
-      ? measure(game, g => v64Ctx.getStonefishV64Move(g, opts), () => v64Ctx.SF64_LAST_SEARCH)
+      ? measure(game, g => v64Ctx.getStonefishV64Move(g, v64Opts), () => v64Ctx.SF64_LAST_SEARCH)
       : measure(game, g => v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
 
     if (isV64) {
@@ -99,6 +100,7 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth }
     type: 'game',
     id,
     outcome,
+    truncated: !game.game_over(),
     plies,
     v64Ms,
     v63Ms,
@@ -127,29 +129,38 @@ function runFixedDepthSpeedProbe(source) {
   ctx.getStonefishV63Move(vm.runInContext('new Chess()', ctx), { depth: 7, timeMs: 2000, requireFullDepth: true });
   ctx.getStonefishV64Move(vm.runInContext('new Chess()', ctx), { depth: 7, timeMs: 2000, requireFullDepth: true });
 
-  let v63TotalMs = 0, v64TotalMs = 0, v63TotalNodes = 0, v64TotalNodes = 0;
+  let v63TotalMs = 0, v64TotalMs = 0, v63TotalNodes = 0, v64TotalNodes = 0, completedPairs = 0;
   for (const fen of fens) {
     ctx.stonefishV62ResetSearch?.();
     ctx.stonefishV64ResetSearch?.();
     const g3 = vm.runInContext(`new Chess(${JSON.stringify(fen)})`, ctx);
     const t3 = performance.now();
-    ctx.getStonefishV63Move(g3, { depth, timeMs: 10000, requireFullDepth: true });
+    ctx.getStonefishV63Move(g3, { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false });
     const dt3 = performance.now() - t3;
     const n3 = ctx.SF63_LAST_SEARCH?.nodes || 0;
 
     const g4 = vm.runInContext(`new Chess(${JSON.stringify(fen)})`, ctx);
     const t4 = performance.now();
-    ctx.getStonefishV64Move(g4, { depth, timeMs: 10000, requireFullDepth: true });
+    ctx.getStonefishV64Move(g4, { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true });
     const dt4 = performance.now() - t4;
     const n4 = ctx.SF64_LAST_SEARCH?.nodes || 0;
 
-    v63TotalMs += dt3;
-    v64TotalMs += dt4;
-    v63TotalNodes += n3;
-    v64TotalNodes += n4;
+    const d3 = ctx.SF63_LAST_SEARCH?.fullRootDepth ?? ctx.SF63_LAST_SEARCH?.depth ?? 0;
+    const d4 = ctx.SF64_LAST_SEARCH?.fullRootDepth ?? ctx.SF64_LAST_SEARCH?.depth ?? 0;
+    const completed = d3 >= depth && d4 >= depth;
+    if (completed) {
+      completedPairs++;
+      v63TotalMs += dt3;
+      v64TotalMs += dt4;
+      v63TotalNodes += n3;
+      v64TotalNodes += n4;
+    }
     console.log(JSON.stringify({
       type: 'fixed-depth-fen',
       fen,
+      completed,
+      v63FullRootDepth: d3,
+      v64FullRootDepth: d4,
       v63Ms: Number(dt3.toFixed(2)),
       v64Ms: Number(dt4.toFixed(2)),
       v63Nodes: n3,
@@ -163,9 +174,10 @@ function runFixedDepthSpeedProbe(source) {
     type: 'fixed-depth-speed',
     depth,
     positions: fens.length,
+    completedPairs,
     v63Ms: Number(v63TotalMs.toFixed(2)),
     v64Ms: Number(v64TotalMs.toFixed(2)),
-    speedup: Number((v63TotalMs / Math.max(0.001, v64TotalMs)).toFixed(3)),
+    speedup: completedPairs === fens.length ? Number((v63TotalMs / Math.max(0.001, v64TotalMs)).toFixed(3)) : null,
     v63Nodes: v63TotalNodes,
     v64Nodes: v64TotalNodes,
     nodeRatio: Number((v63TotalNodes / Math.max(1, v64TotalNodes)).toFixed(3))
@@ -178,6 +190,8 @@ async function run() {
   let timeMs = 300;
   let depth = 9;
   let count = 16;
+  let handicap = 3;
+  let skipSpeed = false;
   const ids = [];
 
   for (let i = 0; i < args.length; i += 1) {
@@ -185,23 +199,30 @@ async function run() {
     else if (args[i] === '--time') timeMs = Number(args[++i]);
     else if (args[i] === '--depth') depth = Number(args[++i]);
     else if (args[i] === '--count') count = Number(args[++i]);
+    else if (args[i] === '--handicap') handicap = Number(args[++i]);
+    else if (args[i] === '--skip-speed') skipSpeed = true;
     else if (!Number.isNaN(Number(args[i]))) ids.push(Number(args[i]));
   }
 
   const source = readBundle();
-  runFixedDepthSpeedProbe(source);
+  assert.ok(['default', 'equal-time', 'equal-depth', 'fixed-depth-speed', 'handicap'].includes(mode), 'Unknown mode');
+  assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
+  if (!skipSpeed || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
   if (mode === 'fixed-depth-speed') return;
 
   const suite = ids.length
     ? games.filter(g => ids.includes(g.id))
     : games.slice(0, count);
+  assert.ok(suite.length > 0, 'No games selected');
+  if (!ids.length) assert.equal(suite.length % 2, 0, 'Select an even count to preserve color pairs');
 
-  const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? Math.min(4, os.availableParallelism())));
+  const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
+  assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');
   const results = [];
   let next = 0;
 
   await Promise.all(Array.from({ length: workers }, () => new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { source, mode, timeMs, depth } });
+    const worker = new Worker(__filename, { workerData: { source, mode, timeMs, depth, handicap } });
     function startNext() {
       if (next < suite.length) worker.postMessage(suite[next++]);
       else worker.terminate().then(resolve, reject);
@@ -236,6 +257,9 @@ async function run() {
     games: results.length,
     ...counts,
     matchPoints,
+    truncatedGames: results.filter(r => r.truncated).length,
+    timeHandicap: mode === 'handicap' ? handicap : null,
+    pointRatio: matchPoints < results.length ? Number((matchPoints / (results.length - matchPoints)).toFixed(3)) : null,
     scorePct: Number(((matchPoints / Math.max(1, results.length)) * 100).toFixed(1)),
     v64AvgMs: Number(v64AvgMs.toFixed(2)),
     v63AvgMs: Number(v63AvgMs.toFixed(2)),
@@ -254,6 +278,6 @@ if (isMainThread) {
   });
 } else {
   parentPort.on('message', game => {
-    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth }, workerData.source));
+    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap }, workerData.source));
   });
 }
