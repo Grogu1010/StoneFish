@@ -24,14 +24,6 @@ function buildV64WasmBytes(vectorPicker = true) {
   addMovegenFuncs(b);
   addEvalFuncs(b, experiments);
   addSearchFuncs(b, vectorPicker && variant !== 'scalar-picker', experiments);
-  if(process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1'){
-    const {compactThreePiece}=require('./wasm_v64_endgames.cjs');
-    for(const [type,offset] of [[1,M.ENDGAME_KPK],[4,M.ENDGAME_KRK],[5,M.ENDGAME_KQK]]){
-      const table=compactThreePiece(type);
-      b.addDataSegment(offset,table);
-      console.log('Native endgame table '+type+': '+table.length+' bytes');
-    }
-  }
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v64-'));
@@ -302,47 +294,6 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
   console.log('Excluded-move verification fixtures passed.');
-  if(process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1'){
-    const {buildThreePieceTable,threePieceIndex}=require('./wasm_v64_endgames.cjs');
-    const cases=[
-      '7k/8/4K3/4P3/8/8/8/8 w - - 0 1',
-      'k7/P7/2K5/8/8/8/8/8 w - - 0 1',
-      '8/8/8/8/3p4/3k4/8/K7 b - - 0 1',
-      '8/8/8/8/8/2K5/7R/k7 w - - 0 1',
-      '8/8/8/8/8/2K5/7R/k7 b - - 0 1',
-      '7k/8/8/8/8/8/5K2/3Q4 w - - 0 1',
-      '3q4/5k2/8/8/8/8/8/7K b - - 99 1'
-    ];
-    let wins=0,draws=0,clockDeclines=0;
-    for(const target of [w,...(comparison?[comparison]:[])]){
-      for(const fen of cases){
-        const g=new ctx.Chess(fen);
-        const sq=g.boardState.findIndex(x=>x&&Math.abs(x)!==6);
-        const p=g.boardState[sq],side=Math.sign(p),type=Math.abs(p);
-        const flip=side===1?0:56,defending=g.side!==side;
-        const distance=buildThreePieceTable(type)[threePieceIndex(sq^flip,g.kingSq[side]^flip,g.kingSq[-side]^flip,defending)];
-        const expected=!distance?0:g.halfmove+distance-1>100?32767:(defending?-1:1)*(30001-3-distance);
-        loadWasmPos(g,1,target);
-        const actual=target.probeThreePiece(3);
-        if(actual!==expected)throw Error('Native three-piece lookup mismatch: '+fen+' got '+actual+' expected '+expected);
-        if(expected===32767)clockDeclines++;else if(expected===0)draws++;else wins++;
-      }
-      // Independent known outcomes: immediate queen mate, checkmate,
-      // and a rook-pawn fortress, not just agreement with the source table.
-      for(const [fen,expected] of [
-        ['7k/8/5KQ1/8/8/8/8/8 w - - 0 1',29999],
-        ['7k/6Q1/5K2/8/8/8/8/8 b - - 0 1',-30000],
-        ['k7/P7/2K5/8/8/8/8/8 w - - 0 1',0]
-      ]){
-        const g=new ctx.Chess(fen);loadWasmPos(g,1,target);
-        if(target.probeThreePiece(0)!==expected)throw Error('Known endgame outcome mismatch: '+fen);
-      }
-      const initial=new ctx.Chess();loadWasmPos(initial,1,target);
-      if(target.probeThreePiece(0)!==32767)throw Error('Three-piece probe accepted ordinary opening');
-    }
-    if(!wins||!draws||!clockDeclines)throw Error('Native three-piece fixtures lack coverage');
-    console.log('Native three-piece lookup fixtures passed: '+wins+' wins/losses, '+draws+' draws, '+clockDeclines+' clock declines.');
-  }
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
