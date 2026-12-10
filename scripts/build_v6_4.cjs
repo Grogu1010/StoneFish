@@ -57,7 +57,7 @@ function initV64TablesInWasmMemory(memBuffer) {
   }
 }
 
-function verifyV64Wasm(bytes) {
+function verifyV64Wasm(bytes, comparisonBytes = null) {
   if (!WebAssembly.validate(bytes)) {
     throw new Error('WebAssembly.validate failed for Stonefish v6.4 WASM module');
   }
@@ -166,6 +166,9 @@ function verifyV64Wasm(bytes) {
   // and a deterministic sample of ordinary game positions.
   const reference = new WebAssembly.Instance(mod, {}).exports;
   initV64TablesInWasmMemory(reference.memory.buffer);
+  const comparison = comparisonBytes
+    ? new WebAssembly.Instance(new WebAssembly.Module(comparisonBytes),{}).exports : null;
+  if(comparison) initV64TablesInWasmMemory(comparison.memory.buffer);
   let checkedMoves = 0;
   let checkedEvals = 0;
   const checkPositions = testFens.map(fen => new ctx.Chess(fen));
@@ -210,6 +213,7 @@ function verifyV64Wasm(bytes) {
       loadWasmPos(game, 1, reference);
       const incremental = w.evaluate();
       const rebuilt = reference.evaluate();
+      if(comparison){comparison.clearEvalCache();loadWasmPos(game,1,comparison);const control=comparison.evaluate();if(incremental!==control)throw new Error('Cross-kernel evaluation mismatch: '+game.fen()+' candidate='+incremental+' control='+control);}
       const stateNames = ['side','castling','ep','halfmove','wk','bk','incMg','incEg','incPhase','incWPhase','incBPhase','incWRawMat','incBRawMat','hash','pawnHash','wOcc','bOcc','wPawns','bPawns','wNonPawn','bNonPawn','wKnights','wBishops','wRooks','wQueens','bKnights','bBishops','bRooks','bQueens'];
       const differences = stateNames.flatMap((name,i) => {
         const a=w.debugState(i), b=reference.debugState(i);
@@ -231,6 +235,7 @@ function verifyV64Wasm(bytes) {
   }
   console.log('Check detector parity: ' + checkedMoves + ' legal moves, zero mismatches.');
   console.log('Incremental eval parity: ' + checkedEvals + ' legal child positions, zero mismatches.');
+  if(comparison)console.log('Cross-kernel evaluation parity: '+checkedEvals+' positions, zero mismatches.');
 
   w.clearSearchTables();
   w.clearEvalCache();
@@ -252,6 +257,17 @@ function verifyV64Wasm(bytes) {
   const bestM = memI32[outBase + 0];
   const bestSc = memI32[outBase + 1];
   const nodes = w.getNodeCount();
+  if(comparison){
+    comparison.clearSearchTables();comparison.clearEvalCache();
+    loadWasmPos(openGame,1,comparison);comparison.prepareSearch();comparison.orderRootMoves(24);
+    for(let depth=1;depth<=10;depth++){
+      if(comparison.searchDepth(depth,-32000,32000,4000000))throw new Error('Control search aborted');
+    }
+    const controlOut=new Int32Array(comparison.memory.buffer);
+    if(controlOut[outBase]!==bestM||controlOut[outBase+1]!==bestSc||comparison.getNodeCount()!==nodes)
+      throw new Error('Cross-kernel opening search changed move, score or node count: '+JSON.stringify({candidate:[bestM,bestSc,nodes],control:[controlOut[outBase],controlOut[outBase+1],comparison.getNodeCount()]}));
+    console.log('Cross-kernel opening search parity: identical move, score and node count.');
+  }
 
   console.log(`Validated Stonefish v6.4 WASM (${testFens.length} perft2+perft3+eval positions, 0 mismatches).`);
   console.log(`WASM size: ${bytes.length} bytes (${(bytes.length / 1024).toFixed(1)} KB), b64=${Buffer.from(bytes).toString('base64').length} chars`);
@@ -272,7 +288,14 @@ if (require.main === module) {
     fs.writeFileSync(modelPath, updated);
     console.log(`Injected ${b64.length}-char WASM binary into ${modelPath}`);
   }
-  verifyV64Wasm(bytes);
+  let controlBytes=null;
+  if(process.argv.includes('--verify-kernel-parity')){
+    const keys=['STONEFISH_V64_CHECK_CACHE','STONEFISH_V64_TYPED_PINS'];
+    const saved=keys.map(k=>process.env[k]);
+    try {for(const k of keys)process.env[k]='0';controlBytes=buildV64WasmBytes(true);}
+    finally{keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i];});}
+  }
+  verifyV64Wasm(bytes,controlBytes);
 }
 
 module.exports = { buildV64WasmBytes, initV64TablesInWasmMemory };
