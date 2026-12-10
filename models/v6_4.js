@@ -636,22 +636,26 @@
           const proofWork = Math.max(4096, Math.floor(Math.min(remaining * 0.36,
             fullMaxTimeMs * 0.16) * estNodesPerMs));
           const proofLimit = Math.min(hardNodeLimit, startNodes + proofWork);
-          const floor = prevScore - (dominance ? 18 : 8);
-          const threshold = floor + (dominance ? -10 : 12);
-          const lower = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
+          // A one-ply proof of a close incumbent can be inexpensive but
+          // insufficiently predictive in tactically volatile games. Verify
+          // all rivals at a deeper horizon, not just the shallow PV.
+          const proofDepth = Math.min(targetDepth, depth + (dominance ? 1 : sharp ? 3 : 2));
+          const floor = prevScore - (dominance ? 18 : sharp ? 12 : 8);
+          const threshold = floor + (dominance ? -10 : sharp ? 6 : 8);
+          const lower = W.evalCandidate(0, proofDepth - 1, -floor, 1 - floor, proofLimit);
           let rivals = 0;
           if (lower >= floor && W.getNodeCount() < proofLimit) {
             for (let i = 1; i < rootLen; i++) {
               if (W.getNodeCount() >= proofLimit || performance.now() >= searchDeadline) break;
-              const upper = W.evalCandidate(i, depth - 1, -threshold - 1, -threshold, proofLimit);
+              const upper = W.evalCandidate(i, proofDepth - 1, -threshold - 1, -threshold, proofLimit);
               if (upper <= -INF || upper > threshold) break;
               rivals++;
             }
           }
           allRivalNodes += W.getNodeCount() - startNodes;
           if (rivals === rootLen - 1 && lower >= floor) {
-            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, depth);
-            verifiedRootDepth = depth;
+            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, proofDepth);
+            verifiedRootDepth = proofDepth;
             verifiedRivals += rivals;
             allRivalConfirmed++;
             boundedRegretExits += Number(!dominance);
