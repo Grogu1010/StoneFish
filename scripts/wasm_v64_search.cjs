@@ -697,54 +697,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     )
   ));
 
-  // 11. moveProbablyChecks(m) -> i32 (called AFTER makeMove so side is now opponent)
-  b.addFunc('moveProbablyChecks', [['m', T_I32]], T_I32, [
-    ['oppKing', T_I32], ['okf', T_I32], ['okr', T_I32], ['from', T_I32], ['to', T_I32], ['flags', T_I32],
-    ['promo', T_I32], ['pt', T_I32], ['dtf', T_I32], ['dtr', T_I32], ['direct', T_I32], ['dff', T_I32], ['dfr', T_I32]
-  ], () => d.seq(
-    d.set('oppKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-    d.if_(d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0)), [
-      d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))
-    ]),
-    d.set('okf', d.and(d.get('oppKing'), d.i32(7))),
-    d.set('okr', d.shr(d.get('oppKing'), d.i32(3))),
-    d.set('from', d.and(d.get('m'), d.i32(63))),
-    d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
-    d.set('promo', d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7))),
-    d.set('pt', d.ifVal(d.ne(d.get('promo'), d.i32(0)), T_I32, d.get('promo'), d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7)))),
-    d.set('dtf', d.sub(d.and(d.get('to'), d.i32(7)), d.get('okf'))),
-    d.set('dtr', d.sub(d.shr(d.get('to'), d.i32(3)), d.get('okr'))),
-    d.set('direct', d.i32(0)),
-    d.if_(d.eq(d.get('pt'), d.i32(1)), [
-      d.set('direct', d.and(d.eq(d.get('dtr'), d.gget('side')), d.or(d.eq(d.get('dtf'), d.i32(1)), d.eq(d.get('dtf'), d.i32(-1)))))
-    ], [
-      d.if_(d.eq(d.get('pt'), d.i32(2)), [
-        d.set('direct', d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('oppKing')), d.bit64(d.get('to'))))))
-      ], [
-        d.if_(d.eq(d.get('pt'), d.i32(3)), [
-          d.set('direct', d.or(d.eq(d.get('dtf'), d.get('dtr')), d.eq(d.get('dtf'), d.neg(d.get('dtr')))))
-        ], [
-          d.if_(d.eq(d.get('pt'), d.i32(4)), [
-            d.set('direct', d.or(d.eqz(d.get('dtf')), d.eqz(d.get('dtr'))))
-          ], [
-            d.if_(d.eq(d.get('pt'), d.i32(5)), [
-              d.set('direct', d.or(d.or(d.eqz(d.get('dtf')), d.eqz(d.get('dtr'))),
-                d.or(d.eq(d.get('dtf'), d.get('dtr')), d.eq(d.get('dtf'), d.neg(d.get('dtr'))))))
-            ])
-          ])
-        ])
-      ])
-    ]),
-    d.if_(d.get('direct'), [d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))]),
-    d.set('dff', d.sub(d.and(d.get('from'), d.i32(7)), d.get('okf'))),
-    d.set('dfr', d.sub(d.shr(d.get('from'), d.i32(3)), d.get('okr'))),
-    d.if_(d.or(d.or(d.eqz(d.get('dff')), d.eqz(d.get('dfr'))),
-      d.or(d.eq(d.get('dff'), d.get('dfr')), d.eq(d.get('dff'), d.neg(d.get('dfr'))))), [
-      d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))
-    ]),
-    d.i32(0)
-  ));
+  // 11. Use the shared bitboard-based givesCheckAfterMake kernel.
 
   // 12. quietGivesCheckBeforeMake(m) -> i32
   b.addFunc('quietGivesCheckBeforeMake', [['m', T_I32]], T_I32, [
@@ -1584,7 +1537,7 @@ function addSearchFuncs(b, vectorPicker = true) {
               T_I32,
               d.eq(d.get('preCheck'), d.i32(1)),
               d.ifVal(d.or(d.get('canFutility'), d.or(d.ge(d.get('legalMoves'), d.i32(2)), d.gt(d.get('legalMoves'), d.get('lmpLimit')))),
-                T_I32, d.call('moveProbablyChecks', d.get('m')), d.i32(0))
+                T_I32, d.call('givesCheckAfterMake', d.get('m')), d.i32(0))
             )),
 
             d.if_(d.and(d.or(d.get('canFutility'), d.gt(d.get('legalMoves'), d.get('lmpLimit'))),
@@ -2055,7 +2008,7 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
               d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
-            d.eqz(d.call('moveProbablyChecks', d.get('m')))),
+            d.eqz(d.call('givesCheckAfterMake', d.get('m')))),
             [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0)))),
           d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
