@@ -5,9 +5,9 @@ Candidate A forks the released v6.4 binary without modifying it. All moves still
 ## Acceptance targets
 
 - 2.5x faster: v6.4 mean move latency / v6.5 mean move latency >= 2.5 in normal default play (also report median/p95 and fixed-depth throughput). No shorter artificial clocks in the default test.
-- 5x stronger: provisional interpretation is at least five decisive wins per loss in a color-balanced head-to-head against v6.4; report draws, score, confidence intervals, and raw counts, and do not accept zero decisive games. This is not a fivefold Elo increase.
+- Strength target (revised by Jay): at least five wins per loss AND at least 5/6 (83.333...%) overall match score (draw = 0.5). Report confidence intervals and raw counts; no all-draw results. This is not a fivefold Elo increase.
 - Require legal moves, unchanged caller positions, fixed-work determinism, tactical and perft parity; use disjoint opening holdouts and at least 100 games for the final comparison. Report truncations separately.
-- No public promotion until both targets are independently verified. The v6.4 kernel remains the immutable control. No preselected moves, benchmark-specific overrides, or reduced time allowance as a substitute for an actual efficiency gain.
+- No public promotion until all three targets are verified on the same candidate in genuine default games. The v6.4 kernel remains the immutable control. No preselected moves, benchmark-specific overrides, or reduced time allowance as a substitute for an actual efficiency gain.
 
 ## Round 2: native and adaptive experiments
 
@@ -38,3 +38,7 @@ Round 5 builds age, age+retain, age+qhist, and age+retain+qhist. Validate native
 ## Direction decision: Age is the primary v6.5 development line
 
 Jay selected Age as the candidate to pursue. Freeze the original depth-age formula as a control (quality = signed search depth - 4 * root-search age + 2 for exact bounds). Explore three one-factor modifications: age penalty 2 (longer retention), age penalty 8 (faster retirement), and exact-bound bonus 6. Default builder flags reproduce the previous Age behavior and do not change legacy policy. All use the same combined root/PV changes and unchanged time limits. Evaluate 12 fixed-node games and 12 equal-time games per configuration, plus native correctness tests and repeated latency probes. Continue the previously queued Round 5 tests; do not interpret a tiny favorable sample as a completed goal. Keep v6.4 the flagship until a single candidate demonstrates both speed and strength in sufficiently large matched tests.
+
+## Revised acceptance gate
+
+The new acceptance script pools raw JSONL game records from complete, color-paired default holdout shards, requiring at least 100 games, no truncated games, 5:1 or greater win/loss ratio and 5/6 or greater match score, plus 2.5x mean per-move latency measured in those same games. Compare unrounded totals and reject duplicate game IDs and mismatched candidate, baseline or bundle SHA-256. This is a necessary quantitative gate, not automatic release approval: correctness, statistical confidence, and a genuinely new holdout must also be verified. Existing holdout partition has only 12 or 13 pairs; create a new 50+ pair suite before final acceptance. Older benchmark logs without fingerprints cannot qualify.

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const vm = require('node:vm');
 const os = require('node:os');
@@ -259,7 +260,11 @@ async function run() {
     suite = suite.filter((_,i)=>Math.floor(i/2)%total===index);
   }
   assert.ok(suite.length > 0, 'No games selected');
-  console.log(JSON.stringify({type:'suite', split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  const sha256 = x=>createHash('sha256').update(x).digest('hex');
+  const candidateHash=sha256(fs.readFileSync(path.join(root,'models/v6_5.js')));
+  const baselineHash=sha256(fs.readFileSync(path.join(root,'models/v6_4.js')));
+  const bundleHash=sha256(source);
+  console.log(JSON.stringify({type:'suite', candidateHash, baselineHash, bundleHash, split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');

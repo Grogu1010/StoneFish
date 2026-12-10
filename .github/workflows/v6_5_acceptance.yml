@@ -1,0 +1,17 @@
+name: Stonefish v6.5 acceptance gate tests
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['benchmarks/v6_5_acceptance.cjs','tests/v6_5_acceptance.test.js','benchmarks/v6_5.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/v6_5_acceptance.test.js
