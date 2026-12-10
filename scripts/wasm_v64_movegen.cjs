@@ -230,6 +230,26 @@ function addMovegenFuncs(b) {
     d.get('n')
   ));
 
+  // Reuse the exact check state within the same ply across PVS re-searches.
+  // Every makeMove/makeNullMove invalidates its child slot.
+  b.addFunc('cachedCheckState', [['ply', T_I32]], T_I32, [['v', T_I32]], () => d.seq(
+    d.set('v', h.ld32A(M.checkStack,d.get('ply'))),
+    d.if_(d.lt(d.get('v'),d.i32(0)), [
+      d.set('v',d.call('isSquareAttacked',d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I32,d.gget('wk'),d.gget('bk')),d.neg(d.gget('side')))),
+      h.st32A(M.checkStack,d.get('ply'),d.get('v'))
+    ]),
+    d.get('v')
+  ), true);
+
+  b.addFunc('cacheCheckAfterMake', [['m', T_I32],['ply', T_I32]], T_I32, [['v', T_I32]], () => d.seq(
+    d.set('v',h.ld32A(M.checkStack,d.get('ply'))),
+    d.if_(d.lt(d.get('v'),d.i32(0)), [
+      d.set('v',d.call('givesCheckAfterMake',d.get('m'))),
+      h.st32A(M.checkStack,d.get('ply'),d.get('v'))
+    ]),
+    d.get('v')
+  ), true);
+
   b.addFunc('givesCheckAfterMake', [['m', T_I32]], T_I32, [
     ['oppKing', T_I32], ['flags', T_I32], ['from', T_I32], ['to', T_I32],
     ['promo', T_I32], ['pt', T_I32], ['tIdx', T_I32], ['fIdx', T_I32], ['lt', T_I32],
@@ -1034,6 +1054,7 @@ function addMovegenFuncs(b) {
     ['oldCastle', T_I32], ['oldEp', T_I32],
     ['hKey', T_I64], ['fromHash', T_I64], ['changedSquares', T_I64], ['pieceHashDelta', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppSliders', T_I64], ['allOcc', T_I64]
   ], () => d.seq(
+    h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.i32(-1)),
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('piece', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
@@ -1308,6 +1329,7 @@ function addMovegenFuncs(b) {
   ), true);
 
   b.addFunc('makeNullMove', [['ply', T_I32]], T_VOID, [], () => d.seq(
+    h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.i32(-1)),
     d.if_(d.gget('exactRepetition'), [
       h.st32A(M.undoNullPly, d.get('ply'), d.gget('nullPly')),
       d.gset('nullPly', d.get('ply'))
