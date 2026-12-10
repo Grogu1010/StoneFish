@@ -19,7 +19,7 @@ const replacement=`  b.addFunc('isInsufficientMaterial', [], T_I32, [
     d.if_(d.le(d.popcnt64(d.get('minors')),d.i32(1)),[d.ret(d.i32(1))]),
     d.if_(d.i64_ne(d.get('knights'),d.i64(0n)),[d.ret(d.i32(0))]),
     d.or(d.i64_eqz(d.i64_and(d.get('minors'),d.i64(0x55aa55aa55aa55aan))),
-         d.i64_eqz(d.i64_and(d.get('minors'),d.i64(0xaa55aa55aa55aa55n))))
+         d.i64_eqz(d.i64_and(d.get('minors'),d.i64(BigInt.asIntN(64,0xaa55aa55aa55aa55n)))))
   ), process.env.STONEFISH_V65_MATERIAL_TEST==='1');
 
 `;
