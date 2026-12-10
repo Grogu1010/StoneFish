@@ -15,9 +15,15 @@ const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 function buildV64WasmBytes(vectorPicker = true) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
+  const variant = process.env.STONEFISH_V64_ABLATION || 'baseline';
+  if (!['baseline', 'no-correction', 'no-singular', 'no-space', 'scalar-picker'].includes(variant)) {
+    throw new Error('Unknown v6.4 ablation: ' + variant);
+  }
+  const experiments = { correction: variant !== 'no-correction', singular: variant !== 'no-singular', space: variant !== 'no-space' };
+  console.log('v6.4 build variant: ' + variant);
   addMovegenFuncs(b);
-  addEvalFuncs(b);
-  addSearchFuncs(b, vectorPicker);
+  addEvalFuncs(b, experiments);
+  addSearchFuncs(b, vectorPicker && variant !== 'scalar-picker', experiments);
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v64-'));
