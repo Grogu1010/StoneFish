@@ -190,6 +190,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.ifVal(d.and(d.gt(d.get('clock'),d.i32(40)),d.lt(d.abs32(d.get('score')),d.i32(25000))),T_I32,
       d.div(d.mul(d.get('score'),d.max32(d.i32(0),d.sub(d.i32(100),d.get('clock')))),d.i32(60)),
       d.get('score')),true);
+  if(rule50 && process.env.STONEFISH_V65_CACHE_TEST==='1') b.addFunc('debugTTKey',[],T_I64,[],()=>h.ttKey(),true);
   const rule50Value = value => rule50 ? d.call('rule50Scale',value,d.gget('halfmove')) : value;
   const normalClock = condition => rule50 ? andThen(d.le(d.gget('halfmove'),d.i32(40)),condition) : condition;
 

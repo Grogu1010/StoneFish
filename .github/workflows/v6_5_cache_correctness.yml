@@ -1,0 +1,30 @@
+name: Stonefish v6.5 cache correctness differential tests
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_cache_correctness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        rule50: ['0','1']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate cache collisions, epochs and rule clock
+        env:
+          STONEFISH_V65_RULE50: ${{ matrix.rule50 }}
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1 STONEFISH_V65_CACHE_TEST=1
+          node scripts/build_v6_4.cjs
+          git diff --exit-code -- models/v6_4.js

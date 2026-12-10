@@ -168,6 +168,58 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
 
+  // Direct cache tests deliberately inject entries; never run inside games.
+  if(process.env.STONEFISH_V65_CACHE_TEST==='1'){
+    if(process.env.STONEFISH_V65_EVAL_2WAY!=='1')throw Error('Cache tests require 2Way');
+    const v=new DataView(w.memory.buffer);
+    const equal=(actual,expected,label)=>{if(actual!==expected)throw Error(label+': '+String(actual)+' != '+String(expected));};
+    const entry=(ptr,key,score,epoch)=>{v.setBigUint64(ptr,key,true);v.setInt32(ptr+8,score,true);v.setUint32(ptr+12,epoch,true);};
+    let cases=0;
+    for(const fen of testFens){
+      w.clearEvalCache();loadWasmPos(new ctx.Chess(fen),1);
+      const score=w.evaluate();
+      const key=BigInt.asUintN(64,w.debugState(13));
+      const index=Number((key^(key>>32n))&BigInt(M.EVAL_CACHE_MASK));
+      const primary=M.evalCache+16*index,secondary=M.evalCache+16*(index^1);
+      const real=v.getBigUint64(primary,true)===key?primary:secondary;
+      equal(v.getBigUint64(real,true),key,'Initial entry key');
+      const epoch=v.getUint32(real+12,true);
+      if(!epoch)throw Error('Unexpected zero eval epoch');
+      const stale=(epoch+65534)%65535+1; // overwritten below if equal
+      const oldEpoch=stale===epoch?(epoch===1?2:1):stale;
+      // Both slots carry matching low bucket bits but unequal full hashes.
+      const fakeA=key^(1n<<50n),fakeB=key^(1n<<51n);
+      entry(primary,fakeA,score+97,epoch);entry(secondary,key,score,epoch);
+      let hits=w.getEvalHits(),misses=w.getEvalMisses();
+      equal(w.evaluate(),score,'Secondary exact hit');equal(w.getEvalHits(),hits+1,'Secondary hit count');equal(w.getEvalMisses(),misses,'Secondary miss count');cases++;
+      entry(primary,fakeA,score+97,epoch);entry(secondary,fakeB,score-97,oldEpoch);
+      hits=w.getEvalHits();misses=w.getEvalMisses();
+      equal(w.evaluate(),score,'Fill stale secondary');equal(w.getEvalHits(),hits,'Collision hit count');equal(w.getEvalMisses(),misses+1,'Collision miss count');
+      equal(v.getBigUint64(primary,true),fakeA,'Preserve active primary');equal(v.getBigUint64(secondary,true),key,'Write secondary key');equal(v.getUint32(secondary+12,true),epoch,'Write secondary epoch');cases++;
+      entry(primary,fakeA,score+97,epoch);entry(secondary,fakeB,score-97,epoch);
+      misses=w.getEvalMisses();equal(w.evaluate(),score,'Reject two full collisions');equal(w.getEvalMisses(),misses+1,'Two collisions miss');equal(v.getBigUint64(primary,true),key,'Evict direct slot on full bucket');cases++;
+      entry(primary,key,score+97,oldEpoch);entry(secondary,key,score-97,oldEpoch);
+      misses=w.getEvalMisses();equal(w.evaluate(),score,'Reject stale matching keys');equal(w.getEvalMisses(),misses+1,'Stale key miss');cases++;
+    }
+    console.log('2Way cache collision/epoch checks passed: '+cases+' cases.');
+    if(process.env.STONEFISH_V65_RULE50==='1'){
+      if(!w.debugTTKey)throw Error('Missing TT key test export');
+      const fenParts=testFens[2].split(' ');
+      let rawHash,rawEval,normalKey;
+      const lateKeys=new Set();
+      for(const clock of [0,10,39,40,41,55,70,85,99]){
+        fenParts[4]=String(clock);w.clearEvalCache();loadWasmPos(new ctx.Chess(fenParts.join(' ')),1);
+        const hash=w.debugState(13),score=w.evaluate(),ttKey=w.debugTTKey();
+        if(clock===0){rawHash=hash;rawEval=score;normalKey=ttKey;}
+        equal(hash,rawHash,'Board hash unchanged');equal(score,rawEval,'Raw evaluation unchanged');
+        if(clock<=40)equal(ttKey,normalKey,'Normal TT key');
+        else{if(ttKey===normalKey||lateKeys.has(ttKey))throw Error('Missing distinct clock salt');lateKeys.add(ttKey);}
+      }
+      console.log('Rule50 raw-cache invariance and clock-key checks passed.');
+    }
+    w.clearEvalCache();
+  }
+
   // Differential check detection over every legal move of fixture positions
   // and a deterministic sample of ordinary game positions.
   const reference = new WebAssembly.Instance(mod, {}).exports;
