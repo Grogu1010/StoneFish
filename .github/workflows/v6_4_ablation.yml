@@ -9,7 +9,7 @@ permissions:
 jobs:
   screen:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -40,11 +40,11 @@ jobs:
       - name: Equal-time strength screen
         run: |
           set -o pipefail
-          node benchmarks/v6_4.cjs --mode equal-time --time 150 --count 8 --skip-speed | tee candidate-results/equal-time.jsonl
+          node benchmarks/v6_4.cjs --mode equal-time --time 150 --count 24 --skip-speed | tee candidate-results/equal-time.jsonl
       - name: Two-times time-handicap screen
         run: |
           set -o pipefail
-          node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 8 --skip-speed | tee candidate-results/handicap.jsonl
+          node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 24 --skip-speed | tee candidate-results/handicap.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
