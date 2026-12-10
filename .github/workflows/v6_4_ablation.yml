@@ -1,0 +1,54 @@
+name: Stonefish v6.4 feature ablations
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths: ['.github/workflows/v6_4_ablation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        variant: [baseline, no-correction, no-singular, no-space, scalar-picker]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+      - name: Compile and test individual feature variant
+        env:
+          STONEFISH_V64_ABLATION: ${{ matrix.variant }}
+          STONEFISH_WASM_OPT_LEVEL: '-O4'
+        run: |
+          WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs --inject-model
+          node benchmarks/v6_4_tactics.cjs
+      - name: Three fixed-depth trials
+        run: |
+          mkdir -p candidate-results
+          for trial in 1 2 3; do
+            node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/speed-$trial.jsonl"
+          done
+      - name: Equal-time strength screen
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode equal-time --time 150 --count 8 --skip-speed | tee candidate-results/equal-time.jsonl
+      - name: Two-times time-handicap screen
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 8 --skip-speed | tee candidate-results/handicap.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-ablation-${{ matrix.variant }}
+          path: |
+            candidate-results/
+            models/v6_4.js
