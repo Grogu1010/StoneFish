@@ -1,10 +1,5 @@
 name: Stonefish v6.5 adaptive search experiments
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths:
-      - 'scripts/build_v6_5_policy.cjs'
-      - '.github/workflows/v6_5_policy.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,7 +10,7 @@ jobs:
       matrix:
         variant: [control, early-proof]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

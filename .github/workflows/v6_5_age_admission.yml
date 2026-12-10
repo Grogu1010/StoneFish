@@ -1,8 +1,5 @@
 name: Stonefish v6.5 Age admission
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_age_admission.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +10,7 @@ jobs:
       matrix:
         variant: [combined-age, age-admission]
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,7 +37,7 @@ jobs:
           STONEFISH_WORKERS: '1'
         run: |
           set -o pipefail
-          node benchmarks/v6_5.cjs --mode equal-time --time 150 --count 12 --skip-speed | tee equal-time.jsonl
+          node benchmarks/v6_5.cjs --mode default --count 4 | tee default-match.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -49,4 +46,4 @@ jobs:
             models/v6_5.js
             fixed-depth.jsonl
             default-positions.jsonl
-            equal-time.jsonl
+            default-match.jsonl

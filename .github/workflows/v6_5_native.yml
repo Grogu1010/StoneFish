@@ -1,13 +1,5 @@
 name: Stonefish v6.5 native candidate experiments
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths:
-      - 'scripts/wasm_v64_search.cjs'
-      - 'scripts/build_v6_5_native.cjs'
-      - 'tests/v6_5_native.test.js'
-      - 'benchmarks/v6_5_default_positions.cjs'
-      - '.github/workflows/v6_5_native.yml'
   workflow_dispatch:
 permissions:
   contents: read

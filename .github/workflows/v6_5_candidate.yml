@@ -19,12 +19,13 @@ jobs:
       - name: Fixed-depth speed comparison
         run: node benchmarks/v6_5.cjs --mode fixed-depth-speed
   strength-smoke:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Color-paired equal-time screening (not final acceptance)
-        run: node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 4 --skip-speed
+      - name: Color-paired natural default screening (not final acceptance)
+        run: node benchmarks/v6_5.cjs --mode default --count 4

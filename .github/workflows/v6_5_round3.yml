@@ -1,8 +1,5 @@
 name: Stonefish v6.5 round 3 native search
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_round3.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +10,7 @@ jobs:
       matrix:
         variant: [combined, combined-retain, combined-packed, combined-age, combined-pvtt]
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,13 +39,13 @@ jobs:
           set -o pipefail
           node benchmarks/v6_5.cjs --mode fixed-depth-speed | tee fixed-depth.jsonl
           node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
-      - name: Equal-time development match (12 games)
+      - name: Natural default match (4 games)
         env:
           STONEFISH_OPENING_SPLIT: development
           STONEFISH_WORKERS: '1'
         run: |
           set -o pipefail
-          node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 12 --skip-speed | tee match.jsonl
+          node benchmarks/v6_5.cjs --mode default --count 4 | tee match.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

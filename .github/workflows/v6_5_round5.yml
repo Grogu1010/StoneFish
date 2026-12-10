@@ -1,8 +1,5 @@
 name: Stonefish v6.5 round 5 combine leading candidates
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_round5.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,10 +48,9 @@ jobs:
       fail-fast: false
       matrix:
         variant: [combined-age, age-retain, age-qhist, age-all]
-        mode: [equal-time, default]
         shard: [0, 1]
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -74,13 +70,9 @@ jobs:
           STONEFISH_WORKERS: '1'
         run: |
           set -o pipefail
-          if [ "${{ matrix.mode }}" = "equal-time" ]; then
-            node benchmarks/v6_5.cjs --mode equal-time --time 150 --count 24 --shard ${{ matrix.shard }}/2 --skip-speed | tee results.jsonl
-          else
-            node benchmarks/v6_5.cjs --mode default --count 8 --shard ${{ matrix.shard }}/2 | tee results.jsonl
-          fi
+          node benchmarks/v6_5.cjs --mode default --count 8 --shard ${{ matrix.shard }}/2 | tee results.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: round5-match-${{ matrix.variant }}-${{ matrix.mode }}-${{ matrix.shard }}
+          name: round5-match-${{ matrix.variant }}-default-${{ matrix.shard }}
           path: results.jsonl

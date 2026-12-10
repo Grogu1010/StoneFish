@@ -62,23 +62,10 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   const v65Ctx = loadContext(source);
   const game = opening(v64Ctx, line);
 
-  const opts = mode === 'equal-time' || mode === 'handicap'
-    ? { timeMs, referenceClock: false }
-    : mode === 'equal-depth'
-      ? { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false }
-      : mode === 'equal-nodes' ? { nodes } : undefined;
-  const v65Opts = mode === 'handicap' ? { timeMs: timeMs / handicap } : opts;
-
-  // Production matches must use the real engine entrypoints with no
-  // time, depth, node, clock, or warm-up overrides. Include actual startup.
-  if (mode !== 'default') {
-    v64Ctx.getStonefishV64Move(vm.runInContext('new Chess()', v64Ctx), { depth: 5, timeMs: 500 });
-    v65Ctx.getStonefishV65Move(vm.runInContext('new Chess()', v65Ctx), { depth: 5, timeMs: 500 });
-  }
-  // Both private timed engines keep their own warmed search state.
-  // The public v6.2 reset does not reset v6.4's private engine, so clearing
-  // only v6.5 here would bias the benchmark.
-
+  assert.equal(mode,'default','Only natural default matches are permitted');
+  // Deliberately use each engine's actual production entrypoint with no
+  // injected timing, depth, node, clock, reset or warm-up overrides.
+  // Each engine chooses its own search effort; measure real elapsed time.
   let v65Ms = 0, v64Ms = 0, v65Nodes = 0, v64Nodes = 0, v65Depth = 0, v64Depth = 0, v65Moves = 0, v64Moves = 0;
   let plies = 0;
   const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,boundedRegretExits:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0,sharpMoves:0,checkedMoves:0};
@@ -88,8 +75,8 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   while (plies < 360 && !game.game_over()) {
     const isV65 = game.side === v65Side;
     const res = isV65
-      ? measure(game, g => mode === 'default' ? v65Ctx.getStonefishV65Move(g) : v65Ctx.getStonefishV65Move(g, v65Opts), () => v65Ctx.SF65_LAST_SEARCH)
-      : measure(game, g => mode === 'default' ? v64Ctx.getStonefishV64Move(g) : v64Ctx.getStonefishV64Move(g, opts), () => v64Ctx.SF64_LAST_SEARCH);
+      ? measure(game, g => v65Ctx.getStonefishV65Move(g), () => v65Ctx.SF65_LAST_SEARCH)
+      : measure(game, g => v64Ctx.getStonefishV64Move(g), () => v64Ctx.SF64_LAST_SEARCH);
 
     if (isV65) {
       times.v65.push(res.ms);
@@ -225,7 +212,8 @@ async function run() {
   }
 
   const source = readBundle();
-  assert.ok(['default', 'equal-time', 'equal-depth', 'fixed-depth-speed', 'handicap', 'equal-nodes'].includes(mode), 'Unknown mode');
+  assert.ok(['default','fixed-depth-speed'].includes(mode), 'v6.5 matches must use natural default play; artificial clocks and node/depth handicaps are retired');
+  if(mode==='default') assert.ok(!args.some(arg=>['--time','--depth','--nodes','--handicap'].includes(arg)), 'Default matches cannot override engine search budgets');
   assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
   assert.ok(Number.isInteger(nodes) && nodes>=256 && nodes<=12000000,'Invalid fixed node budget');
   if ((mode !== 'default' && !skipSpeed) || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);

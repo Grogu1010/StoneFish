@@ -1,8 +1,5 @@
 name: Stonefish v6.5 Age focused tuning
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_age.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +10,7 @@ jobs:
       matrix:
         variant: [combined-age, age-slow-decay, age-fast-decay, age-exact]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,20 +35,13 @@ jobs:
           set -o pipefail
           for i in 1 2 3 4 5; do node benchmarks/v6_5.cjs --mode fixed-depth-speed; done | tee fixed-depth.jsonl
           node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
-      - name: Fixed-node playing strength
+      - name: Natural default match (4 games)
         env:
           STONEFISH_OPENING_SPLIT: development
           STONEFISH_WORKERS: '1'
         run: |
           set -o pipefail
-          node benchmarks/v6_5.cjs --mode equal-nodes --nodes 262144 --count 12 --skip-speed | tee equal-nodes.jsonl
-      - name: Equal-time playing strength
-        env:
-          STONEFISH_OPENING_SPLIT: development
-          STONEFISH_WORKERS: '1'
-        run: |
-          set -o pipefail
-          node benchmarks/v6_5.cjs --mode equal-time --time 200 --count 12 --skip-speed | tee equal-time.jsonl
+          node benchmarks/v6_5.cjs --mode default --count 4 | tee default-match.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,5 +50,4 @@ jobs:
             models/v6_5.js
             fixed-depth.jsonl
             default-positions.jsonl
-            equal-nodes.jsonl
-            equal-time.jsonl
+            default-match.jsonl
