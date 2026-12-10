@@ -137,6 +137,11 @@ const M = {
   ttTable: ttBase,
 
   // WASM-initialized static bitboard & Fancy Magic Bitboard tables (>= 0x520000)
+  // Deferred captures must survive the subsequent quiet-move generation.
+  // Isolate a full 256-entry buffer per ply; the former last-36-slot
+  // reservation could overwrite moves or the next ply in dense positions.
+  badCaptureMoves: 0x4B0000,  // i32[64*256]
+  badCaptureScores: 0x4C0000, // i32[64*256]
   MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B
   B_MAGIC_META: 0x520400,   // 64 * 32B = 2048B
   R_MAGIC_META: 0x520C00,   // 64 * 32B = 2048B
