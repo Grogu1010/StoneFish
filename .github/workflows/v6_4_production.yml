@@ -15,9 +15,11 @@ jobs:
       max-parallel: 6
       matrix:
         shard: [0, 1, 2, 3, 4, 5]
+        pv: ['0', '1']
     env:
       STONEFISH_WASM_OPT_LEVEL: '-O4'
       STONEFISH_WORKERS: '1'
+      STONEFISH_V64_PV_TT: ${{ matrix.pv }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: production-shard-${{ matrix.shard }}
+          name: production-pv${{ matrix.pv }}-shard-${{ matrix.shard }}
           path: match/
   aggregate:
     needs: match
@@ -49,7 +51,15 @@ jobs:
           node-version: '22'
       - uses: actions/download-artifact@v4
         with:
-          pattern: production-shard-*
-          path: production-results
-      - name: Require all 24 games before reporting
-        run: node benchmarks/v6_4_merge.cjs production-results 24
+          pattern: production-pv0-shard-*
+          path: production-results/control
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: production-pv1-shard-*
+          path: production-results/pv-reuse
+      - name: Require all 24 games per build before reporting
+        run: |
+          echo 'Guarded root verification + mate-distance pruning'
+          node benchmarks/v6_4_merge.cjs production-results/control 24
+          echo 'Same build with guarded exact PV reuse'
+          node benchmarks/v6_4_merge.cjs production-results/pv-reuse 24
