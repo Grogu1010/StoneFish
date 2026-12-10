@@ -89,7 +89,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
       times.v64.push(res.ms);
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses;
     }
-    trace.push({move:res.move.from+res.move.to+(res.move.promotion||''),side:isV65?'v65':'v64',score:Number.isFinite(res.stats.score)?res.stats.score:null,ms:Math.round(res.ms*100)/100,depth:res.depth,fullRootDepth:res.fullRootDepth,nodes:res.nodes,convergence:!!res.stats.convergenceExit});
+    trace.push({move:res.move.from+res.move.to+(res.move.promotion||''),side:isV65?'v65':'v64',score:Number.isFinite(res.stats.score)?res.stats.score:null,ms:Math.round(res.ms*100)/100,depth:res.depth,fullRootDepth:res.fullRootDepth,nodes:res.nodes,convergence:!!res.stats.convergenceExit,sharp:!!res.stats.sharpContext,proofAttempts:res.stats.allRivalAttempts||0,proofConfirmed:res.stats.allRivalConfirmed||0,proofDepth:res.stats.verifiedRootDepth||0,proofNodes:res.stats.allRivalNodes||0,tightCloseAttempts:res.stats.tightCloseAttempts||0});
     assert.ok(game.move(res.move));
     plies += 1;
   }
