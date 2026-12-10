@@ -25,7 +25,9 @@ function buildV64WasmBytes(vectorPicker = true) {
       const input = path.join(tmp, 'in.wasm');
       const output = path.join(tmp, 'out.wasm');
       fs.writeFileSync(input, bytes);
-      execFileSync(process.env.WASM_OPT, ['--enable-simd', '--enable-bulk-memory', '-O2', input, '-o', output]);
+      const level = process.env.STONEFISH_WASM_OPT_LEVEL || '-O2';
+      if (!['-O2', '-O3', '-O4'].includes(level)) throw new Error('Invalid WASM optimization level: ' + level);
+      execFileSync(process.env.WASM_OPT, ['--enable-simd', '--enable-bulk-memory', level, input, '-o', output]);
       bytes = fs.readFileSync(output);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
