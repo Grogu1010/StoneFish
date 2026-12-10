@@ -295,6 +295,11 @@ if (require.main === module) {
     try {for(const k of keys)process.env[k]='0';controlBytes=buildV64WasmBytes(true);}
     finally{keys.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i];});}
   }
+  if(process.argv.includes('--verify-picker-parity')){
+    const key='STONEFISH_V65_PICK_ONEPASS',saved=process.env[key];
+    try {process.env[key]='0';controlBytes=buildV64WasmBytes(true);}
+    finally {if(saved===undefined)delete process.env[key];else process.env[key]=saved;}
+  }
   verifyV64Wasm(bytes,controlBytes);
 }
 

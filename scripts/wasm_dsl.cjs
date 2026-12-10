@@ -1338,6 +1338,18 @@ const dsl = {
   i8x16Mask: operand => ({
     op: 'simd', kind: 'i8x16.bitmask', opcode: 0x64, args: [[operand, T_V128]], immediates: [], retType: T_I32
   }),
+  i32x4Const: (a,b,c,e) => ({
+    op: 'simd', kind: 'v128.const', opcode: 0x0c, args: [], immediates: [a,b,c,e].flatMap(n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]), retType: T_V128
+  }),
+  i32x4Greater: (a,b) => ({
+    op: 'simd', kind: 'i32x4.gt_s', opcode: 0x3b, args: [[a,T_V128],[b,T_V128]], immediates: [], retType: T_V128
+  }),
+  i32x4Add: (a,b) => ({
+    op: 'simd', kind: 'i32x4.add', opcode: 0xae, args: [[a,T_V128],[b,T_V128]], immediates: [], retType: T_V128
+  }),
+  v128Select: (a,b,mask) => ({
+    op: 'simd', kind: 'v128.bitselect', opcode: 0x52, args: [[a,T_V128],[b,T_V128],[mask,T_V128]], immediates: [], retType: T_V128
+  }),
   i32x4Splat: operand => ({
     op: 'simd', kind: 'i32x4.splat', opcode: 0x11, args: [[operand, T_I32]], immediates: [], retType: T_V128
   }),

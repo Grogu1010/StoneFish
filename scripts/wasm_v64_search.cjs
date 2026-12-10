@@ -135,6 +135,41 @@ function pickHighestScoreVector() {
   );
 }
 
+// Single-pass SIMD argmax. Track the first best index for each lane,
+ // then choose the earliest index among tied lane maxima. Preserve the
+ // exact ordering of the original picker, including all negative scores.
+function pickHighestScoreOnePass() {
+  const score = offset => h.ld32A(M.scoreBuf, d.add(d.get('base'), offset));
+  const load = offset => d.v128Load(d.shl(d.add(d.get('base'), offset), d.i32(2)), M.scoreBuf);
+  return d.seq(
+    d.set('maxScores',d.i32x4Splat(d.get('startSc'))),
+    d.set('laneBest',d.i32x4Splat(d.get('start'))),
+    d.set('laneIndex',d.i32x4Add(d.i32x4Splat(d.get('start')),d.i32x4Const(0,1,2,3))),
+    d.for_('i',d.get('start'),d.le(d.add(d.get('i'),d.i32(4)),d.get('count')),d.add(d.get('i'),d.i32(4)),
+      d.set('laneScores',load(d.get('i'))),
+      d.set('laneMask',d.i32x4Greater(d.get('laneScores'),d.get('maxScores'))),
+      d.set('laneBest',d.v128Select(d.get('laneIndex'),d.get('laneBest'),d.get('laneMask'))),
+      d.set('maxScores',d.i32x4Max(d.get('maxScores'),d.get('laneScores'))),
+      d.set('laneIndex',d.i32x4Add(d.get('laneIndex'),d.i32x4Splat(d.i32(4))))
+    ),
+    d.set('bestIdx',d.get('start')),
+    d.set('bestSc',d.get('startSc')),
+    ...[0,1,2,3].flatMap(lane=>[
+      d.set('sc',d.i32x4Extract(d.get('maxScores'),lane)),
+      d.set('laneWinner',d.i32x4Extract(d.get('laneBest'),lane)),
+      d.if_(d.or(d.gt(d.get('sc'),d.get('bestSc')),d.and(d.eq(d.get('sc'),d.get('bestSc')),d.lt(d.get('laneWinner'),d.get('bestIdx')))),[
+        d.set('bestSc',d.get('sc')),d.set('bestIdx',d.get('laneWinner'))
+      ])
+    ]),
+    d.while_(d.lt(d.get('i'),d.get('count')),
+      d.set('sc',score(d.get('i'))),
+      d.if_(d.gt(d.get('sc'),d.get('bestSc')),[d.set('bestSc',d.get('sc')),d.set('bestIdx',d.get('i'))]),
+      d.set('i',d.add(d.get('i'),d.i32(1)))
+    ),
+    d.set('bestPtr',h.addr4(M.moveBuf,d.add(d.get('base'),d.get('bestIdx'))))
+  );
+}
+
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   const filterChecks = process.env.STONEFISH_V64_EVASIONS === '1';
   const cacheChecks = process.env.STONEFISH_V64_CHECK_CACHE === '1';
@@ -542,7 +577,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   b.addFunc('pickNextMove', [['ply', T_I32], ['start', T_I32], ['count', T_I32]], T_I32, [
     ['base', T_I32], ['startPtr', T_I32], ['endPtr', T_I32], ['bestPtr', T_I32], ['p', T_I32],
     ['bestSc', T_I32], ['startSc', T_I32], ['sc', T_I32], ['tm', T_I32], ['bm', T_I32], ['betterScalar', T_I32],
-    ...(vectorPicker ? [['bestIdx', T_I32], ['i', T_I32], ['better', T_I32], ['maxScores', T_V128]] : [])
+    ...(vectorPicker ? [['bestIdx', T_I32], ['i', T_I32], ['better', T_I32], ['maxScores', T_V128]] : []),
+    ...(vectorPicker && process.env.STONEFISH_V65_PICK_ONEPASS === '1' ? [['laneBest',T_V128],['laneIndex',T_V128],['laneScores',T_V128],['laneMask',T_V128],['laneWinner',T_I32]] : [])
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('startPtr', h.addr4(M.moveBuf, d.add(d.get('base'), d.get('start')))),
@@ -551,7 +587,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.set('startSc', d.ld32(d.get('startPtr'), 0x10000)),
     d.set('bestSc', d.get('startSc')),
     vectorPicker
-      ? d.if_(d.ge(d.sub(d.get('count'), d.get('start')), d.i32(16)), [pickHighestScoreVector()], [pickHighestScoreScalar()])
+      ? d.if_(d.ge(d.sub(d.get('count'), d.get('start')), d.i32(16)), [process.env.STONEFISH_V65_PICK_ONEPASS === '1' ? pickHighestScoreOnePass() : pickHighestScoreVector()], [pickHighestScoreScalar()])
       : pickHighestScoreScalar(),
     d.set('tm', d.ld32(d.get('startPtr'), 0)),
     d.if_(d.ne(d.get('bestPtr'), d.get('startPtr')), [

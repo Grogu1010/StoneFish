@@ -13,6 +13,7 @@ const variants={
   'combined-retain':{...combined,STONEFISH_V65_RETAIN_TT:'1'},
   'combined-packed':{...combined,STONEFISH_V64_PACKED_PST:'1',STONEFISH_V64_PACKED_PAWN:'1'},
   'combined-age':age,
+  'age-onepass':{...age,STONEFISH_V65_PICK_ONEPASS:'1'},
   'age-tt4':{...age,STONEFISH_V64_TT_MIB:'4'},
   'age-tt8':{...age,STONEFISH_V64_TT_MIB:'8'},
   'age-tt4-eval2':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2'},
@@ -43,6 +44,7 @@ Object.assign(process.env,{
   STONEFISH_V65_AGE_ADMISSION:'0',
   STONEFISH_V65_PASSER_EXT:'0',STONEFISH_V65_LMR_GUARD:'0',
   STONEFISH_V64_TT_MIB:'2',STONEFISH_V64_EVAL_MIB:'1',
+  STONEFISH_V65_PICK_ONEPASS:'0',
   ...variants[variant]
 });
 // Layout reads the capacity knobs at module import, not build time.
