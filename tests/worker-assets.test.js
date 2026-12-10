@@ -19,9 +19,10 @@ test('all classic worker dependencies execute as one payload without network imp
   for(const name of Object.keys(manifest)){
     const {context}=boot(buildWorkerBundle(name),name);
     if(name==='test-worker.js'){
-      assert.equal(vm.runInContext('Object.keys(workerModels).length',context),14);
+      assert.equal(vm.runInContext('Object.keys(workerModels).length',context),15);
       assert.equal(vm.runInContext('Object.values(workerModels).every(f=>typeof f==="function")',context),true);
       assert.equal(vm.runInContext('typeof getStonefishV63Move',context),'function');
+      assert.equal(vm.runInContext('typeof getStonefishV64Move',context),'function');
       const result=await vm.runInContext('playTestGame("v1","v2",12,0)',context);
       assert.ok(['white','black','draw'].includes(result.outcome));
     }else{

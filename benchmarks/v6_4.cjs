@@ -147,6 +147,16 @@ function runFixedDepthSpeedProbe(source) {
     v64TotalMs += dt4;
     v63TotalNodes += n3;
     v64TotalNodes += n4;
+    console.log(JSON.stringify({
+      type: 'fixed-depth-fen',
+      fen,
+      v63Ms: Number(dt3.toFixed(2)),
+      v64Ms: Number(dt4.toFixed(2)),
+      v63Nodes: n3,
+      v64Nodes: n4,
+      v63Nps: Math.round((n3 / Math.max(0.001, dt3)) * 1000),
+      v64Nps: Math.round((n4 / Math.max(0.001, dt4)) * 1000)
+    }));
   }
 
   console.log(JSON.stringify({
@@ -180,6 +190,7 @@ async function run() {
 
   const source = readBundle();
   runFixedDepthSpeedProbe(source);
+  if (mode === 'fixed-depth-speed') return;
 
   const suite = ids.length
     ? games.filter(g => ids.includes(g.id))

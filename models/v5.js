@@ -12,6 +12,7 @@
 // - conversion pressure against repetition and the 50-move rule.
 
 const STONEFISH_V5_MATE = 10000000;
+if (typeof globalThis !== 'undefined') globalThis.STONEFISH_V5_MATE = STONEFISH_V5_MATE;
 const STONEFISH_V5_PIECE = [0, 100, 320, 335, 510, 930, 0];
 const STONEFISH_V5_CACHE = new Map();
 const STONEFISH_V5_CACHE_LIMIT = 50000;

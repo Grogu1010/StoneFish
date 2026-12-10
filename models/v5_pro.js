@@ -10,7 +10,8 @@
 //
 // Search results come from normal legal play only. No benchmark-specific result logic lives here.
 
-const STONEFISH_V5_PRO_MATE = STONEFISH_V5_MATE * 2;
+const STONEFISH_V5_PRO_MATE = (typeof STONEFISH_V5_MATE !== 'undefined' ? STONEFISH_V5_MATE : 10000000) * 2;
+if (typeof globalThis !== 'undefined') globalThis.STONEFISH_V5_PRO_MATE = STONEFISH_V5_PRO_MATE;
 const STONEFISH_V5_PRO_ROOT_CANDIDATES = 8;
 const STONEFISH_V5_PRO_BRANCH = [0, 8, 8, 10, 12];
 const STONEFISH_V5_PRO_DIRS_BISHOP = [[1,1],[1,-1],[-1,1],[-1,-1]];

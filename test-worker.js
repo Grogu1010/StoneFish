@@ -2,7 +2,7 @@
 // same dependencies in one response, avoiding worker import network failures.
 if (!globalThis.__stonefishBundledWorker) {
   const suffix = self.location && self.location.search ? self.location.search : '';
-  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js"];
+  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js","models/v6_4.js"];
   for (const asset of assets) importScripts('./'+asset+suffix);
 }
 // END WORKER IMPORTS
@@ -21,7 +21,8 @@ const workerModels = {
   v61: getStonefishV61Move,
   v62: getStonefishV62Move,
   v62zero: getStonefishV62ZeroMove,
-  v63: getStonefishV63Move
+  v63: getStonefishV63Move,
+  v64: getStonefishV64Move
 };
 
 function seededRandom(seed) {
@@ -158,9 +159,12 @@ async function runMatch(data) {
     );
     self.postMessage({ jobId, result });
   } catch (error) {
+    const msg = error instanceof Error
+      ? (error.stack && error.stack.includes(error.message) ? error.stack : `${error.message}${error.stack ? `\n${error.stack}` : ''}`)
+      : String(error);
     self.postMessage({
       jobId,
-      error: error instanceof Error ? error.stack || error.message : String(error)
+      error: msg
     });
   }
 }

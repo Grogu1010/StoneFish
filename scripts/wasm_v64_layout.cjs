@@ -113,12 +113,13 @@ const M = {
   EVAL_CACHE_MASK: 65535,
   evalCache: 0x120000,      // 65536 * 16 = 1,048,576B -> 0x220000
 
-  // v6.4 Inline 2-Way Bucketed 24B TT (65,536 buckets * 48B = 3,145,728B -> 0x520000)
-  // Slot layout (24B): key64(+0), move32(+8), score16(+12), staticEval16(+14), depth8(+16), flag8(+17), age16(+18)
+  // v6.4 Inline 2-Way Bucketed 16B TT (65,536 buckets * 32B = 2,097,152B -> 0x420000)
+  // Bucket = 32B aligned (two 16B slots inside one cache line).
+  // Slot layout (16B): tag32(+0, hi32 of hash), move32(+4), score16(+8), staticEval16(+10), depth8(+12), flag8(+13), age16(+14)
   TT_BUCKETS: 65536,
   TT_BUCKET_MASK: 65535,
-  TT_SIZE: 131072,          // total 24B slots
-  ttTable: 0x220000,        // 0x220000..0x520000
+  TT_SIZE: 131072,          // total 16B slots
+  ttTable: 0x220000,        // 0x220000..0x420000
 
   // WASM-initialized static bitboard & Fancy Magic Bitboard tables (>= 0x520000)
   MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B
@@ -161,8 +162,7 @@ const h = {
   addr2: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(1))),
   addr1: (base, idx) => d.addNoWrap(d.i32(base), idx),
   addr16: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(4))),
-  addr24: (base, idx) => d.addNoWrap(d.i32(base), d.shl(d.add(d.shl(idx, d.i32(1)), idx), d.i32(3))),
-  ttBucketPtr: (bucket) => d.addNoWrap(d.i32(M.ttTable), d.shl(d.add(d.shl(bucket, d.i32(1)), bucket), d.i32(4))),
+  ttBucketPtr: (bucket) => d.addNoWrap(d.i32(M.ttTable), d.shl(bucket, d.i32(5))),
 
   getBoard: (sq) => d.ld8s(d.addNoWrap(d.i32(M.board), sq), 0),
   setBoard: (sq, v) => d.st8(d.addNoWrap(d.i32(M.board), sq), v, 0),

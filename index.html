@@ -170,6 +170,7 @@
           <details class="developer-menu">
             <summary>Developer menu</summary>
             <div class="developer-panel">
+              <button id="play-dev-v64" class="secondary-button" type="button">Play Stonefish_v6.4 (Dev only)</button>
               <p class="developer-note">Select any 2 or more models. The total game count is split as evenly as possible across every selected matchup, with colours balanced within each pairing.</p>
 
               <div id="test-models" class="model-checklist">
@@ -183,10 +184,11 @@
                 <label><input type="checkbox" name="test-model" value="v55" /> Stonefish_v5.5</label>
                 <label><input type="checkbox" name="test-model" value="v55artemis" /> Stonefish_v5.5 Artemis</label>
                 <label><input type="checkbox" name="test-model" value="v6" /> Stonefish_v6</label>
-                <label><input type="checkbox" name="test-model" value="v61" checked /> Stonefish_v6.1</label>
-                <label><input type="checkbox" name="test-model" value="v62" checked /> Stonefish_v6.2</label>
-                <label><input type="checkbox" name="test-model" value="v62zero" checked /> Stonefish_v6.2 Zero</label>
+                <label><input type="checkbox" name="test-model" value="v61" /> Stonefish_v6.1</label>
+                <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
+                <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
                 <label><input type="checkbox" name="test-model" value="v63" checked /> Stonefish_v6.3</label>
+                <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
               </div>
 
               <div class="test-controls">
@@ -359,6 +361,7 @@ console.log(reply.move.uci);</code></pre>
   <script src="models/v6_2.js"></script>
   <script src="models/v6_2_zero.js"></script>
   <script src="models/v6_3.js"></script>
+  <script src="models/v6_4.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

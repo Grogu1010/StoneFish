@@ -14,6 +14,7 @@ const watchBlackSelect = document.getElementById('watch-black');
 const watchButton = document.getElementById('watch-game');
 const testCountInput = document.getElementById('test-count');
 const runTestButton = document.getElementById('run-test');
+const playDevV64Button = document.getElementById('play-dev-v64');
 const testResults = document.getElementById('test-results');
 const testModelCheckboxes = [...document.querySelectorAll('input[name="test-model"]')];
 
@@ -41,43 +42,65 @@ const v45Logic = [
   'Keep tightening named mating nets such as ladder, triangle, back-rank, smothered, Arabian, kill-box, and Boden patterns'
 ];
 
+function resolveModelMove(fnName) {
+  return function(game, opts) {
+    const fn = (typeof globalThis !== 'undefined' && typeof globalThis[fnName] === 'function')
+      ? globalThis[fnName]
+      : (typeof window !== 'undefined' && typeof window[fnName] === 'function')
+        ? window[fnName]
+        : null;
+    if (fn) return fn(game, opts);
+    console.warn('Model function not ready or undefined: ' + fnName);
+    return null;
+  };
+}
+
 const models = {
-  v1: { name: 'Stonefish_v1', trait: 'Random-move engine', subtitle: 'It sees every legal move and picks one completely at random.', logic: ['Find every legal move', 'Pick one at random', 'Play it'], getMove: getStonefishMove },
-  v2: { name: 'Stonefish_v2', trait: 'One-ply defensive engine', subtitle: 'Takes mate in one, avoids giving mate in one, then minimises the biggest capture available to the opponent next move.', logic: ['Take mate in 1', 'Avoid allowing mate in 1', 'Minimise the opponent’s biggest next capture'], getMove: getStonefishV2Move },
-  v3: { name: 'Stonefish_v3', trait: 'Three-ply material engine', subtitle: 'Scores material across its move, the opponent’s best reply, and its own best response. Bishops are worth 3.1.', logic: ['Take mate in 1', 'Avoid opponent mate in 1 whenever possible', 'Maximise the worst three-ply material trade'], getMove: getStonefishV3Move },
-  v4: { name: 'Stonefish_v4', trait: 'Same-depth positional engine', subtitle: 'Stonefish_v3 material logic plus the tested same-depth v4 development, safety, mobility, repetition, and positional filters.', logic: v4Logic, getMove: getStonefishV4Move },
-  v45: { name: 'Stonefish_v4.5', trait: 'Knowledge-layer engine', subtitle: 'Stonefish_v4 plus weighted openings, forced-mate patterns, and inverse opponent-restriction filters.', logic: v45Logic, getMove: getStonefishV45Move }
+  v1: { name: 'Stonefish_v1', trait: 'Random-move engine', subtitle: 'It sees every legal move and picks one completely at random.', logic: ['Find every legal move', 'Pick one at random', 'Play it'], getMove: resolveModelMove('getStonefishMove') },
+  v2: { name: 'Stonefish_v2', trait: 'One-ply defensive engine', subtitle: 'Takes mate in one, avoids giving mate in one, then minimises the biggest capture available to the opponent next move.', logic: ['Take mate in 1', 'Avoid allowing mate in 1', 'Minimise the opponent’s biggest next capture'], getMove: resolveModelMove('getStonefishV2Move') },
+  v3: { name: 'Stonefish_v3', trait: 'Three-ply material engine', subtitle: 'Scores material across its move, the opponent’s best reply, and its own best response. Bishops are worth 3.1.', logic: ['Take mate in 1', 'Avoid opponent mate in 1 whenever possible', 'Maximise the worst three-ply material trade'], getMove: resolveModelMove('getStonefishV3Move') },
+  v4: { name: 'Stonefish_v4', trait: 'Same-depth positional engine', subtitle: 'Stonefish_v3 material logic plus the tested same-depth v4 development, safety, mobility, repetition, and positional filters.', logic: v4Logic, getMove: resolveModelMove('getStonefishV4Move') },
+  v45: { name: 'Stonefish_v4.5', trait: 'Knowledge-layer engine', subtitle: 'Stonefish_v4 plus weighted openings, forced-mate patterns, and inverse opponent-restriction filters.', logic: v45Logic, getMove: resolveModelMove('getStonefishV45Move') }
 };
 
 function ensureLatestModelsRegistered() {
-  if (!models.v63 && typeof getStonefishV63Move === 'function') {
+  if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
       trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',
       subtitle: 'The flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
       logic: ['Search with the Stonefish evaluator', 'Verify the leading move as depth increases', 'Solve basic endgames exactly'],
-      getMove: sfGetV63Move
+      getMove: (game, opts) => (typeof sfGetV63Move === 'function' ? sfGetV63Move(game, opts) : resolveModelMove('getStonefishV63Move')(game, opts))
     };
   }
-  if (!models.v61 && typeof getStonefishV61Move === 'function') {
+  if (!models.v64) {
+    models.v64 = {
+      name: 'Stonefish_v6.4',
+      trait: 'Developer WebAssembly search · Inline 24B TT',
+      subtitle: 'Experimental developer engine with compact WebAssembly search, 2-way transposition table, correction history, and ARMX 1.5 Ultra.',
+      logic: ['Search faster with compact WebAssembly and inline 2-way TT', 'Refine evaluation with correction and capture history', 'Control search depth and time with ARMX 1.5 Ultra'],
+      getMove: resolveModelMove('getStonefishV64Move')
+    };
+  }
+  if (!models.v61) {
     models.v61 = {
       name: 'Stonefish_v6.1',
       trait: 'Optimized deep search · ARMX 1.1',
       subtitle: 'Reference comparison model for Stonefish_v6.2.',
       logic: ['v6 evaluation and deep PVS search', 'ARMX 1.1 opponent adaptation', 'Optimized evaluation caching and root-history lookup'],
-      getMove: getStonefishV61Move
+      getMove: resolveModelMove('getStonefishV61Move')
     };
   }
-  if (!models.v62 && typeof getStonefishV62Move === 'function') {
+  if (!models.v62) {
     models.v62 = {
       name: 'Stonefish_v6.2',
       trait: 'Premier WebAssembly search · ARMX 1.5',
       subtitle: 'The previous Stonefish release combining WebAssembly search with ARMX 1.5.',
       logic: ['WebAssembly PVS search', 'ARMX 1.5 adaptive search planning', 'Exact evaluation caching and indexed root-history lookup'],
-      getMove: getStonefishV62Move
+      getMove: resolveModelMove('getStonefishV62Move')
     };
   }
-  if (!models.v62zero && typeof getStonefishV62ZeroMove === 'function') {
+  if (!models.v62zero) {
     models.v62zero = {
       name: 'Stonefish_v6.2 Zero',
       trait: 'Position recovery · WebAssembly',
@@ -87,7 +110,7 @@ function ensureLatestModelsRegistered() {
         'Recognise exact draws and basic endgames',
         'Search deeper under pressure and compare the opponent’s strongest replies'
       ],
-      getMove: getStonefishV62ZeroMove
+      getMove: resolveModelMove('getStonefishV62ZeroMove')
     };
   }
 }
@@ -316,7 +339,9 @@ async function playWatchMove() {
 function percent(value, total) { return total ? `${((value / total) * 100).toFixed(1)}%` : '0.0%'; }
 function modelDisplayName(key) { ensureLatestModelsRegistered(); return models[key]?.name || `Unavailable model (${String(key ?? 'missing key')})`; }
 function pairKey(a, b) { return [a, b].sort().join('::'); }
-function getSelectedTestModels() { return testModelCheckboxes.filter(box => box.checked).map(box => box.value); }
+function getSelectedTestModels() {
+  return Array.from(document.querySelectorAll('#test-models input[name="test-model"]:checked')).map(box => box.value);
+}
 
 function createStats(selectedKeys) {
   const overall = {}, matchups = {};
@@ -361,8 +386,9 @@ function renderRoundRobin(stats, selectedKeys, completed, total, done = false) {
 
 function setTestControlsDisabled(disabled) {
   runTestButton.disabled = disabled; modelSelect.disabled = disabled; testCountInput.disabled = disabled; watchButton.disabled = disabled; newGameButton.disabled = disabled;
+  if (playDevV64Button) playDevV64Button.disabled = disabled;
   setWatchSelectsDisabled(disabled || watchMode);
-  testModelCheckboxes.forEach(box => { box.disabled = disabled; });
+  document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => { box.disabled = disabled; });
 }
 function getTestWorker() { if (!testWorker) testWorker = new Worker(`test-worker.js?v=${Date.now()}`); return testWorker; }
 function runWorkerGame(worker, job, onProgress = null) {
@@ -425,6 +451,18 @@ if (watchBlackSelect) watchBlackSelect.addEventListener('change', updateWatchBut
 newGameButton.addEventListener('click', () => resetGame());
 watchButton.addEventListener('click', startWatching);
 runTestButton.addEventListener('click', runRoundRobinTest);
+if (playDevV64Button) {
+  playDevV64Button.addEventListener('click', () => {
+    if (testing) return;
+    ensureLatestModelsRegistered();
+    if (!models.v64) return;
+    stopWatching();
+    selectedModel = 'v64';
+    if (modelSelect) modelSelect.selectedIndex = -1;
+    updateModelUI();
+    resetGame();
+  });
+}
 
 // Initial rendering is deferred until all model registrations and UI patches load.
 
@@ -568,7 +606,7 @@ models.v5 = {
   trait: 'Unified points engine',
   subtitle: 'A new architecture: every legal move competes on one combined tactical, positional, knowledge, inverse-pressure, and conversion score.',
   logic: v5Logic,
-  getMove: getStonefishV5Move
+  getMove: resolveModelMove('getStonefishV5Move')
 };
 
 // --- Stonefish_v5_pro_ui.js ---
@@ -587,7 +625,7 @@ models.v5pro = {
   trait: 'Adaptive five-ply points engine',
   subtitle: 'Stonefish_v5’s unified scoring upgraded with adaptive context, threat geometry, conversion intelligence, and a selective five-ply search.',
   logic: v5ProLogic,
-  getMove: getStonefishV5ProMove
+  getMove: resolveModelMove('getStonefishV5ProMove')
 };
 
 // --- Stonefish_v5_5_ui.js ---
@@ -604,7 +642,7 @@ models.v55 = {
     'Use Refutation Guard to verify dangerous legal replies outside the normal reply beam',
     'Learn opponent reply preferences during the current game with bounded ARMX adjustments'
   ],
-  getMove: getStonefishV55Move
+  getMove: resolveModelMove('getStonefishV55Move')
 };
 
 // --- Stonefish_v5_5_artemis_ui.js ---
@@ -622,7 +660,7 @@ models.v55artemis = {
     'Never override mate-scale truth or large native score gaps',
     'Reset all opponent notes every game'
   ],
-  getMove: getStonefishV55ArtemisMove
+  getMove: resolveModelMove('getStonefishV55ArtemisMove')
 };
 
 models.v6 = {
@@ -637,7 +675,7 @@ models.v6 = {
     'Avoid equal piece trades when down in material and verify close finalists with bounded deep re-search',
     'Convert won endgames (K+Q, K+R, K+B+N) with box restriction, opposition, and stalemate avoidance'
   ],
-  getMove: getStonefishV6Move
+  getMove: resolveModelMove('getStonefishV6Move')
 };
 
 models.v61 = {
@@ -651,7 +689,7 @@ models.v61 = {
     'Expose cache telemetry for maximum execution speed and search efficiency',
     'Reference comparison model for measuring the v6.2 release'
   ],
-  getMove: getStonefishV61Move
+  getMove: resolveModelMove('getStonefishV61Move')
 };
 
 models.v62 = {
@@ -665,7 +703,7 @@ models.v62 = {
     'Expose cache telemetry for maximum execution speed and search efficiency',
     'Deep positional search with WebAssembly execution'
   ],
-  getMove: getStonefishV62Move
+  getMove: resolveModelMove('getStonefishV62Move')
 };
 
 selectedModel = 'v63';
@@ -1081,11 +1119,11 @@ function sfEnsureEvalWorker() {
 }
 
 async function sfGetV63Move(targetGame) {
-  if (targetGame !== game) return getStonefishV63Move(targetGame);
+  if (targetGame !== game) return typeof getStonefishV63Move === 'function' ? getStonefishV63Move(targetGame) : null;
   const key = sfEvalPositionKey();
   const result = await sfRequestFullEval(key, targetGame.fen());
   if (targetGame !== game || sfEvalPositionKey() !== key) return null;
-  if (!result) return getStonefishV63Move(targetGame);
+  if (!result) return typeof getStonefishV63Move === 'function' ? getStonefishV63Move(targetGame) : null;
   const uci = result.bestMove;
   return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] } : null;
 }

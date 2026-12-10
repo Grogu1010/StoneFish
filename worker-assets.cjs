@@ -22,7 +22,8 @@ const manifest=Object.freeze({
   "ARMX/ARMX_1_5_Ultra.js",
   "models/v6_2.js",
   "models/v6_2_zero.js",
-  "models/v6_3.js"
+  "models/v6_3.js",
+  "models/v6_4.js"
 ]),
   'eval-worker.js':Object.freeze([
   "StonefishChess.js",

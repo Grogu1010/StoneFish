@@ -1118,7 +1118,7 @@ function addEvalFuncs(b) {
     ['passers', T_I64], ['side', T_I32], ['defenderKing', T_I32], ['defenderPieces', T_I64]
   ], T_I32, [
     ['sq', T_I32], ['file', T_I32], ['rank', T_I32], ['advance', T_I32],
-    ['defenderRank', T_I32], ['defenderFile', T_I32], ['stepRank', T_I32], ['step', T_I32],
+    ['defenderRank', T_I32], ['defenderFile', T_I32], ['promoRank', T_I32], ['promoSteps', T_I32],
     ['fileDist', T_I32], ['tempo', T_I32], ['reachable', T_I32], ['score', T_I32], ['stop', T_I32],
     ['remaining', T_I64], ['lane', T_I64], ['occupied', T_I64], ['nearby', T_I64]
   ], () => d.seq(
@@ -1126,7 +1126,8 @@ function addEvalFuncs(b) {
     d.set('occupied', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
     d.set('defenderFile', d.and(d.get('defenderKing'), d.i32(7))),
     d.set('defenderRank', d.shru(d.get('defenderKing'), d.i32(3))),
-    d.set('tempo', d.add(d.i32(1), d.eq(d.gget('side'), d.neg(d.get('side'))))),
+    d.set('promoRank', d.ifVal(d.gt(d.get('side'), d.i32(0)), T_I32, d.i32(7), d.i32(0))),
+    d.set('tempo', d.eq(d.gget('side'), d.neg(d.get('side')))),
     d.set('remaining', d.get('passers')),
     d.while_(d.eqz(d.i64_eqz(d.get('remaining'))),
       h.popLsb('remaining', 'sq'),
@@ -1143,16 +1144,11 @@ function addEvalFuncs(b) {
         d.if_(d.i64_eqz(d.i64_and(d.get('occupied'), d.get('lane'))), [
           d.set('score', d.add(d.get('score'), d.mul(d.get('advance'), d.i32(10)))),
           d.set('fileDist', d.abs32(d.sub(d.get('defenderFile'), d.get('file')))),
-          d.set('reachable', d.i32(0)),
-          d.set('stepRank', d.add(d.get('rank'), d.get('side'))),
-          d.set('step', d.get('tempo')),
-          d.while_(d.and(d.ge(d.get('stepRank'), d.i32(0)), d.le(d.get('stepRank'), d.i32(7))),
-            d.if_(d.le(d.max32(d.get('fileDist'), d.abs32(d.sub(d.get('defenderRank'), d.get('stepRank')))), d.get('step')), [
-              d.set('reachable', d.i32(1))
-            ]),
-            d.set('stepRank', d.add(d.get('stepRank'), d.get('side'))),
-            d.set('step', d.add(d.get('step'), d.i32(1)))
-          ),
+          d.set('promoSteps', d.abs32(d.sub(d.get('promoRank'), d.get('rank')))),
+          d.set('reachable', d.le(
+            d.max32(d.get('fileDist'), d.abs32(d.sub(d.get('defenderRank'), d.get('promoRank')))),
+            d.add(d.get('promoSteps'), d.get('tempo'))
+          )),
           d.if_(d.eqz(d.get('reachable')), [
             d.set('score', d.add(d.get('score'), d.mul(d.get('advance'),
               d.ifVal(d.i64_eqz(d.get('defenderPieces')), T_I32, d.i32(35), d.i32(14)))))
@@ -1231,10 +1227,10 @@ function addEvalFuncs(b) {
     ['wBSq', T_I32], ['bBSq', T_I32], ['bColor', T_I32], ['defKf', T_I32], ['defKr', T_I32],
     ['wmc', T_I32], ['bmc', T_I32], ['pIdx', T_I32],
     ['wFiles', T_I32], ['bFiles', T_I32], ['rawDiff', T_I32], ['tradedPhase', T_I32], ['adj', T_I32],
-    ['clampedPhase', T_I32], ['tempo', T_I32], ['ocb', T_I32],
+    ['clampedPhase', T_I32], ['tempo', T_I32], ['ocb', T_I32], ['sc', T_I32],
     ['wPawnsL', T_I64], ['bPawnsL', T_I64], ['wQueensL', T_I64], ['bQueensL', T_I64],
     ['wPawnAtk', T_I64], ['bPawnAtk', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
-    ['scaleF', T_F64], ['tapered', T_I32]
+    ['tapered', T_I32]
   ], () => d.seq(
     d.if_(d.gget('evalCacheEnabled'), [
       d.gset('evalCacheMisses', d.add(d.gget('evalCacheMisses'), d.i32(1)))
@@ -1300,13 +1296,15 @@ function addEvalFuncs(b) {
     d.set('wPassHi', h.ld64A(M.pawnTTWPass, d.get('pIdx'))),
     d.set('bPassHi', h.ld64A(M.pawnTTBPass, d.get('pIdx'))),
 
-    // Unconditional passer race pressure (v6.4)
+    // Passed king race (always) + passer race pressure (endgame/late middlegame)
     d.if_(d.eqz(d.i64_eqz(d.i64_or(d.get('wPassHi'), d.get('bPassHi')))), [
       d.set('eg', d.add(d.get('eg'), d.call('evaluatePassedKingRace', d.get('wPassHi'), d.get('bPassHi')))),
-      d.set('eg', d.add(d.get('eg'), d.sub(
-        d.call('passerRacePressure', d.get('wPassHi'), d.i32(1), d.gget('bk'), d.gget('bNonPawn')),
-        d.call('passerRacePressure', d.get('bPassHi'), d.i32(-1), d.gget('wk'), d.gget('wNonPawn'))
-      )))
+      d.if_(d.le(d.get('phase'), d.i32(10)), [
+        d.set('eg', d.add(d.get('eg'), d.sub(
+          d.call('passerRacePressure', d.get('wPassHi'), d.i32(1), d.gget('bk'), d.gget('bNonPawn')),
+          d.call('passerRacePressure', d.get('bPassHi'), d.i32(-1), d.gget('wk'), d.gget('wNonPawn'))
+        )))
+      ])
     ]),
 
     // Bishop pair
@@ -1338,18 +1336,18 @@ function addEvalFuncs(b) {
       d.set('mg', d.add(d.get('mg'), d.call('evaluateSpaceAndLevers', d.get('wPawnAtk'), d.get('bPawnAtk'))))
     ]),
 
-    // Trade discipline
+    // Trade discipline (integer math matching computeLazyEval)
     d.set('rawDiff', d.sub(d.get('wRaw'), d.get('bRaw'))),
     d.set('tradedPhase', d.sub(d.i32(24), d.min32(d.i32(24), d.add(d.get('wPhase'), d.get('bPhase'))))),
     d.if_(d.ge(d.get('rawDiff'), d.i32(120)), [
-      d.set('scaleF', d.f64_min(d.f64(2.2), d.f64_div(d.f64_from_i32(d.sub(d.get('rawDiff'), d.i32(60))), d.f64(180)))),
-      d.set('adj', mathRoundF64ToI32(d.f64_mul(d.f64_mul(d.f64_from_i32(d.get('tradedPhase')), d.get('scaleF')), d.f64(2.6)))),
+      d.set('sc', d.min32(d.sub(d.get('rawDiff'), d.i32(60)), d.i32(396))),
+      d.set('adj', d.div(d.add(d.mul(d.mul(d.get('tradedPhase'), d.get('sc')), d.i32(26)), d.i32(900)), d.i32(1800))),
       d.set('mg', d.add(d.get('mg'), d.get('adj'))),
       d.set('eg', d.add(d.get('eg'), d.get('adj')))
     ], [
       d.if_(d.le(d.get('rawDiff'), d.i32(-120)), [
-        d.set('scaleF', d.f64_min(d.f64(2.2), d.f64_div(d.f64_from_i32(d.sub(d.neg(d.get('rawDiff')), d.i32(60))), d.f64(180)))),
-        d.set('adj', mathRoundF64ToI32(d.f64_mul(d.f64_mul(d.f64_from_i32(d.get('tradedPhase')), d.get('scaleF')), d.f64(2.8)))),
+        d.set('sc', d.min32(d.sub(d.neg(d.get('rawDiff')), d.i32(60)), d.i32(396))),
+        d.set('adj', d.div(d.add(d.mul(d.mul(d.get('tradedPhase'), d.get('sc')), d.i32(28)), d.i32(900)), d.i32(1800))),
         d.set('mg', d.sub(d.get('mg'), d.get('adj'))),
         d.set('eg', d.sub(d.get('eg'), d.get('adj')))
       ])

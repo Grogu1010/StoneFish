@@ -5,6 +5,8 @@
 // eligibility changes. The hot path deliberately avoids global per-node hash
 // lookups; it only reuses work while the exact current board is unchanged.
 
+
+
 // fastPositionKey() is already required by the higher models. Cache the exact
 // original string until make/undo instead of rebuilding its 64-square payload.
 const stonefishRuntimeBasePositionKey = Chess.prototype.fastPositionKey;
@@ -644,20 +646,33 @@ function stonefishV55SearchWidth(game, depth, legal, enemyPassers = null) {
   return Math.min(width, legal.length);
 }
 
+const SF55_MATE = typeof STONEFISH_V5_PRO_MATE !== 'undefined'
+  ? STONEFISH_V5_PRO_MATE
+  : (typeof globalThis !== 'undefined' && typeof globalThis.STONEFISH_V5_PRO_MATE !== 'undefined'
+      ? globalThis.STONEFISH_V5_PRO_MATE
+      : (typeof STONEFISH_V5_MATE !== 'undefined'
+          ? STONEFISH_V5_MATE * 2
+          : (typeof globalThis !== 'undefined' && typeof globalThis.STONEFISH_V5_MATE !== 'undefined'
+              ? globalThis.STONEFISH_V5_MATE * 2
+              : 20000000)));
+if (typeof globalThis !== 'undefined' && typeof globalThis.STONEFISH_V5_PRO_MATE === 'undefined') {
+  globalThis.STONEFISH_V5_PRO_MATE = SF55_MATE;
+}
+
 function stonefishV55Terminal(game, perspective, plyFromRoot, legal) {
   if (legal.length) return null;
   if (!game.in_check()) return 0;
   return game.side === perspective
-    ? -STONEFISH_V5_PRO_MATE + plyFromRoot
-    : STONEFISH_V5_PRO_MATE - plyFromRoot;
+    ? -SF55_MATE + plyFromRoot
+    : SF55_MATE - plyFromRoot;
 }
 
 function stonefishV55Leaf(game, perspective, alpha, beta, plyFromRoot) {
   if (game.in_check()) {
     const legal = game.fastMoves();
     if (!legal.length) return game.side === perspective
-      ? -STONEFISH_V5_PRO_MATE + plyFromRoot
-      : STONEFISH_V5_PRO_MATE - plyFromRoot;
+      ? -SF55_MATE + plyFromRoot
+      : SF55_MATE - plyFromRoot;
     return stonefishV55CheckedLeaf(game, perspective, alpha, beta, legal, plyFromRoot);
   }
   if (!game.fastHasLegalMove()) return 0;
@@ -749,8 +764,8 @@ function stonefishV55CheckedLeaf(game, perspective, alpha, beta, legal, plyFromR
     if (!game.fastHasLegalMove()) {
       value = game.in_check()
         ? (game.side === perspective
-          ? -STONEFISH_V5_PRO_MATE + plyFromRoot + 1
-          : STONEFISH_V5_PRO_MATE - plyFromRoot - 1)
+          ? -SF55_MATE + plyFromRoot + 1
+          : SF55_MATE - plyFromRoot - 1)
         : 0;
     } else {
       value = stonefishV5ProLeaf(game, perspective);
@@ -887,7 +902,7 @@ function stonefishV55FivePlyWindowScore(game, raw, perspective, alpha, beta, inj
   try {
     game.fastApply(raw);
     const legal = game.fastMoves();
-    if (!legal.length) return game.in_check() ? STONEFISH_V5_PRO_MATE - 1 : 0;
+    if (!legal.length) return game.in_check() ? SF55_MATE - 1 : 0;
     return stonefishV55Minimax(game, 4, perspective, alpha, beta, 1, injectedReply);
   } finally {
     while (game.historyStack.length > historyDepth) game.fastUndo();
@@ -899,14 +914,14 @@ function stonefishV55FivePlyScore(game, raw, perspective, injectedReply = null) 
     game,
     raw,
     perspective,
-    -STONEFISH_V5_PRO_MATE,
-    STONEFISH_V5_PRO_MATE,
+    -SF55_MATE,
+    SF55_MATE,
     injectedReply
   );
 }
 
 function stonefishV55RecomputeFinalScore(entry) {
-  if (Math.abs(entry.deep) >= STONEFISH_V5_PRO_MATE * 0.9) return entry.deep;
+  if (Math.abs(entry.deep) >= SF55_MATE * 0.9) return entry.deep;
   const selective = entry.deep * 1.28 + entry.preliminary * 0.46;
   const heritageFloor = entry.heritageMatch
     ? entry.preliminary * STONEFISH_V5_PRO_HERITAGE_FLOOR
@@ -1049,7 +1064,7 @@ function stonefishV55FastScoutScore(game, raw, bookMove, heritageMove, perspecti
 
   try {
     game.fastApply(raw);
-    if (givesCheck && game.fastMoves().length === 0) return STONEFISH_V5_PRO_MATE * 4;
+    if (givesCheck && game.fastMoves().length === 0) return SF55_MATE * 4;
 
     const enemyThreat = stonefishV5EnemyPasserThreat(game, perspective);
     if (enemyThreat >= 300) score -= enemyThreat * 9;
@@ -1164,8 +1179,8 @@ function stonefishV55RootProbeThreshold(entry, secondScore) {
     ? entry.preliminary * STONEFISH_V5_PRO_HERITAGE_FLOOR
     : -Infinity;
   if (heritageFloor >= secondScore - 1e-9) return null;
-  if (secondScore <= -STONEFISH_V5_PRO_MATE * 0.9) return null;
-  if (secondScore >= STONEFISH_V5_PRO_MATE * 0.9) return secondScore;
+  if (secondScore <= -SF55_MATE * 0.9) return null;
+  if (secondScore >= SF55_MATE * 0.9) return secondScore;
   return (secondScore - entry.preliminary * 0.46) / 1.28;
 }
 
@@ -1212,8 +1227,8 @@ function stonefishV55FinishCandidates(game, ranked) {
       let needsFullSearch = threshold === null;
 
       if (!needsFullSearch) {
-        const alpha = Math.max(-STONEFISH_V5_PRO_MATE, threshold);
-        const beta = Math.min(STONEFISH_V5_PRO_MATE, alpha + STONEFISH_V5_5_SEARCH.pvsEpsilon);
+        const alpha = Math.max(-SF55_MATE, threshold);
+        const beta = Math.min(SF55_MATE, alpha + STONEFISH_V5_5_SEARCH.pvsEpsilon);
         const probe = stonefishV55FivePlyWindowScore(game, entry.raw, perspective, alpha, beta, null);
         entry.rootProbeBound = probe;
         if (probe > alpha + STONEFISH_V5_5_SEARCH.pvsEpsilon * 0.5) {
@@ -1576,7 +1591,7 @@ stonefishV55FastScoutScore = function(game, raw, bookMove, heritageMove, perspec
     const givesCheck = game.in_check();
     if (givesCheck) {
       score += 900;
-      if (!game.fastHasLegalMove()) return STONEFISH_V5_PRO_MATE * 4;
+      if (!game.fastHasLegalMove()) return SF55_MATE * 4;
     }
 
     const enemyThreat = stonefishV5EnemyPasserThreat(game, perspective);
@@ -1597,7 +1612,7 @@ stonefishV55FastScoutScore = function(game, raw, bookMove, heritageMove, perspec
 // the unchanged default budget.
 const SF55C = {
   maxDepth: 4, nodes: 1200, multiPV: 3, qDepth: 5,
-  piece: [0, 100, 325, 335, 510, 975, 0], mate: STONEFISH_V5_PRO_MATE,
+  piece: [0, 100, 325, 335, 510, 975, 0], mate: SF55_MATE,
 };
 const SF55C_PST = Array.from({length: 7}, () => new Int16Array(64));
 const SF55C_EG = Array.from({length: 7}, () => new Int16Array(64));
@@ -2956,7 +2971,7 @@ function stonefishV55BestARMXReport(reports, provisionalReport = null) {
 
 function stonefishV55ARMXMateScale(entry) {
   if (!entry) return false;
-  const mate = typeof STONEFISH_V5_PRO_MATE === 'number' ? STONEFISH_V5_PRO_MATE : STONEFISH_V5_MATE;
+  const mate = typeof SF55_MATE === 'number' ? SF55_MATE : (typeof STONEFISH_V5_PRO_MATE === 'number' ? STONEFISH_V5_PRO_MATE : 20000000);
   return (Number.isFinite(entry.deep) && Math.abs(entry.deep) >= mate * 0.9)
     || (Number.isFinite(entry.score) && Math.abs(entry.score) >= mate * 0.9);
 }

@@ -39,7 +39,7 @@ function initV64TablesInWasmMemory(memBuffer) {
   const u8 = new Uint8Array(memBuffer);
   for (let d = 1; d < 32; d += 1) {
     for (let m = 1; m < 64; m += 1) {
-      u8[M.LMR_TABLE + ((d << 6) | m)] = (0.85 + (Math.log(d) * Math.log(m)) / 1.95) | 0;
+      u8[M.LMR_TABLE + ((d << 6) | m)] = (0.85 + (Math.log(d) * Math.log(m)) / 1.92) | 0;
     }
   }
 }
