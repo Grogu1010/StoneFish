@@ -2,13 +2,19 @@ name: Stonefish v6.4 candidate checks
 on:
   push:
     branches: [v6.4-strength-speed]
+    paths:
+      - 'models/v6_4.js'
+      - 'scripts/wasm_v64_*.cjs'
+      - 'scripts/build_v6_4.cjs'
+      - 'benchmarks/v6_4*.cjs'
+      - '.github/workflows/v6_4_candidate.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   native-and-speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,8 +29,8 @@ jobs:
           if test -f benchmarks/v6_4_tactics.cjs; then node benchmarks/v6_4_tactics.cjs; fi
       - name: Fixed-depth speed
         run: node benchmarks/v6_4.cjs --mode fixed-depth-speed
-      - name: Short paired time-handicap screen (not a strength verdict)
-        run: node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 3 --count 4 --skip-speed
+      - name: 24-game paired 3x time-handicap screen
+        run: node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 3 --count 24 --skip-speed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
