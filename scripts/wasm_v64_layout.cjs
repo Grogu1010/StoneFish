@@ -3,8 +3,13 @@
 const d = require('./wasm_dsl.cjs');
 const { T_I32, T_I64 } = d;
 
-// Linear memory offsets (96 pages = 6,291,456 bytes = 0x600000)
-const MEM_PAGES = 96;
+// Build-time TT size experiment. Leave all static and search offsets intact;
+// larger tables live beyond the existing 6 MiB image.
+const ttMiB = Number(process.env.STONEFISH_V64_TT_MIB || 2);
+if (![2, 4, 8, 16].includes(ttMiB)) throw new Error('Unsupported v6.4 TT size: ' + ttMiB);
+const ttBytes = ttMiB * 1024 * 1024;
+const ttBase = ttMiB === 2 ? 0x220000 : 0x600000;
+const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536);
 
 const M = {
   // IO & Root buffers
@@ -116,10 +121,10 @@ const M = {
   // v6.4 Inline 2-Way Bucketed 16B TT (65,536 buckets * 32B = 2,097,152B -> 0x420000)
   // Bucket = 32B aligned (two 16B slots inside one cache line).
   // Slot layout (16B): tag32(+0, hi32 of hash), move32(+4), score16(+8), staticEval16(+10), depth8(+12), flag8(+13), age16(+14)
-  TT_BUCKETS: 65536,
-  TT_BUCKET_MASK: 65535,
-  TT_SIZE: 131072,          // total 16B slots
-  ttTable: 0x220000,        // 0x220000..0x420000
+  TT_BUCKETS: ttBytes / 32,
+  TT_BUCKET_MASK: ttBytes / 32 - 1,
+  TT_SIZE: ttBytes / 16,    // total 16B slots
+  ttTable: ttBase,
 
   // WASM-initialized static bitboard & Fancy Magic Bitboard tables (>= 0x520000)
   MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B
