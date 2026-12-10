@@ -66,7 +66,7 @@ function emitTTProbe() {
   return d.seq(
     d.set('ttBucket', h.ttBucketIdx()),
     d.set('ttPtr', h.ttBucketPtr(d.get('ttBucket'))),
-    d.set('ttTag', d.wrap(d.i64_shru(d.gget('hash'), d.i64(32n)))),
+    d.set('ttTag', h.ttTag()),
     d.set('ttHit', d.i32(0)),
     d.set('flag', d.i32(0)),
     d.set('ttWord2', d.i32(0)),
@@ -183,6 +183,16 @@ function pickHighestScoreOnePass() {
 }
 
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const rule50 = process.env.STONEFISH_V65_RULE50 === '1';
+  // Keep raw static evaluation cacheable. Dampen only the search utility,
+  // starting at halfmove 41, and preserve mate-like scores.
+  if (rule50) b.addFunc('rule50Scale', [['score',T_I32],['clock',T_I32]],T_I32,[],() =>
+    d.ifVal(d.and(d.gt(d.get('clock'),d.i32(40)),d.lt(d.abs32(d.get('score')),d.i32(25000))),T_I32,
+      d.div(d.mul(d.get('score'),d.max32(d.i32(0),d.sub(d.i32(100),d.get('clock')))),d.i32(60)),
+      d.get('score')),true);
+  const rule50Value = value => rule50 ? d.call('rule50Scale',value,d.gget('halfmove')) : value;
+  const normalClock = condition => rule50 ? andThen(d.le(d.gget('halfmove'),d.i32(40)),condition) : condition;
+
   const filterChecks = process.env.STONEFISH_V64_EVASIONS === '1';
   const cacheChecks = process.env.STONEFISH_V64_CHECK_CACHE === '1';
   const checkAtPly = () => cacheChecks ? d.call('cachedCheckState',d.get('ply'))
@@ -626,7 +636,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   ], () => d.seq(
     d.set('p0', h.ttBucketPtr(d.get('ttBucket'))),
     d.set('p1', d.addNoWrap(d.get('p0'), d.i32(16))),
-    d.set('tag', d.wrap(d.i64_shru(d.gget('hash'), d.i64(32n)))),
+    d.set('tag', h.ttTag()),
     d.set('word0', d.ld32(d.get('p0'), 12)),
     d.set('word1', d.ld32(d.get('p1'), 12)),
     d.set('fl0', d.and(d.shru(d.get('word0'), d.i32(8)), d.i32(255))),
@@ -850,7 +860,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.gset('abortSearch', d.i32(1)),
       d.ret(d.get('alpha'))
     ]),
-    d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
+    d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(rule50Value(d.call('evaluate')))]),
     d.if_(drawAtPly(), [
       // Match the main search's draw utility at the quiescence horizon.
       // A draw must not become more attractive merely because depth reaches 0.
@@ -919,7 +929,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.and(d.gt(d.gget('incWPhase'), d.i32(0)), d.gt(d.gget('incBPhase'), d.i32(0))),
           d.and(d.gt(h.getPCnt(d.i32(1)), d.i32(0)), d.gt(h.getPCnt(d.i32(8)), d.i32(0)))
         )),
-        d.if_(d.and(d.get('isNotMopup'), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND))), [
+        d.if_(normalClock(d.and(d.get('isNotMopup'), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND)))), [
           d.set('lazy', d.call('computeLazyEval')),
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
@@ -938,8 +948,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         d.if_(d.eqz(d.get('usedLazy')), [d.set('rawStandPat', d.call('evaluateMiss', d.get('ePtr')))])
       ]),
       d.if_(d.eqz(d.get('usedLazy')), [
-        d.set('standPat', d.ifVal(d.lt(d.abs32(d.get('rawStandPat')), d.i32(25000)),
-          T_I32, d.add(d.get('rawStandPat'), d.get('corr')), d.get('rawStandPat')))
+        d.set('standPat', rule50Value(d.ifVal(d.lt(d.abs32(d.get('rawStandPat')), d.i32(25000)),
+          T_I32, d.add(d.get('rawStandPat'), d.get('corr')), d.get('rawStandPat'))))
       ]),
       d.if_(d.ge(d.get('standPat'), d.get('beta')), [
         d.if_(d.and(
@@ -1103,7 +1113,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.get('alpha'))
     ]),
 
-    d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
+    d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(rule50Value(d.call('evaluate')))]),
     d.if_(d.and(d.gt(d.get('ply'), d.i32(0)), drawAtPly()), [
       d.if_(d.ne(d.gget('armx11Contempt'), d.i32(0)), [
         d.ret(d.ifVal(d.eq(d.gget('side'), d.gget('rootSide')), T_I32, d.neg(d.gget('armx11Contempt')), d.gget('armx11Contempt')))
@@ -1196,7 +1206,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.and(d.gt(d.gget('incWPhase'), d.i32(0)), d.gt(d.gget('incBPhase'), d.i32(0))),
           d.and(d.gt(h.getPCnt(d.i32(1)), d.i32(0)), d.gt(h.getPCnt(d.i32(8)), d.i32(0)))
         )),
-        d.if_(d.and(d.get('isNotMopup'), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND))), [
+        d.if_(normalClock(d.and(d.get('isNotMopup'), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND)))), [
           d.set('lazy', d.call('computeLazyEval')),
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
@@ -1250,8 +1260,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ]),
 
       d.if_(d.eqz(d.get('lazyFutility')), [
-        d.set('staticEval', d.ifVal(d.lt(d.abs32(d.get('rawStaticEval')), d.i32(25000)),
-          T_I32, d.add(d.get('rawStaticEval'), d.get('corr')), d.get('rawStaticEval'))),
+        d.set('staticEval', rule50Value(d.ifVal(d.lt(d.abs32(d.get('rawStaticEval')), d.i32(25000)),
+          T_I32, d.add(d.get('rawStaticEval'), d.get('corr')), d.get('rawStaticEval')))),
         h.st32A(M.staticEvalStack, d.get('ply'), d.get('staticEval')),
         d.set('improving', d.ifVal(d.ge(d.get('ply'), d.i32(2)), T_I32,
           d.and(d.gt(h.ld32A(M.staticEvalStack, d.sub(d.get('ply'), d.i32(2))), d.i32(-INF)),
@@ -1811,7 +1821,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           T_I32, d.get('rawStaticEval'), d.i32(32767))),
 
       // Update Correction History on quiet/non-tactical bounds
-      d.if_(d.and(d.i32(correctionEnabled ? 1 : 0), d.and(
+      d.if_(d.and(normalClock(d.i32(correctionEnabled ? 1 : 0)), d.and(
         d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
         d.and(d.eqz(d.get('lazyFutility')), d.and(d.lt(d.abs32(d.get('rawStaticEval')), d.i32(25000)), d.lt(d.abs32(d.get('bestScore')), d.i32(MATE_BOUND))))
       )), [

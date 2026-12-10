@@ -64,6 +64,12 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
   const mod = new WebAssembly.Module(bytes);
   const inst = new WebAssembly.Instance(mod, {});
   const w = inst.exports;
+  if(process.env.STONEFISH_V65_RULE50==='1'){
+    for(const [score,clock,expected] of [[240,0,240],[240,40,240],[240,41,236],[240,70,120],[240,99,4],[240,100,0],[-240,70,-120],[-240,99,-4],[29000,99,29000],[-29999,99,-29999]]){
+      if(w.rule50Scale(score,clock)!==expected)throw Error('Rule50 scale mismatch '+JSON.stringify({score,clock,expected}));
+    }
+    console.log('Rule50 scaling checks passed (10 cases).');
+  }
   initV64TablesInWasmMemory(w.memory.buffer);
   const memI8 = new Int8Array(w.memory.buffer);
   const memI32 = new Int32Array(w.memory.buffer);

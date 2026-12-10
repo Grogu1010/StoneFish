@@ -195,7 +195,14 @@ const h = {
   st8A: (base, idx, v) => d.st8(h.addr1(base, idx), v, 0),
 
   hashMix32: (k, mask) => d.and(d.wrap(d.i64_xor(k, d.i64_shru(k, d.i64(32n)))), d.i32(mask)),
-  ttBucketIdx: () => d.and(d.wrap(d.i64_xor(d.gget('hash'), d.i64_shru(d.gget('hash'), d.i64(32n)))), d.i32(M.TT_BUCKET_MASK)),
+  // Raw board and repetition hashes remain invariant. Only TT search bounds
+  // receive a clock-sensitive key after 40 reversible halfmoves.
+  ttKey: () => process.env.STONEFISH_V65_RULE50 === '1'
+    ? d.ifVal(d.gt(d.gget('halfmove'),d.i32(40)),T_I64,
+      d.i64_xor(d.gget('hash'),d.i64_mul(d.ext_u(d.gget('halfmove')),d.i64(BigInt.asIntN(64,0x9e3779b97f4a7c15n)))),
+      d.gget('hash')) : d.gget('hash'),
+  ttTag: () => d.wrap(d.i64_shru(h.ttKey(),d.i64(32n))),
+  ttBucketIdx: () => d.and(d.wrap(d.i64_xor(h.ttKey(),d.i64_shru(h.ttKey(),d.i64(32n)))),d.i32(M.TT_BUCKET_MASK)),
   pawnTTIdx: () => d.and(d.wrap(d.i64_xor(d.gget('pawnHash'), d.i64_shru(d.gget('pawnHash'), d.i64(32n)))), d.i32(M.PAWN_TT_MASK)),
   evalCacheIdx: () => d.and(d.wrap(d.i64_xor(d.gget('hash'), d.i64_shru(d.gget('hash'), d.i64(32n)))), d.i32(M.EVAL_CACHE_MASK)),
   corrIdx: () => d.add(

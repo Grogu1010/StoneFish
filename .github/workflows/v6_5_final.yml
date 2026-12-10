@@ -6,7 +6,7 @@ on:
         description: 'One previously screened candidate; freeze before running'
         required: true
         type: choice
-        options: [combined-age, age-admission, age-passer, age-onepass, age-fusion, age-tt4, age-tt8, age-tt4-eval2, age-qdraw]
+        options: [combined-age, age-admission, age-passer, age-onepass, age-fusion, age-tt4, age-tt8, age-tt4-eval2, age-qdraw, age-tt4-eval2-2way, age-2way-rule50, age-2way-proof, age-eval2, age-eval4, age-tt4-eval2-admission, age-context]
 permissions:
   contents: read
 jobs:
