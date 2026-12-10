@@ -335,6 +335,13 @@
         }
       }
 
+      // Packed signed middlegame/endgame PST entries for native quiet moves.
+      // Part of the shared static snapshot; no per-search construction.
+      for (let i = 0; i < 7 * 64; i++) {
+        const mg = memI32[mgBase + i], eg = memI32[egBase + i];
+        memI32[(0xF800 >>> 2) + i] = (mg & 65535) | (eg << 16);
+      }
+
       if (!customWasmB64) {
         sharedStaticSnapshot = {
           data: memU8.slice(M_MG_VAL, 0x10000),
