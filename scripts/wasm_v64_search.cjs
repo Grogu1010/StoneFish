@@ -303,6 +303,25 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.i32(1)
   ));
 
+  // In small pawn endings a blocked pawn can coexist with a trapped
+  // king. Before a stand-pat cutoff, prove there is a legal move rather
+  // than scoring stalemate as a material win. This is live move generation.
+  b.addFunc('sparsePawnStalemate', [['ply',T_I32],['myKing',T_I32]], T_I32, [
+    ['count',T_I32],['i',T_I32],['base',T_I32],['m',T_I32]
+  ], () => d.seq(
+    d.if_(d.eqz(d.call('isStalemateNoMoves',d.get('myKing'))),[d.ret(d.i32(0))]),
+    d.set('count',d.call('generatePseudoMoves',d.get('ply'),d.i32(0))),
+    d.set('base',d.shl(d.get('ply'),d.i32(8))),
+    d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('count')),d.add(d.get('i'),d.i32(1)),
+      d.set('m',h.ld32A(M.moveBuf,d.add(d.get('base'),d.get('i')))),
+      d.if_(d.call('makeMove',d.get('m'),d.get('ply'),d.i32(0)),[
+        d.call('unmakeMove',d.get('m'),d.get('ply')),
+        d.ret(d.i32(0))
+      ])
+    ),
+    d.i32(1)
+  ));
+
   // 5. isPseudoLegal(m) -> i32
   b.addFunc('isPseudoLegal', [['m', T_I32]], T_I32, [
     ['from', T_I32], ['to', T_I32], ['piece', T_I32], ['cap', T_I32], ['flags', T_I32],
@@ -860,6 +879,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.set('ownPieces', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wOcc'), d.gget('bOcc'))),
       d.if_(d.i64_eq(d.get('ownPieces'), d.bit64(d.get('myKing'))), [
         d.if_(d.call('isStalemateNoMoves', d.get('myKing')), [d.ret(d.i32(0))])
+      ], [
+        d.if_(d.and(d.le(d.popcnt64(d.get('ownPieces')),d.i32(3)),d.i64_eqz(d.ifVal(
+          d.eq(d.gget('side'),d.i32(1)),T_I64,d.gget('wNonPawn'),d.gget('bNonPawn')))),[
+          d.if_(d.call('sparsePawnStalemate',d.get('ply'),d.get('myKing')),[d.ret(d.i32(0))])
+        ])
       ]),
       d.set('corr', correctionEnabled ? corrOffsetExpr() : d.i32(0)),
       d.set('evalHit', d.i32(0)),
@@ -2249,6 +2273,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
     d.gset('abortSearch',d.i32(0)),
     d.call('alphaBeta',d.get('depth'),d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0),d.i32(0),d.i32(0),d.get('m'))
+  ),true);
+  b.addFunc('debugQsearch', [], T_I32, [], () => d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('qsearch',d.i32(-INF),d.i32(INF),d.i32(0),d.i32(4))
   ),true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
   b.addFunc('getResumedRoots', [], T_I32, [], () => h.ld32A(M.rootResume,d.i32(15)), true);
