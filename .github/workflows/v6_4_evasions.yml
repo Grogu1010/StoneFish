@@ -1,0 +1,59 @@
+name: Stonefish v6.4 check evasion experiment
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths: ['.github/workflows/v6_4_evasions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      STONEFISH_V64_ABLATION: no-correction
+      STONEFISH_WASM_OPT_LEVEL: '-O4'
+      STONEFISH_WORKERS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+      - name: Build and validate both kernels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p candidate-results
+          for filter in 0 1; do
+            STONEFISH_V64_EVASIONS="$filter" WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs --inject-model
+            node benchmarks/v6_4_tactics.cjs
+            cp models/v6_4.js "candidate-results/v64-$filter.js"
+          done
+      - name: Alternating fixed-depth speed
+        shell: bash
+        run: |
+          set -euo pipefail
+          for trial in 1 2 3 4 5; do
+            if (( trial % 2 )); then order="0 1"; else order="1 0"; fi
+            for filter in $order; do
+              cp "candidate-results/v64-$filter.js" models/v6_4.js
+              node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/speed-$filter-$trial.jsonl"
+            done
+          done
+      - name: 24 games per build at half time
+        shell: bash
+        run: |
+          set -euo pipefail
+          for filter in 0 1; do
+            cp "candidate-results/v64-$filter.js" models/v6_4.js
+            node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 2 --count 24 --skip-speed | tee "candidate-results/match-$filter.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-evasions
+          path: candidate-results/
