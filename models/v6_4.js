@@ -526,7 +526,8 @@
       const targetDepth = options.depth ?? (material.endgame ? 32 : 28);
       // Fast adaptive time budget: faster than v6.3 in both blitz and default controls.
       const baseTimeMs = options.timeMs ?? (material.endgame ? 2650 : 3200);
-      const sharp = !!(ultraPlan && ultraPlan.fullRootReview) || !!(armxPlan && armxPlan.sharpContext) || game.in_check();
+      const rootInCheck = game.in_check();
+      const sharp = !!(ultraPlan && ultraPlan.fullRootReview) || !!(armxPlan && armxPlan.sharpContext) || rootInCheck;
       const fastFraction = adaptive
         ? Number(options.fastBudgetFraction ?? (sharp ? 1 : 0.85))
         : 1;
@@ -594,7 +595,10 @@
         const uncertain = !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
           || completedRootRun < 3 || secondBestGap < 55;
-        const reducedRoot = !uncertain && rootGuard;
+        // Keep at least ten completed full-root iterations before reducing
+        // quiet alternatives; otherwise a selective sweep can permanently
+        // prevent the full-rival confidence proof from ever becoming eligible.
+        const reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10;
         memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
@@ -605,7 +609,12 @@
         // a two-rival check, every legal rival must fail below the leader.
         // If any proof fails or aborts, normal search resumes with the
         // unchanged maximum time and node limits.
-        if (adaptive && rootGuard && !sharp && allRivalAttempts === 0
+        // Opponent history influences aspiration and reduction, but is not
+        // itself a tactical refutation. In a historically sharp position,
+        // allow a full-rival proof only with stronger fresh search evidence.
+        const proofStable = !sharp || (lastFullDepth >= 12 && completedRootRun >= 4
+          && prevScore >= 50 && secondBestGap >= 50 && Math.abs(prevScore-prevPrevScore) <= 12);
+        if (adaptive && rootGuard && !rootInCheck && proofStable && allRivalAttempts === 0
           && lastFullDepth >= 10 && completedDepth === lastFullDepth
           && depth <= targetDepth && bestMove === prevBestMove
           && completedRootRun >= 3 && prevScore >= 20 && prevScore < MATE_BOUND
@@ -899,6 +908,8 @@
         allRivalConfirmed,
         allRivalNodes,
         verifiedRootDepth,
+        sharpContext: sharp,
+        rootInCheck,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
