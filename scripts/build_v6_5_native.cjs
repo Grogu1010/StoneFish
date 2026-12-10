@@ -1,0 +1,27 @@
+'use strict';
+// Build experimental v6.5 WASM without ever rewriting the released model.
+const fs=require('node:fs');
+const path=require('node:path');
+const {buildV64WasmBytes}=require('./build_v6_4.cjs');
+const variants={
+  control:{},
+  direct:{STONEFISH_V65_DIRECT_ROOT:'1'},
+  'pv-iir':{STONEFISH_V65_PV_IIR:'1'},
+  combined:{STONEFISH_V65_DIRECT_ROOT:'1',STONEFISH_V65_PV_IIR:'1'}
+};
+const variant=process.argv[2];
+if(!Object.hasOwn(variants,variant))throw Error('Unknown v6.5 native candidate '+variant);
+Object.assign(process.env,{
+  STONEFISH_V64_CHECK_CACHE:'1',STONEFISH_V64_TYPED_PINS:'1',
+  STONEFISH_WASM_OPT_LEVEL:'-O4',STONEFISH_V65_DIRECT_ROOT:'0',STONEFISH_V65_PV_IIR:'0',
+  ...variants[variant]
+});
+const bytes=buildV64WasmBytes(true);
+if(!WebAssembly.validate(bytes))throw Error('Invalid candidate WASM');
+const model=path.join(__dirname,'..','models','v6_5.js');
+const original=fs.readFileSync(model,'utf8');
+const marker=/(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
+if(!marker.test(original))throw Error('Missing v6.5 kernel marker');
+const encoded=Buffer.from(bytes).toString('base64');
+fs.writeFileSync(model,original.replace(marker,(_,a,b)=>a+encoded+b));
+console.log(JSON.stringify({variant,bytes:bytes.length}));
