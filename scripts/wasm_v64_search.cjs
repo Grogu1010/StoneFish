@@ -781,6 +781,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.i32(0))
     ]),
 
+    // A mate cannot be delivered sooner than the remaining distance from
+    // root. Tightening the window is exact, not a selective depth reduction.
+    d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
+    d.set('beta', d.min32(d.get('beta'),d.sub(d.i32(MATE_SCORE-1),d.get('ply')))),
+    d.if_(d.ge(d.get('alpha'),d.get('beta')),[d.ret(d.get('alpha'))]),
     d.set('isPV', d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1))),
     d.set('origAlpha', d.get('alpha')),
     d.set('qTTDepth', d.sub(d.get('qDepth'), d.i32(9))),
@@ -1026,6 +1031,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.ret(d.i32(0))
     ]),
 
+    // A mate cannot be delivered sooner than the remaining distance from
+    // root. Tightening the window is exact, not a selective depth reduction.
+    d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
+    d.set('beta', d.min32(d.get('beta'),d.sub(d.i32(MATE_SCORE-1),d.get('ply')))),
+    d.if_(d.ge(d.get('alpha'),d.get('beta')),[d.ret(d.get('alpha'))]),
     d.set('isPV', d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1))),
     d.set('origAlpha', d.get('alpha')),
 
@@ -1051,6 +1061,15 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             d.and(d.lt(d.abs32(d.get('ttVal')), d.i32(MATE_BOUND)), d.lt(d.get('ttVal'), d.get('beta'))))), [
           d.set('oppEvidence', d.i32(1))
         ]),
+        // Optional exact PV reuse. Require a deeper result from this search,
+        // a valid cached move, and no imminent fifty-move or mate ambiguity.
+        d.if_(andThen(d.i32(process.env.STONEFISH_V64_PV_TT === '1' ? 1 : 0),
+          andThen(d.and(d.get('isPV'),d.eq(d.get('ttFlag'),d.i32(1))),
+            andThen(d.and(d.ge(d.get('ttDepth'),d.add(d.get('depth'),d.i32(2))),
+              d.eq(d.shru(d.get('ttWord2'),d.i32(16)),d.gget('searchAge'))),
+              andThen(d.and(d.lt(d.gget('halfmove'),d.i32(80)),d.lt(d.abs32(d.get('ttVal')),d.i32(MATE_BOUND))),
+                andThen(d.ne(d.get('ttBest'),d.i32(0)),d.call('isPseudoLegal',d.get('ttBest'))))))),
+          [d.ret(d.get('ttVal'))]),
         d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'), d.get('depth'))), [
           d.if_(d.eq(d.get('ttFlag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
           d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
