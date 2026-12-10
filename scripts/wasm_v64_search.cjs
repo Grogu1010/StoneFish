@@ -1125,6 +1125,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.set('ttDepth', d.i32(-128)),
     d.set('ttFlag', d.i32(0)),
     d.set('oppEvidence', d.i32(0)),
+    // The TT stores effective depth after extensions. Resolve check
+    // before accepting a result at that depth, so a nominal depth-d
+    // hit cannot silently bypass the required extra ply in check.
+    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('inCheck', d.i32(-1)),
 
     emitTTProbe(),
     d.if_(d.get('ttHit'), [
@@ -1150,7 +1155,14 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
               andThen(d.and(d.lt(d.gget('halfmove'),d.i32(80)),d.lt(d.abs32(d.get('ttVal')),d.i32(MATE_BOUND))),
                 andThen(d.ne(d.get('ttBest'),d.i32(0)),d.call('isPseudoLegal',d.get('ttBest'))))))),
           [d.ret(d.get('ttVal'))]),
-        d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'), d.get('depth'))), [
+        // Only a boundary-depth hit needs the additional check test.
+        // Deeper hits already cover the maximum one-ply extension.
+        d.if_(andThen(d.and(d.eqz(d.get('isPV')),d.eq(d.get('ttDepth'),d.get('depth'))),
+          d.lt(d.get('ply'),d.i32(16))),[
+          d.set('inCheck',checkAtPly())
+        ]),
+        d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'),
+          d.add(d.get('depth'),d.ifVal(d.gt(d.get('inCheck'),d.i32(0)),T_I32,d.i32(1),d.i32(0))))), [
           d.if_(d.eq(d.get('ttFlag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
           d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
           d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
@@ -1158,8 +1170,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ])
     ]),
 
-    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', checkAtPly()),
+    d.if_(d.lt(d.get('inCheck'),d.i32(0)),[d.set('inCheck',checkAtPly())]),
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
