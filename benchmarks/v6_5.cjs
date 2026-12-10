@@ -87,8 +87,8 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   while (plies < 360 && !game.game_over()) {
     const isV65 = game.side === v65Side;
     const res = isV65
-      ? measure(game, g => mode === 'default' ? v65Ctx.getStonefishV65Move(g) : v65Ctx.getStonefishV65Move(g, v65Opts), () => v65Ctx.SF64_LAST_SEARCH)
-      : measure(game, g => mode === 'default' ? v64Ctx.getStonefishV64Move(g) : v64Ctx.getStonefishV64Move(g, opts), () => v64Ctx.SF63_LAST_SEARCH);
+      ? measure(game, g => mode === 'default' ? v65Ctx.getStonefishV65Move(g) : v65Ctx.getStonefishV65Move(g, v65Opts), () => v65Ctx.SF65_LAST_SEARCH)
+      : measure(game, g => mode === 'default' ? v64Ctx.getStonefishV64Move(g) : v64Ctx.getStonefishV64Move(g, opts), () => v64Ctx.SF64_LAST_SEARCH);
 
     if (isV65) {
       times.v65.push(res.ms);
@@ -152,16 +152,16 @@ function runFixedDepthSpeedProbe(source) {
     const t3 = performance.now();
     ctx.getStonefishV64Move(g3, { depth, nodes: 12000000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false });
     const dt3 = performance.now() - t3;
-    const n3 = ctx.SF63_LAST_SEARCH?.nodes || 0;
+    const n3 = ctx.SF64_LAST_SEARCH?.nodes || 0;
 
     const g4 = vm.runInContext(`new Chess(${JSON.stringify(fen)})`, ctx);
     const t4 = performance.now();
     ctx.getStonefishV65Move(g4, { depth, nodes: 12000000, requireFullDepth: true, requireFullRootDepth: true });
     const dt4 = performance.now() - t4;
-    const n4 = ctx.SF64_LAST_SEARCH?.nodes || 0;
+    const n4 = ctx.SF65_LAST_SEARCH?.nodes || 0;
 
-    const d3 = ctx.SF63_LAST_SEARCH?.fullRootDepth ?? ctx.SF63_LAST_SEARCH?.depth ?? 0;
-    const d4 = ctx.SF64_LAST_SEARCH?.fullRootDepth ?? ctx.SF64_LAST_SEARCH?.depth ?? 0;
+    const d3 = ctx.SF64_LAST_SEARCH?.fullRootDepth ?? ctx.SF64_LAST_SEARCH?.depth ?? 0;
+    const d4 = ctx.SF65_LAST_SEARCH?.fullRootDepth ?? ctx.SF65_LAST_SEARCH?.depth ?? 0;
     const completed = d3 >= depth && d4 >= depth;
     if (completed) {
       completedPairs++;
