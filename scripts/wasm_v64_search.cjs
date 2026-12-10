@@ -10,18 +10,18 @@ const MATE_BOUND = 29000;
 const INF = 32000;
 
 function contBaseExpr(prevMoveExpr) {
-  return d.ifVal(
-    d.ne(prevMoveExpr, d.i32(0)),
-    T_I32,
-    d.add(
-      d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(24576)),
-      d.shl(d.or(
-        d.shl(d.sub(d.and(d.shru(prevMoveExpr, d.i32(12)), d.i32(7)), d.i32(1)), d.i32(6)),
-        d.and(d.shru(prevMoveExpr, d.i32(6)), d.i32(63))
-      ), d.i32(6))
-    ),
-    d.i32(-1)
+  const prevIdx = d.or(
+    d.shl(d.sub(d.and(d.shru(prevMoveExpr, d.i32(12)), d.i32(7)), d.i32(1)), d.i32(6)),
+    d.and(d.shru(prevMoveExpr, d.i32(6)), d.i32(63))
   );
+  return d.ifVal(d.ne(prevMoveExpr,d.i32(0)), T_I32,
+    d.add(d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I32,d.i32(0),d.i32(384*M.CONT_WIDTH)),
+      M.CONT_WIDTH === 64 ? d.shl(prevIdx,d.i32(6)) : d.mul(prevIdx,d.i32(M.CONT_WIDTH))),
+    d.i32(-1));
+}
+function contIdxExpr(moveExpr, toExpr) {
+  return d.add(d.get('contBase'), M.CONT_WIDTH === 64 ? toExpr :
+    d.add(d.shl(d.sub(d.and(d.shru(moveExpr,d.i32(12)),d.i32(7)),d.i32(1)),d.i32(6)),toExpr));
 }
 
 function andThen(condition, predicate) {
@@ -33,13 +33,27 @@ function clamp32(expr, lo, hi) {
 }
 
 function corrOffsetExpr() {
-  return clamp32(d.shr(h.ld16sA(M.corrHist, h.corrIdx()), d.i32(4)), -120, 120);
+  // Stored correction targets use 1/16 units. Test a less aggressive read
+  // multiplier without changing the learning rule or cache representation.
+  const shift = Number(process.env.STONEFISH_V64_CORR_SHIFT || 4);
+  if (![4,5,6].includes(shift)) throw Error('Invalid correction history shift');
+  return clamp32(d.shr(h.ld16sA(M.corrHist, h.corrIdx()), d.i32(shift)), -120, 120);
 }
 
 function drawAtPly() {
+  // In exact mode two repetitions require eight reversible half-moves.
+  // Avoid the wrapper and its redundant halfmove check in the hot path.
+  const exactFast = process.env.STONEFISH_V64_FAST_DRAW === '1';
+  const repeated = exactFast
+    ? d.ifVal(d.gget('exactRepetition'),T_I32,
+      d.ifVal(d.and(d.ge(d.gget('halfmove'),d.i32(8)),d.lt(d.gget('nullPly'),d.i32(0))),T_I32,
+        d.call('isExactDraw',d.get('ply')),d.i32(0)),
+      d.ifVal(d.ge(d.gget('halfmove'),d.i32(4)),T_I32,
+        d.call('isRepetitionOrFiftyMove',d.get('ply')),d.i32(0)))
+    : d.ifVal(d.ge(d.gget('halfmove'),d.i32(4)),T_I32,
+        d.call('isRepetitionOrFiftyMove',d.get('ply')),d.i32(0));
   return d.ifVal(
-    d.ifVal(d.ge(d.gget('halfmove'), d.i32(4)), T_I32,
-      d.call('isRepetitionOrFiftyMove', d.get('ply')), d.i32(0)),
+    repeated,
     T_I32, d.i32(1),
     d.ifVal(d.i64_eqz(d.i64_or(d.gget('wPawns'), d.gget('bPawns'))), T_I32,
       d.call('isInsufficientMaterial'), d.i32(0))
@@ -131,14 +145,36 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchFuncs(b, vectorPicker = true) {
+function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const filterChecks = process.env.STONEFISH_V64_EVASIONS === '1';
+  const cacheChecks = process.env.STONEFISH_V64_CHECK_CACHE === '1';
+  const checkAtPly = () => cacheChecks ? d.call('cachedCheckState',d.get('ply'))
+    : d.call('isSquareAttacked',d.get('myKing'),d.neg(d.gget('side')));
+  const checkChild = (ply) => cacheChecks ? d.call('cacheCheckAfterMake',d.get('m'),ply)
+    : d.call('givesCheckAfterMake',d.get('m'));
+  const filterEvasionList = (count, inCheck, ply) => filterChecks ? [d.if_(d.ne(d.get(inCheck),d.i32(0)),[d.set(count,d.call('filterEvasions',ply,d.get(count)))])] : [];
+  const ttPolicy = process.env.STONEFISH_V64_TT_POLICY || 'legacy';
+  if (!['legacy', 'depth-age'].includes(ttPolicy)) throw new Error('Unknown TT policy: ' + ttPolicy);
+  // Score older entries by depth and age instead of automatically evicting
+  // an old deep result in favor of a current shallow quiescence entry.
+  const ttQuality = (word, flag) => d.add(
+    ttPolicy === 'legacy'
+      ? d.ifVal(d.eq(d.shru(d.get(word), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0))
+      : d.neg(d.shl(d.and(d.sub(d.gget('searchAge'), d.shru(d.get(word), d.i32(16))), d.i32(65535)), d.i32(2))),
+    d.add(d.shr(d.shl(d.get(word), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get(flag), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
+  );
+  const fastDraw = process.env.STONEFISH_V64_FAST_DRAW === '1';
+  const correctionEnabled = experiments.correction !== false;
+  const singularEnabled = experiments.singular !== false;
   // 0. isExactDraw(ply) -> i32
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
     ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
   ], () => d.seq(
     d.if_(d.ge(d.gget('nullPly'), d.i32(0)), [d.ret(d.i32(0))]),
     d.if_(d.ge(d.gget('halfmove'), d.i32(100)), [d.ret(d.i32(1))]),
-    d.if_(d.lt(d.gget('halfmove'), d.i32(4)), [d.ret(d.i32(0))]),
+    // Two repetitions need at least eight reversible half-moves.
+    // This does not change the non-exact search-cycle policy.
+    d.if_(d.lt(d.gget('halfmove'), d.i32(fastDraw ? 8 : 4)), [d.ret(d.i32(0))]),
     d.set('curHash', d.gget('hash')),
     d.set('minIdx', d.max32(d.i32(1), d.sub(d.get('ply'), d.gget('halfmove')))),
     d.set('count', d.i32(0)),
@@ -208,6 +244,24 @@ function addSearchFuncs(b, vectorPicker = true) {
   );
 
   // 3. isInsufficientMaterial() -> i32
+  if (fastDraw) {
+    // The exact same dead-material predicate, using the existing bitboards
+    // rather than six piece-count reads and a per-bishop board scan.
+    b.addFunc('isInsufficientMaterial', [], T_I32, [
+      ['bishops', T_I64], ['knights', T_I64], ['minor', T_I64]
+    ], () => d.seq(
+      d.if_(d.i64_ne(d.i64_or(d.i64_or(d.gget('wPawns'),d.gget('bPawns')),
+        d.i64_or(d.i64_or(d.gget('wRooks'),d.gget('bRooks')),
+          d.i64_or(d.gget('wQueens'),d.gget('bQueens')))),d.i64(0n)),[d.ret(d.i32(0))]),
+      d.set('bishops',d.i64_or(d.gget('wBishops'),d.gget('bBishops'))),
+      d.set('knights',d.i64_or(d.gget('wKnights'),d.gget('bKnights'))),
+      d.set('minor',d.i64_or(d.get('bishops'),d.get('knights'))),
+      d.if_(d.i64_eqz(d.i64_and(d.get('minor'),d.i64_sub(d.get('minor'),d.i64(1n)))),[d.ret(d.i32(1))]),
+      d.if_(d.i64_ne(d.get('knights'),d.i64(0n)),[d.ret(d.i32(0))]),
+      d.or(d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(BigInt.asIntN(64,0xAA55AA55AA55AA55n)))),
+        d.i64_eqz(d.i64_and(d.get('bishops'),d.i64(BigInt.asIntN(64,0x55AA55AA55AA55AAn)))))
+    ));
+  } else {
   b.addFunc('isInsufficientMaterial', [], T_I32, [
     ['wm', T_I32], ['bm', T_I32], ['color', T_I32], ['sq', T_I32], ['p', T_I32], ['c', T_I32], ['bits', T_I64]
   ], () => d.seq(
@@ -239,6 +293,10 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.i32(1)
   ));
 
+  }
+  b.addFunc('debugExactDraw', [['ply', T_I32]], T_I32, [], () => d.call('isExactDraw',d.get('ply')), true);
+  b.addFunc('debugInsufficientMaterial', [], T_I32, [], () => d.call('isInsufficientMaterial'), true);
+
   // 4. isStalemateNoMoves(myKing) -> i32
   b.addFunc('isStalemateNoMoves', [['myKing', T_I32]], T_I32, [
     ['nsq', T_I32], ['us', T_I32], ['cMask', T_I64]
@@ -255,6 +313,25 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.i32(1)
   ));
 
+  // In small pawn endings a blocked pawn can coexist with a trapped
+  // king. Before a stand-pat cutoff, prove there is a legal move rather
+  // than scoring stalemate as a material win. This is live move generation.
+  b.addFunc('sparsePawnStalemate', [['ply',T_I32],['myKing',T_I32]], T_I32, [
+    ['count',T_I32],['i',T_I32],['base',T_I32],['m',T_I32]
+  ], () => d.seq(
+    d.if_(d.eqz(d.call('isStalemateNoMoves',d.get('myKing'))),[d.ret(d.i32(0))]),
+    d.set('count',d.call('generatePseudoMoves',d.get('ply'),d.i32(0))),
+    d.set('base',d.shl(d.get('ply'),d.i32(8))),
+    d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('count')),d.add(d.get('i'),d.i32(1)),
+      d.set('m',h.ld32A(M.moveBuf,d.add(d.get('base'),d.get('i')))),
+      d.if_(d.call('makeMove',d.get('m'),d.get('ply'),d.i32(0)),[
+        d.call('unmakeMove',d.get('m'),d.get('ply')),
+        d.ret(d.i32(0))
+      ])
+    ),
+    d.i32(1)
+  ));
+
   // 5. isPseudoLegal(m) -> i32
   b.addFunc('isPseudoLegal', [['m', T_I32]], T_I32, [
     ['from', T_I32], ['to', T_I32], ['piece', T_I32], ['cap', T_I32], ['flags', T_I32],
@@ -266,11 +343,17 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.set('cap', d.and(d.shru(d.get('m'), d.i32(15)), d.i32(7))),
     d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
     d.set('us', d.gget('side')),
+    // TT, killers and countermoves must be validated before makeMove.
+    d.if_(d.or(d.or(d.eqz(d.get('piece')), d.gt(d.get('piece'), d.i32(6))),
+      d.or(d.eq(d.get('from'), d.get('to')), d.ge(d.get('cap'), d.i32(6)))), [d.ret(d.i32(0))]),
     d.if_(d.ne(h.getBoard(d.get('from')), d.mul(d.get('us'), d.get('piece'))), [d.ret(d.i32(0))]),
 
     d.if_(d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0)), [
       d.if_(d.ne(d.and(d.get('flags'), d.i32(2)), d.i32(0)), [
-        d.if_(d.and(d.eq(d.get('to'), d.gget('ep')), d.eq(d.get('piece'), d.i32(1))), [
+        d.if_(d.and(d.and(d.eq(d.get('to'), d.gget('ep')), d.eq(d.get('piece'), d.i32(1))),
+          d.and(d.eq(d.get('cap'), d.i32(1)),
+            d.i64_eqz(d.i64_and(d.not64(d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I64,
+              h.ld64A(M.W_PAWN_ATK_TO, d.get('to')), h.ld64A(M.B_PAWN_ATK_TO, d.get('to')))), d.bit64(d.get('from')))))), [
           d.ret(d.and(d.eqz(h.getBoard(d.get('to'))), d.eq(h.getBoard(d.add(d.get('to'), d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(-8), d.i32(8)))), d.neg(d.get('us')))))
         ]),
         d.ret(d.i32(0))
@@ -330,15 +413,25 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.if_(d.ne(d.get('cap'), d.i32(0)), [d.ret(d.or(d.eq(d.get('df'), d.i32(1)), d.eq(d.get('df'), d.i32(-1))))]),
       d.if_(d.ne(d.get('df'), d.i32(0)), [d.ret(d.i32(0))]),
       d.if_(d.ne(d.and(d.get('flags'), d.i32(1)), d.i32(0)), [
-        d.if_(d.ne(d.get('dr'), d.shl(d.get('us'), d.i32(1))), [d.ret(d.i32(0))]),
+        d.if_(d.or(d.ne(d.get('dr'), d.shl(d.get('us'), d.i32(1))),
+          d.ne(d.shr(d.get('from'), d.i32(3)), d.ifVal(d.eq(d.get('us'), d.i32(1)), T_I32, d.i32(1), d.i32(6)))), [d.ret(d.i32(0))]),
         d.ret(d.and(d.eqz(h.getBoard(d.shr(d.add(d.get('from'), d.get('to')), d.i32(1)))), d.eqz(h.getBoard(d.get('to')))))
       ]),
       d.ret(d.i32(1))
     ]),
 
+    d.if_(d.eq(d.get('piece'), d.i32(2)), [
+      d.ret(d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('from')), d.bit64(d.get('to'))))))
+    ]),
+    d.if_(d.eq(d.get('piece'), d.i32(6)), [
+      d.ret(d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.KING_ATK, d.get('from')), d.bit64(d.get('to'))))))
+    ]),
     d.if_(d.and(d.ge(d.get('piece'), d.i32(3)), d.le(d.get('piece'), d.i32(5))), [
       d.set('idx', d.or(d.shl(d.get('from'), d.i32(6)), d.get('to'))),
-      d.if_(d.eqz(h.ld8sA(M.LINE_TYPE, d.get('idx'))), [d.ret(d.i32(0))]),
+      d.set('df', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
+      d.if_(d.or(d.eqz(d.get('df')), d.or(
+        d.and(d.eq(d.get('piece'), d.i32(3)), d.ne(d.get('df'), d.i32(1))),
+        d.and(d.eq(d.get('piece'), d.i32(4)), d.ne(d.get('df'), d.i32(2))))), [d.ret(d.i32(0))]),
       d.if_(d.eqz(d.i64_eqz(d.i64_and(d.i64_or(d.gget('wOcc'), d.gget('bOcc')), h.ld64A(M.BETWEEN_BB, d.get('idx'))))), [d.ret(d.i32(0))])
     ]),
     d.i32(1)
@@ -433,7 +526,7 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
                 d.set('hv', h.ld32A(M.historyTable, d.add(d.get('sideIdx'), d.add(d.shl(d.get('from'), d.i32(6)), d.get('to'))))),
                 d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-                  d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('to')))))
+                  d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('to')))))
                 ]),
                 d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
                   d.set('hv', d.add(d.get('hv'), d.i32(6000)))
@@ -462,7 +555,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
       d.set('hv', h.ld32A(M.historyTable, d.add(d.get('sideIdx'), d.add(d.shl(d.get('from'), d.i32(6)), d.get('to'))))),
       d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-        d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('to')))))
+        d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('to')))))
       ]),
       d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
         d.set('hv', d.add(d.get('hv'), d.i32(6000)))
@@ -528,15 +621,17 @@ function addSearchFuncs(b, vectorPicker = true) {
     ['ply', T_I32], ['flag', T_I32], ['staticEvalVal', T_I32]
   ], T_VOID, [
     ['p0', T_I32], ['p1', T_I32], ['tag', T_I32],
-    ['fl0', T_I32], ['fl1', T_I32], ['q0', T_I32], ['q1', T_I32],
+    ['fl0', T_I32], ['fl1', T_I32], ['word0', T_I32], ['word1', T_I32], ['word', T_I32], ['q0', T_I32], ['q1', T_I32],
     ['ptr', T_I32], ['storeVal', T_I32],
     ['oldAge', T_I32], ['oldDepth', T_I32], ['oldFlag', T_I32], ['moveToStore', T_I32]
   ], () => d.seq(
     d.set('p0', h.ttBucketPtr(d.get('ttBucket'))),
     d.set('p1', d.addNoWrap(d.get('p0'), d.i32(16))),
     d.set('tag', d.wrap(d.i64_shru(d.gget('hash'), d.i64(32n)))),
-    d.set('fl0', d.ld8u(d.get('p0'), 13)),
-    d.set('fl1', d.ld8u(d.get('p1'), 13)),
+    d.set('word0', d.ld32(d.get('p0'), 12)),
+    d.set('word1', d.ld32(d.get('p1'), 12)),
+    d.set('fl0', d.and(d.shru(d.get('word0'), d.i32(8)), d.i32(255))),
+    d.set('fl1', d.and(d.shru(d.get('word1'), d.i32(8)), d.i32(255))),
     d.set('moveToStore', d.get('move')),
 
     d.if_(andThen(d.ne(d.get('fl0'), d.i32(0)), d.eq(d.ld32(d.get('p0'), 0), d.get('tag'))), [
@@ -551,14 +646,8 @@ function addSearchFuncs(b, vectorPicker = true) {
           d.if_(d.eqz(d.get('fl1')), [
             d.set('ptr', d.get('p1'))
           ], [
-            d.set('q0', d.add(
-              d.ifVal(d.eq(d.ld16u(d.get('p0'), 14), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.ld8s(d.get('p0'), 12), d.ifVal(d.eq(d.get('fl0'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
-            )),
-            d.set('q1', d.add(
-              d.ifVal(d.eq(d.ld16u(d.get('p1'), 14), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0)),
-              d.add(d.ld8s(d.get('p1'), 12), d.ifVal(d.eq(d.get('fl1'), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
-            )),
+            d.set('q0', ttQuality('word0', 'fl0')),
+            d.set('q1', ttQuality('word1', 'fl1')),
             d.if_(d.le(d.get('q0'), d.get('q1')), [
               d.set('ptr', d.get('p0'))
             ], [
@@ -569,15 +658,35 @@ function addSearchFuncs(b, vectorPicker = true) {
       ])
     ]),
 
-    d.set('oldFlag', d.ld8u(d.get('ptr'), 13)),
+    d.set('word', d.select(d.get('word0'), d.get('word1'), d.eq(d.get('ptr'), d.get('p0')))),
+    d.set('oldFlag', d.and(d.shru(d.get('word'), d.i32(8)), d.i32(255))),
     d.if_(andThen(d.ne(d.get('oldFlag'), d.i32(0)), d.eq(d.ld32(d.get('ptr'), 0), d.get('tag'))), [
-      d.set('oldAge', d.ld16u(d.get('ptr'), 14)),
-      d.set('oldDepth', d.ld8s(d.get('ptr'), 12)),
+      d.set('oldAge', d.shru(d.get('word'), d.i32(16))),
+      d.set('oldDepth', d.shr(d.shl(d.get('word'), d.i32(24)), d.i32(24))),
+      // A PV bound without a static evaluation must not discard a previously
+      // computed raw evaluation for this same position.
+      d.if_(d.eq(d.get('staticEvalVal'), d.i32(32767)), [
+        d.set('staticEvalVal', d.ld16s(d.get('ptr'), 10))
+      ]),
+      // An exact result is exact only for its own search horizon. A shallow
+      // exact quiescence result must not evict a deeper exact live search
+      // of the same position. Keep the existing age boundary so results
+      // from earlier root histories can still be replaced.
       d.if_(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),
         d.or(
-          d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.and(d.ne(d.get('flag'), d.i32(1)), d.ge(d.get('oldDepth'), d.get('depth')))),
+          d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.or(
+            d.gt(d.get('oldDepth'),d.get('depth')),
+            d.and(d.ne(d.get('flag'),d.i32(1)),d.ge(d.get('oldDepth'),d.get('depth'))))),
           d.and(d.gt(d.get('oldDepth'), d.add(d.get('depth'), d.i32(1))), d.ne(d.get('flag'), d.i32(1)))
-        )), [d.ret()]),
+        )), [
+          // Even if the search bound is retained, a missing raw static
+          // evaluation can be filled independently.
+          d.if_(d.and(d.eq(d.ld16s(d.get('ptr'),10),d.i32(32767)),
+            d.ne(d.get('staticEvalVal'),d.i32(32767))),[
+            d.st16(d.get('ptr'),d.get('staticEvalVal'),10)
+          ]),
+          d.ret()
+        ]),
       d.if_(d.eqz(d.get('moveToStore')), [
         d.set('moveToStore', d.ld32(d.get('ptr'), 4))
       ])
@@ -619,8 +728,8 @@ function addSearchFuncs(b, vectorPicker = true) {
     h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
       d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
     d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-      d.set('oldV', h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('toSq')))),
-      h.st16A(M.contHist, d.add(d.get('contBase'), d.get('toSq')),
+      d.set('oldV', h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('toSq')))),
+      h.st16A(M.contHist, contIdxExpr(d.get('m'), d.get('toSq')),
         d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
     ]),
     d.for_('qi', d.i32(0), d.lt(d.get('qi'), d.get('quietCount')), d.add(d.get('qi'), d.i32(1)),
@@ -631,8 +740,8 @@ function addSearchFuncs(b, vectorPicker = true) {
       h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
         d.sub(d.sub(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
       d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-        d.set('oldV', h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('qTo')))),
-        h.st16A(M.contHist, d.add(d.get('contBase'), d.get('qTo')),
+        d.set('oldV', h.ld16sA(M.contHist, contIdxExpr(d.get('qm'), d.get('qTo')))),
+        h.st16A(M.contHist, contIdxExpr(d.get('qm'), d.get('qTo')),
           d.sub(d.sub(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
       ])
     ),
@@ -660,7 +769,7 @@ function addSearchFuncs(b, vectorPicker = true) {
         d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
     ]),
     d.for_('ci', d.i32(0), d.lt(d.get('ci'), d.get('capTriedCount')), d.add(d.get('ci'), d.i32(1)),
-      d.set('cm', h.ld32A(M.quietTriedBuf, d.add(d.get('quietBase'), d.get('ci')))),
+      d.set('cm', h.ld32A(M.captureTriedBuf, d.add(d.get('quietBase'), d.get('ci')))),
       d.set('cap', d.and(d.shru(d.get('cm'), d.i32(15)), d.i32(7))),
       d.if_(d.and(d.gt(d.get('cap'), d.i32(0)), d.le(d.get('cap'), d.i32(5))), [
         d.set('piece', d.and(d.shru(d.get('cm'), d.i32(12)), d.i32(7))),
@@ -673,60 +782,13 @@ function addSearchFuncs(b, vectorPicker = true) {
     )
   ));
 
-  // 11. moveProbablyChecks(m) -> i32 (called AFTER makeMove so side is now opponent)
-  b.addFunc('moveProbablyChecks', [['m', T_I32]], T_I32, [
-    ['oppKing', T_I32], ['okf', T_I32], ['okr', T_I32], ['from', T_I32], ['to', T_I32], ['flags', T_I32],
-    ['promo', T_I32], ['pt', T_I32], ['dtf', T_I32], ['dtr', T_I32], ['direct', T_I32], ['dff', T_I32], ['dfr', T_I32]
-  ], () => d.seq(
-    d.set('oppKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-    d.if_(d.ne(d.and(d.get('flags'), d.i32(14)), d.i32(0)), [
-      d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))
-    ]),
-    d.set('okf', d.and(d.get('oppKing'), d.i32(7))),
-    d.set('okr', d.shr(d.get('oppKing'), d.i32(3))),
-    d.set('from', d.and(d.get('m'), d.i32(63))),
-    d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
-    d.set('promo', d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7))),
-    d.set('pt', d.ifVal(d.ne(d.get('promo'), d.i32(0)), T_I32, d.get('promo'), d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7)))),
-    d.set('dtf', d.sub(d.and(d.get('to'), d.i32(7)), d.get('okf'))),
-    d.set('dtr', d.sub(d.shr(d.get('to'), d.i32(3)), d.get('okr'))),
-    d.set('direct', d.i32(0)),
-    d.if_(d.eq(d.get('pt'), d.i32(1)), [
-      d.set('direct', d.and(d.eq(d.get('dtr'), d.gget('side')), d.or(d.eq(d.get('dtf'), d.i32(1)), d.eq(d.get('dtf'), d.i32(-1)))))
-    ], [
-      d.if_(d.eq(d.get('pt'), d.i32(2)), [
-        d.set('direct', d.eqz(d.i64_eqz(d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('oppKing')), d.bit64(d.get('to'))))))
-      ], [
-        d.if_(d.eq(d.get('pt'), d.i32(3)), [
-          d.set('direct', d.or(d.eq(d.get('dtf'), d.get('dtr')), d.eq(d.get('dtf'), d.neg(d.get('dtr')))))
-        ], [
-          d.if_(d.eq(d.get('pt'), d.i32(4)), [
-            d.set('direct', d.or(d.eqz(d.get('dtf')), d.eqz(d.get('dtr'))))
-          ], [
-            d.if_(d.eq(d.get('pt'), d.i32(5)), [
-              d.set('direct', d.or(d.or(d.eqz(d.get('dtf')), d.eqz(d.get('dtr'))),
-                d.or(d.eq(d.get('dtf'), d.get('dtr')), d.eq(d.get('dtf'), d.neg(d.get('dtr'))))))
-            ])
-          ])
-        ])
-      ])
-    ]),
-    d.if_(d.get('direct'), [d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))]),
-    d.set('dff', d.sub(d.and(d.get('from'), d.i32(7)), d.get('okf'))),
-    d.set('dfr', d.sub(d.shr(d.get('from'), d.i32(3)), d.get('okr'))),
-    d.if_(d.or(d.or(d.eqz(d.get('dff')), d.eqz(d.get('dfr'))),
-      d.or(d.eq(d.get('dff'), d.get('dfr')), d.eq(d.get('dff'), d.neg(d.get('dfr'))))), [
-      d.ret(d.call('isSquareAttacked', d.get('oppKing'), d.neg(d.gget('side'))))
-    ]),
-    d.i32(0)
-  ));
+  // 11. Use the shared bitboard-based givesCheckAfterMake kernel.
 
   // 12. quietGivesCheckBeforeMake(m) -> i32
   b.addFunc('quietGivesCheckBeforeMake', [['m', T_I32]], T_I32, [
     ['oppKing', T_I32], ['from', T_I32], ['to', T_I32], ['piece', T_I32],
     ['df', T_I32], ['tIdx', T_I32], ['fIdx', T_I32], ['lt', T_I32],
-    ['allOcc', T_I64], ['myNp', T_I64]
+    ['allOcc', T_I64], ['sliders', T_I64], ['fromBit', T_I64]
   ], () => d.seq(
     d.set('oppKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('bk'), d.gget('wk'))),
     d.set('from', d.and(d.get('m'), d.i32(63))),
@@ -749,25 +811,38 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.or(d.and(d.eq(d.get('piece'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
               d.or(d.and(d.eq(d.get('piece'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
                 d.and(d.eq(d.get('piece'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))),
-            d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('tIdx'))))
+            // The slider's origin is empty after this quiet move.
+            d.i64_eqz(d.i64_and(d.i64_and(d.get('allOcc'), d.not64(d.bit64(d.get('from')))), h.ld64A(M.BETWEEN_BB, d.get('tIdx'))))
           ), [d.ret(d.i32(1))])
         ])
       ])
     ]),
 
+    // For an ordinary quiet move, only the vacated origin can discover
+    // an attack from another piece. Evaluate that ray after the move,
+    // ignoring the moving piece (direct checks were tested above).
+    d.set('fromBit',d.bit64(d.get('from'))),
     d.set('fIdx', d.or(d.shl(d.get('from'), d.i32(6)), d.get('oppKing'))),
     d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('fIdx'))),
-    d.if_(d.and(d.ne(d.get('lt'), d.i32(0)), d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('fIdx'))))), [
-      d.set('myNp', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(
-        d.ifVal(d.eq(d.get('lt'), d.i32(1)), T_I64, h.ld64A(M.DIAG_MASK, d.get('oppKing')), h.ld64A(M.ORTH_MASK, d.get('oppKing'))),
-        d.get('myNp')
-      ))), [
-        d.if_(d.ne(h.ld8sA(M.LINE_TYPE, d.or(d.shl(d.get('to'), d.i32(6)), d.get('oppKing'))), d.get('lt')), [d.ret(d.i32(1))])
+    d.if_(d.ne(d.get('lt'),d.i32(0)), [
+      d.set('sliders', d.i64_and(d.not64(d.get('fromBit')),
+        d.ifVal(d.eq(d.get('lt'),d.i32(1)),T_I64,
+          d.i64_and(h.ld64A(M.DIAG_MASK,d.get('oppKing')),
+            d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+              d.i64_or(d.gget('wBishops'),d.gget('wQueens')),d.i64_or(d.gget('bBishops'),d.gget('bQueens')))),
+          d.i64_and(h.ld64A(M.ORTH_MASK,d.get('oppKing')),
+            d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+              d.i64_or(d.gget('wRooks'),d.gget('wQueens')),d.i64_or(d.gget('bRooks'),d.gget('bQueens'))))))),
+      d.if_(d.i64_ne(d.get('sliders'),d.i64(0n)),[
+        d.set('allOcc',d.i64_or(d.i64_and(d.get('allOcc'),d.not64(d.get('fromBit'))),d.bit64(d.get('to')))),
+        d.ret(d.i64_ne(d.i64_and(d.get('sliders'),
+          d.ifVal(d.eq(d.get('lt'),d.i32(1)),T_I64,
+            d.call('bishopAttacks',d.get('oppKing'),d.get('allOcc')),
+            d.call('rookAttacks',d.get('oppKing'),d.get('allOcc')))),d.i64(0n)))
       ])
     ]),
     d.i32(0)
-  ));
+  ), true);
 
   // 13. qsearch(alpha, beta, ply, qDepth) -> i32
   b.addFunc('qsearch', [['alpha', T_I32], ['beta', T_I32], ['ply', T_I32], ['qDepth', T_I32]], T_I32, [
@@ -791,6 +866,11 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.ret(d.i32(0))
     ]),
 
+    // A mate cannot be delivered sooner than the remaining distance from
+    // root. Tightening the window is exact, not a selective depth reduction.
+    d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
+    d.set('beta', d.min32(d.get('beta'),d.sub(d.i32(MATE_SCORE-1),d.get('ply')))),
+    d.if_(d.ge(d.get('alpha'),d.get('beta')),[d.ret(d.get('alpha'))]),
     d.set('isPV', d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1))),
     d.set('origAlpha', d.get('alpha')),
     d.set('qTTDepth', d.sub(d.get('qDepth'), d.i32(9))),
@@ -812,7 +892,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     ]),
 
     d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
+    d.set('inCheck', checkAtPly()),
 
     d.set('rawStandPat', d.i32(32767)),
     d.set('standPat', d.i32(-INF)),
@@ -823,11 +903,17 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.set('ownPieces', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wOcc'), d.gget('bOcc'))),
       d.if_(d.i64_eq(d.get('ownPieces'), d.bit64(d.get('myKing'))), [
         d.if_(d.call('isStalemateNoMoves', d.get('myKing')), [d.ret(d.i32(0))])
+      ], [
+        d.if_(d.and(d.le(d.popcnt64(d.get('ownPieces')),d.i32(3)),d.i64_eqz(d.ifVal(
+          d.eq(d.gget('side'),d.i32(1)),T_I64,d.gget('wNonPawn'),d.gget('bNonPawn')))),[
+          d.if_(d.call('sparsePawnStalemate',d.get('ply'),d.get('myKing')),[d.ret(d.i32(0))])
+        ])
       ]),
-      d.set('corr', corrOffsetExpr()),
+      d.set('corr', correctionEnabled ? corrOffsetExpr() : d.i32(0)),
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStandPat', d.get('ttStaticEval')),
+        d.gset('ttEvalHits',d.add(d.gget('ttEvalHits'),d.i32(1))),
         d.set('evalHit', d.i32(1))
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
@@ -879,11 +965,12 @@ function addSearchFuncs(b, vectorPicker = true) {
       ]),
       d.if_(d.gt(d.get('standPat'), d.get('alpha')), [d.set('alpha', d.get('standPat'))]),
       d.if_(d.le(d.get('qDepth'), d.i32(0)), [d.ret(d.get('standPat'))])
-    ], [
-      d.if_(d.le(d.get('qDepth'), d.i32(-4)), [d.ret(d.call('evaluate'))])
     ]),
+    // Even at the quiescence horizon, a checked king must find an evasion.
+    // The global ply cap and node limit already bound long forcing lines.
 
     d.set('count', d.call('generatePseudoMoves', d.get('ply'), d.eqz(d.get('inCheck')))),
+    ...filterEvasionList('count','inCheck',d.get('ply')),
     d.set('base', h.addr4(M.moveBuf, d.shl(d.get('ply'), d.i32(8)))),
     d.set('filtered', d.get('count')),
     d.if_(d.and(d.eqz(d.get('inCheck')), d.gt(d.get('count'), d.i32(0))), [
@@ -1034,6 +1121,11 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.ret(d.i32(0))
     ]),
 
+    // A mate cannot be delivered sooner than the remaining distance from
+    // root. Tightening the window is exact, not a selective depth reduction.
+    d.set('alpha', d.max32(d.get('alpha'),d.add(d.i32(-MATE_SCORE),d.get('ply')))),
+    d.set('beta', d.min32(d.get('beta'),d.sub(d.i32(MATE_SCORE-1),d.get('ply')))),
+    d.if_(d.ge(d.get('alpha'),d.get('beta')),[d.ret(d.get('alpha'))]),
     d.set('isPV', d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1))),
     d.set('origAlpha', d.get('alpha')),
 
@@ -1043,6 +1135,11 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.set('ttDepth', d.i32(-128)),
     d.set('ttFlag', d.i32(0)),
     d.set('oppEvidence', d.i32(0)),
+    // The TT stores effective depth after extensions. Resolve check
+    // before accepting a result at that depth, so a nominal depth-d
+    // hit cannot silently bypass the required extra ply in check.
+    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('inCheck', d.i32(-1)),
 
     emitTTProbe(),
     d.if_(d.get('ttHit'), [
@@ -1059,7 +1156,23 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.and(d.lt(d.abs32(d.get('ttVal')), d.i32(MATE_BOUND)), d.lt(d.get('ttVal'), d.get('beta'))))), [
           d.set('oppEvidence', d.i32(1))
         ]),
-        d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'), d.get('depth'))), [
+        // Optional exact PV reuse. Require a deeper result from this search,
+        // a valid cached move, and no imminent fifty-move or mate ambiguity.
+        d.if_(andThen(d.i32(process.env.STONEFISH_V64_PV_TT === '1' ? 1 : 0),
+          andThen(d.and(d.get('isPV'),d.eq(d.get('ttFlag'),d.i32(1))),
+            andThen(d.and(d.ge(d.get('ttDepth'),d.add(d.get('depth'),d.i32(2))),
+              d.eq(d.shru(d.get('ttWord2'),d.i32(16)),d.gget('searchAge'))),
+              andThen(d.and(d.lt(d.gget('halfmove'),d.i32(80)),d.lt(d.abs32(d.get('ttVal')),d.i32(MATE_BOUND))),
+                andThen(d.ne(d.get('ttBest'),d.i32(0)),d.call('isPseudoLegal',d.get('ttBest'))))))),
+          [d.ret(d.get('ttVal'))]),
+        // Only a boundary-depth hit needs the additional check test.
+        // Deeper hits already cover the maximum one-ply extension.
+        d.if_(andThen(d.and(d.eqz(d.get('isPV')),d.eq(d.get('ttDepth'),d.get('depth'))),
+          d.lt(d.get('ply'),d.i32(16))),[
+          d.set('inCheck',checkAtPly())
+        ]),
+        d.if_(d.and(d.eqz(d.get('isPV')), d.ge(d.get('ttDepth'),
+          d.add(d.get('depth'),d.ifVal(d.gt(d.get('inCheck'),d.i32(0)),T_I32,d.i32(1),d.i32(0))))), [
           d.if_(d.eq(d.get('ttFlag'), d.i32(1)), [d.ret(d.get('ttVal'))]),
           d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(2)), d.ge(d.get('ttVal'), d.get('beta'))), [d.ret(d.get('ttVal'))]),
           d.if_(d.and(d.eq(d.get('ttFlag'), d.i32(3)), d.le(d.get('ttVal'), d.get('alpha'))), [d.ret(d.get('ttVal'))])
@@ -1067,8 +1180,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       ])
     ]),
 
-    d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', d.call('isSquareAttacked', d.get('myKing'), d.neg(d.gget('side')))),
+    d.if_(d.lt(d.get('inCheck'),d.i32(0)),[d.set('inCheck',checkAtPly())]),
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
@@ -1083,10 +1195,11 @@ function addSearchFuncs(b, vectorPicker = true) {
     h.st32A(M.staticEvalStack, d.get('ply'), d.i32(-INF)),
 
     d.if_(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), [
-      d.set('corr', corrOffsetExpr()),
+      d.set('corr', correctionEnabled ? corrOffsetExpr() : d.i32(0)),
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStaticEval', d.get('ttStaticEval')),
+        d.gset('ttEvalHits',d.add(d.gget('ttEvalHits'),d.i32(1))),
         d.set('evalHit', d.i32(1))
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
@@ -1109,16 +1222,16 @@ function addSearchFuncs(b, vectorPicker = true) {
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
             d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(250))),
-            d.if_(d.and(d.le(d.get('depth'), d.i32(6)),
-              d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')), d.get('beta')))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.le(d.get('depth'), d.i32(6)),
+              d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')), d.get('beta'))))), [
               d.ret(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')))
             ]),
-            d.if_(d.and(d.eq(d.get('depth'), d.i32(1)),
-              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eq(d.get('depth'), d.i32(1)),
+              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))))), [
               d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
             ]),
-            d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
-              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eq(d.get('depth'), d.i32(2)),
+              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))))), [
               d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
               d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
             ]),
@@ -1146,9 +1259,9 @@ function addSearchFuncs(b, vectorPicker = true) {
                 ])
               ])
             ]),
-            d.if_(d.and(d.le(d.get('depth'), d.i32(4)),
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.le(d.get('depth'), d.i32(4)),
               d.and(d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)),
-                d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.add(d.i32(105), d.mul(d.i32(85), d.get('depth')))), d.get('alpha')))), [
+                d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.add(d.i32(105), d.mul(d.i32(85), d.get('depth')))), d.get('alpha'))))), [
               d.set('staticEval', d.add(d.get('lazy'), d.get('lazyMargin'))),
               d.set('lazyFutility', d.i32(1))
             ])
@@ -1168,15 +1281,15 @@ function addSearchFuncs(b, vectorPicker = true) {
       ]),
 
       // RFP
-      d.if_(d.and(d.eqz(d.get('lazyFutility')), d.and(d.le(d.get('depth'), d.i32(6)), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND)))), [
+      d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eqz(d.get('lazyFutility')), d.and(d.le(d.get('depth'), d.i32(6)), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND))))), [
         d.set('rfpBase', d.ifVal(d.and(d.le(d.gget('incPhase'), d.i32(6)), d.and(d.eqz(d.get('improving')), d.eq(d.get('depth'), d.i32(1)))),
           T_I32, d.i32(52), d.ifVal(d.eqz(d.get('improving')), T_I32, d.i32(60), d.i32(76)))),
         d.set('margin', d.sub(d.mul(d.get('rfpBase'), d.get('depth')), d.ifVal(d.get('improving'), T_I32, d.i32(12), d.i32(0)))),
         d.if_(d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.get('staticEval'), d.get('margin')), d.get('beta'))), [d.ret(d.sub(d.get('staticEval'), d.get('margin')))])
       ]),
 
-      // Razoring
-      d.if_(d.eqz(d.get('lazyFutility')), [
+      // Razoring must not use unrestricted qsearch at an excluded node.
+      d.if_(d.and(d.eqz(d.get('excludedMove')),d.eqz(d.get('lazyFutility'))), [
         d.if_(d.and(d.eq(d.get('depth'), d.i32(1)),
           d.and(d.le(d.add(d.get('staticEval'), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
@@ -1241,11 +1354,11 @@ function addSearchFuncs(b, vectorPicker = true) {
     // Stage 1: TT move + Singular Extensions & Multi-Cut
     d.if_(andThen(d.and(d.eqz(d.get('excludedMove')), d.ne(d.get('ttBest'), d.i32(0))), d.call('isPseudoLegal', d.get('ttBest'))), [
       d.set('ext', d.i32(0)),
-      d.if_(d.and(
+      d.if_(d.and(d.i32(singularEnabled ? 1 : 0), d.and(
         d.and(d.gt(d.get('ply'), d.i32(0)), d.ge(d.get('depth'), d.i32(9))),
         d.and(d.or(d.eq(d.get('ttFlag'), d.i32(1)), d.eq(d.get('ttFlag'), d.i32(2))),
           d.and(d.ge(d.get('ttDepth'), d.sub(d.get('depth'), d.i32(3))), d.lt(d.abs32(d.get('ttVal')), d.i32(MATE_BOUND))))
-      ), [
+      )), [
         d.set('singularBeta', d.sub(d.get('ttVal'), d.shl(d.get('depth'), d.i32(1)))),
         d.set('singularDepth', d.shr(d.sub(d.get('depth'), d.i32(1)), d.i32(1))),
         d.set('sc', d.call('alphaBeta', d.get('singularDepth'), d.sub(d.get('singularBeta'), d.i32(1)),
@@ -1307,6 +1420,7 @@ function addSearchFuncs(b, vectorPicker = true) {
 
     // Stage 2: Captures & Promotions
     d.set('capCount', d.call('generatePseudoMoves', d.get('ply'), d.i32(1))),
+    ...filterEvasionList('capCount','inCheck',d.get('ply')),
     d.set('badCapCount', d.i32(0)),
     d.set('capTriedCount', d.i32(0)),
     d.if_(d.gt(d.get('capCount'), d.i32(0)), [
@@ -1326,13 +1440,13 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.set('isPromo', d.ne(d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7)), d.i32(0))),
             d.if_(d.lt(d.get('sc'), d.i32(0)), [
               d.if_(d.or(
-                d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0))),
+                d.or(d.ne(d.get('excludedMove'),d.i32(0)),d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0)))),
                 d.or(d.or(d.gt(d.get('depth'), d.i32(4)), d.ne(d.get('isPromo'), d.i32(0))),
                   d.or(d.eqz(d.get('legalMoves')),
                     d.ge(d.get('sc'), d.sub(d.i32(-50000), d.mul(d.ifVal(d.le(d.get('depth'), d.i32(2)), T_I32, d.i32(40), d.i32(95)), d.get('depth'))))))
               ), [
-                h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('badCapCount')), d.get('m')),
-                h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('badCapCount')), d.get('sc')),
+                h.st32A(M.badCaptureMoves, d.add(d.get('base'), d.get('badCapCount')), d.get('m')),
+                h.st32A(M.badCaptureScores, d.add(d.get('base'), d.get('badCapCount')), d.get('sc')),
                 d.set('badCapCount', d.add(d.get('badCapCount'), d.i32(1)))
               ])
             ], [
@@ -1365,8 +1479,8 @@ function addSearchFuncs(b, vectorPicker = true) {
                     ])
                   ])
                 ]),
-                d.if_(d.and(d.ge(d.get('depth'), d.i32(2)), d.lt(d.get('capTriedCount'), d.i32(64))), [
-                  h.st32A(M.quietTriedBuf, d.add(d.get('quietBase'), d.get('capTriedCount')), d.get('m')),
+                d.if_(d.and(d.ge(d.get('depth'), d.i32(2)), d.lt(d.get('capTriedCount'), d.i32(128))), [
+                  h.st32A(M.captureTriedBuf, d.add(d.get('quietBase'), d.get('capTriedCount')), d.get('m')),
                   d.set('capTriedCount', d.add(d.get('capTriedCount'), d.i32(1)))
                 ])
               ])
@@ -1397,6 +1511,9 @@ function addSearchFuncs(b, vectorPicker = true) {
         d.mul(d.i32(-2200), d.get('depth')),
         d.i32(-999999)
       )),
+      d.if_(d.ne(d.get('excludedMove'),d.i32(0)), [
+        d.set('canFutility',d.i32(0)),d.set('lmpLimit',d.i32(999)),d.set('histPruneThresh',d.i32(-999999))
+      ]),
       d.set('k1', h.ld32A(M.killer1, d.get('ply'))),
       d.set('k2', h.ld32A(M.killer2, d.get('ply'))),
       d.set('cm', d.ifVal(d.ne(d.get('prevMove'), d.i32(0)), T_I32,
@@ -1437,6 +1554,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.if_(d.eqz(d.get('qLen')), [
         d.set('qPhase', d.i32(1)),
         d.set('qLen', d.call('generateQuietMoves', d.get('ply'))),
+        ...filterEvasionList('qLen','inCheck',d.get('ply')),
         d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
           d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
         d.if_(d.and(d.eqz(d.get('fastCheckOnly')), d.gt(d.get('qLen'), d.i32(0))), [
@@ -1452,6 +1570,7 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.brIfL('qDone', d.eq(d.get('qPhase'), d.i32(1))),
             d.set('qPhase', d.i32(1)),
             d.set('qLen', d.call('generateQuietMoves', d.get('ply'))),
+        ...filterEvasionList('qLen','inCheck',d.get('ply')),
             d.brIfL('qDone', d.eqz(d.get('qLen'))),
             d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
               d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
@@ -1493,8 +1612,11 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.or(d.eq(d.get('m'), d.get('triedK2')), d.eq(d.get('m'), d.get('triedCM')))))),
 
             d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-            d.brIfL('qNext', andThen(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),
-              d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m'))))),
+            d.set('preCheck',d.i32(-1)),
+            d.if_(d.and(d.ne(d.get('fastCheckOnly'),d.i32(0)),d.eqz(d.and(d.get('flags'),d.i32(14)))),[
+              d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m'))),
+              d.brIfL('qNext',d.eqz(d.get('preCheck')))
+            ]),
 
             d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
             d.set('hCur', d.ifVal(
@@ -1502,22 +1624,27 @@ function addSearchFuncs(b, vectorPicker = true) {
               T_I32,
               d.add(
                 h.ld32A(M.historyTable, d.add(d.get('sIdxCur'), d.or(d.shl(d.and(d.get('m'), d.i32(63)), d.i32(6)), d.get('toSq')))),
-                d.ifVal(d.ge(d.get('contBase'), d.i32(0)), T_I32, h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('toSq'))), d.i32(0))
+                d.ifVal(d.ge(d.get('contBase'), d.i32(0)), T_I32, h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('toSq'))), d.i32(0))
               ),
               d.sub(d.get('sc'),
                 d.ifVal(d.ne(d.and(d.get('flags'), d.i32(12)), d.i32(0)), T_I32, d.i32(6000), d.i32(0)))
             )),
 
-            d.brIfL('qNext', d.and(d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1))),
-              d.and(d.gt(d.get('histPruneThresh'), d.i32(-900000)), d.lt(d.get('hCur'), d.get('histPruneThresh'))))),
-
-            d.set('preCheck', d.ifVal(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))), T_I32, d.i32(1), d.i32(-1))),
+            d.if_(d.and(d.and(d.eq(d.get('qPhase'),d.i32(1)),d.ge(d.get('legalMoves'),d.i32(1))),
+              d.and(d.and(d.gt(d.get('histPruneThresh'),d.i32(-900000)),d.lt(d.get('hCur'),d.get('histPruneThresh'))),
+                d.eqz(d.and(d.get('flags'),d.i32(14))))),[
+              d.if_(d.lt(d.get('preCheck'),d.i32(0)),[
+                d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m')))
+              ]),
+              d.brIfL('qNext',d.eqz(d.get('preCheck')))
+            ]),
             d.set('preRed', d.i32(0)),
-            d.if_(d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14))))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14)))))), [
               d.if_(d.and(d.ne(d.get('preCheck'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))), [
-                d.set('gc', d.call('quietGivesCheckBeforeMake', d.get('m'))),
-                d.set('preCheck', d.ifVal(d.get('gc'), T_I32, d.i32(1), d.i32(0))),
-                d.brIfL('qNext', d.eqz(d.get('gc')))
+                d.if_(d.lt(d.get('preCheck'),d.i32(0)),[
+                  d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m')))
+                ]),
+                d.brIfL('qNext',d.eqz(d.get('preCheck')))
               ]),
               d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2))), d.ne(d.get('preCheck'), d.i32(1))), [
                 d.if_(d.or(d.gt(d.get('depth'), d.i32(2)), d.or(d.ge(d.get('legalMoves'), d.i32(3)),
@@ -1552,13 +1679,16 @@ function addSearchFuncs(b, vectorPicker = true) {
 
             d.brIfL('qNext', d.eqz(d.call('makeMove', d.get('m'), d.get('ply'), d.get('inCheck')))),
             d.set('legalMoves', d.add(d.get('legalMoves'), d.i32(1))),
+            ...(cacheChecks ? [d.if_(d.ge(d.get('preCheck'),d.i32(0)),[
+              h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.get('preCheck'))
+            ])] : []),
 
             d.set('givesCheck', d.ifVal(
               d.ge(d.get('preCheck'), d.i32(0)),
               T_I32,
               d.eq(d.get('preCheck'), d.i32(1)),
               d.ifVal(d.or(d.get('canFutility'), d.or(d.ge(d.get('legalMoves'), d.i32(2)), d.gt(d.get('legalMoves'), d.get('lmpLimit')))),
-                T_I32, d.call('moveProbablyChecks', d.get('m')), d.i32(0))
+                T_I32, checkChild(d.add(d.get('ply'),d.i32(1))), d.i32(0))
             )),
 
             d.if_(d.and(d.or(d.get('canFutility'), d.gt(d.get('legalMoves'), d.get('lmpLimit'))),
@@ -1586,7 +1716,7 @@ function addSearchFuncs(b, vectorPicker = true) {
             ], [
               d.set('reduction', d.i32(0)),
               d.if_(d.and(
-                d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2))),
+                d.and(d.eqz(d.get('excludedMove')),d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2)))),
                 d.and(d.and(d.eqz(d.get('inCheck')), d.and(d.eqz(d.get('givesCheck')), d.eqz(d.get('ext')))),
                   d.or(d.gt(d.get('depth'), d.i32(2)), d.or(d.ge(d.get('legalMoves'), d.i32(3)),
                     d.and(d.eqz(d.get('isPV')), d.or(d.eqz(d.get('improving')), d.lt(d.get('hCur'), d.i32(2048)))))))
@@ -1606,21 +1736,21 @@ function addSearchFuncs(b, vectorPicker = true) {
                   d.if_(d.lt(d.get('reduction'), d.i32(0)), [d.set('reduction', d.i32(0))])
                 ])
               ]),
-              d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('reduction')),
+              d.set('score', d.neg(d.call('alphaBeta', d.sub(d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')),d.get('reduction')),
                 d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'),
                 d.i32(1), d.i32(0)))),
               d.if_(d.and(d.and(d.gt(d.get('reduction'), d.i32(0)), d.gt(d.get('score'), d.get('alpha'))), d.eqz(d.gget('abortSearch'))), [
                 d.if_(d.get('isPV'), [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.i32(0), d.i32(0)))),
                   d.set('reduction', d.i32(-1))
                 ], [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.xor(d.get('cutNode'), d.i32(1)), d.i32(0))))
                 ])
               ]),
               d.if_(d.and(d.ge(d.get('reduction'), d.i32(0)), d.and(d.and(d.gt(d.get('score'), d.get('alpha')), d.lt(d.get('score'), d.get('beta'))), d.eqz(d.gget('abortSearch')))), [
-                d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                   d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.ifVal(d.get('isPV'), T_I32, d.i32(0), d.xor(d.get('cutNode'), d.i32(1))), d.i32(0))))
               ])
             ]),
@@ -1657,12 +1787,12 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.blockL('s5Done', [
         d.loopL('s5Lp', [
           d.brIfL('s5Done', d.ge(d.get('i'), d.get('badCapCount'))),
-          d.set('m', h.ld32A(M.moveBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('i')))),
-          d.set('sc', h.ld32A(M.scoreBuf, d.add(d.add(d.get('base'), d.i32(220)), d.get('i')))),
+          d.set('m', h.ld32A(M.badCaptureMoves, d.add(d.get('base'), d.get('i')))),
+          d.set('sc', h.ld32A(M.badCaptureScores, d.add(d.get('base'), d.get('i')))),
           d.set('i', d.add(d.get('i'), d.i32(1))),
           d.set('isPromo', d.ne(d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7)), d.i32(0))),
           d.if_(d.and(d.ne(d.get('m'), d.get('excludedMove')), d.or(
-            d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0))),
+            d.or(d.ne(d.get('excludedMove'),d.i32(0)),d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0)))),
             d.or(d.or(d.gt(d.get('depth'), d.i32(4)), d.ne(d.get('isPromo'), d.i32(0))),
               d.or(d.eqz(d.get('legalMoves')),
                 d.ge(d.get('sc'), d.sub(d.i32(-50000), d.mul(d.ifVal(d.le(d.get('depth'), d.i32(2)), T_I32, d.i32(40), d.i32(95)), d.get('depth'))))))
@@ -1688,10 +1818,14 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.if_(d.gt(d.get('score'), d.get('alpha')), [
                   d.set('alpha', d.get('score')),
                   d.if_(d.ge(d.get('alpha'), d.get('beta')), [
-                    d.call('updateCapCutoffStats', d.get('m'), d.get('depth'), d.get('quietBase'), d.i32(0)),
+                    d.call('updateCapCutoffStats', d.get('m'), d.get('depth'), d.get('quietBase'), d.get('capTriedCount')),
                     d.brL('s5Done')
                   ])
                 ])
+              ]),
+              d.if_(d.and(d.ge(d.get('depth'),d.i32(2)),d.lt(d.get('capTriedCount'),d.i32(128))),[
+                h.st32A(M.captureTriedBuf,d.add(d.get('quietBase'),d.get('capTriedCount')),d.get('m')),
+                d.set('capTriedCount',d.add(d.get('capTriedCount'),d.i32(1)))
               ])
             ])
           ]),
@@ -1715,10 +1849,10 @@ function addSearchFuncs(b, vectorPicker = true) {
           T_I32, d.get('rawStaticEval'), d.i32(32767))),
 
       // Update Correction History on quiet/non-tactical bounds
-      d.if_(d.and(
+      d.if_(d.and(d.i32(correctionEnabled ? 1 : 0), d.and(
         d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
         d.and(d.eqz(d.get('lazyFutility')), d.and(d.lt(d.abs32(d.get('rawStaticEval')), d.i32(25000)), d.lt(d.abs32(d.get('bestScore')), d.i32(MATE_BOUND))))
-      ), [
+      )), [
         d.set('bestCap', d.ifVal(d.ne(d.get('bestMove'), d.i32(0)), T_I32, d.and(d.shru(d.get('bestMove'), d.i32(15)), d.i32(7)), d.i32(0))),
         d.set('bestPromo', d.ifVal(d.ne(d.get('bestMove'), d.i32(0)), T_I32, d.and(d.shru(d.get('bestMove'), d.i32(18)), d.i32(7)), d.i32(0))),
         d.if_(d.and(d.eqz(d.get('bestCap')), d.eqz(d.get('bestPromo'))), [
@@ -1747,6 +1881,9 @@ function addSearchFuncs(b, vectorPicker = true) {
     ['i', T_I32], ['p', T_I32], ['s', T_I32], ['t', T_I32], ['ps', T_I32], ['ph', T_I32],
     ['totalPieces', T_I32], ['idx', T_I32], ['hKey', T_I64], ['pKey', T_I64], ['bit', T_I64]
   ], () => d.seq(
+    h.st32A(M.checkStack,d.i32(0),d.i32(-1)),
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
+    h.st32A(M.rootResume,d.i32(15),d.i32(0)),
     d.gset('side', h.ld32A(M.params, d.i32(0))),
     d.gset('castling', h.ld32A(M.params, d.i32(1))),
     d.gset('ep', h.ld32A(M.params, d.i32(2))),
@@ -1885,6 +2022,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.ret(d.i32(0))
     ]),
     d.set('rootInCheck', d.call('isSquareAttacked', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk')), d.neg(d.gget('side')))),
+    ...filterEvasionList('rootCount','rootInCheck',d.i32(0)),
     d.set('rLen', d.i32(0)),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('rootCount')), d.add(d.get('i'), d.i32(1)),
       d.set('m', h.ld32A(M.moveBuf, d.get('i'))),
@@ -1909,7 +2047,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
       h.st32A(M.historyTable, d.get('i'), d.div(h.ld32A(M.historyTable, d.get('i')), d.i32(4)))
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152 / 4)), d.add(d.get('i'), d.i32(1)),
+    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.CONT_ENTRIES / 4)), d.add(d.get('i'), d.i32(1)),
       d.set('historyWord', h.ld64A(M.contHist, d.get('i'))),
       d.set('historySigns', d.i64_and(d.get('historyWord'), d.i64(BigInt.asIntN(64, 0x8000800080008000n)))),
       h.st64A(M.contHist, d.get('i'), d.i64_or(
@@ -1991,9 +2129,22 @@ function addSearchFuncs(b, vectorPicker = true) {
     )
   ), true);
 
+  // Return only a depth hint from a previous exact TT result whose move
+  // survived legal root generation. Never use the old score to select a move.
+  b.addFunc('rootDepthHint', [], T_I32, [
+    ['ttBucket', T_I32], ['ttPtr', T_I32], ['ttPtr2', T_I32], ['ttTag', T_I32],
+    ['ttHit', T_I32], ['w2', T_I32], ['fl2', T_I32], ['ttWord2', T_I32], ['flag', T_I32]
+  ], () => d.seq(
+    emitTTProbe(),
+    d.if_(d.eqz(d.get('ttHit')), [d.ret(d.i32(0))]),
+    d.if_(d.ne(d.get('flag'),d.i32(1)),[d.ret(d.i32(0))]),
+    d.if_(d.ne(d.ld32(d.get('ttPtr'),4),h.ld32A(M.rootMoveBuf,d.i32(0))),[d.ret(d.i32(0))]),
+    d.max32(d.i32(0),d.shr(d.shl(d.get('ttWord2'),d.i32(24)),d.i32(24)))
+  ), true);
+
   // 19. searchDepth(depth, alpha, beta, hardLimit) -> abortFlag
   b.addFunc('searchDepth', [
-    ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
+    ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32], ['resume', T_I32]
   ], T_I32, [
     ['rLen', T_I32], ['curAlpha', T_I32], ['bestSc', T_I32], ['secSc', T_I32], ['bestM', T_I32],
     ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32],
@@ -2015,6 +2166,26 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.set('bestM', h.ld32A(M.rootMoveBuf, d.i32(0))),
 
     d.set('i', d.i32(0)),
+    // Only resume a stopped sweep with identical root, search window and
+    // reduction settings. Its completed siblings need not be searched twice.
+    d.if_([
+      d.ne(d.get('resume'),d.i32(0)),
+      h.ld32A(M.rootResume,d.i32(0)),
+      d.eq(h.ld32A(M.rootResume,d.i32(1)),d.get('depth')),
+      d.eq(h.ld32A(M.rootResume,d.i32(2)),d.get('alpha')),
+      d.eq(h.ld32A(M.rootResume,d.i32(3)),d.get('beta')),
+      d.eq(h.ld32A(M.rootResume,d.i32(10)),d.get('reduceRootMoves')),
+      d.eq(h.ld32A(M.rootResume,d.i32(11)),d.get('rankRoot')),
+      d.eq(h.ld32A(M.rootResume,d.i32(12)),h.ld32A(M.params,d.i32(14))),
+      d.eq(h.ld32A(M.rootResume,d.i32(13)),d.get('rLen')),
+      d.eq(h.ld32A(M.rootResume,d.i32(14)),d.gget('searchAge')),
+      d.lt(h.ld32A(M.rootResume,d.i32(4)),d.get('rLen'))
+    ].reduce((a,b)=>d.and(a,b)), [
+      ...['i','curAlpha','bestSc','secSc','bestM','leaderSc'].map((name,i)=>
+        d.set(name,h.ld32A(M.rootResume,d.i32(i+4)))),
+      h.st32A(M.rootResume,d.i32(15),d.add(h.ld32A(M.rootResume,d.i32(15)),d.get('i')))
+    ]),
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
     d.blockL('sdDone', [
       d.loopL('sdLp', [
         d.brIfL('sdDone', d.ge(d.get('i'), d.get('rLen'))),
@@ -2029,7 +2200,7 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
               d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
-            d.eqz(d.call('moveProbablyChecks', d.get('m')))),
+            d.eqz(checkChild(d.i32(1)))),
             [d.set('reduction', d.min32(d.i32(4), d.shr(d.sub(d.get('depth'), d.i32(5)), d.i32(1))))]),
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0)))),
           d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
@@ -2064,6 +2235,16 @@ function addSearchFuncs(b, vectorPicker = true) {
       ])
     ]),
 
+    // Aborted child is never recorded as complete. Preserve the current
+    // sibling index and results only after its board has been unmade.
+    d.if_(d.and(d.gget('abortSearch'),d.lt(d.get('i'),d.get('rLen'))), [
+      h.st32A(M.rootResume,d.i32(0),d.i32(1)),
+      ...['depth','alpha','beta','i','curAlpha','bestSc','secSc','bestM','leaderSc','reduceRootMoves','rankRoot'].map((name,i)=>
+        h.st32A(M.rootResume,d.i32(i+1),d.get(name))),
+      h.st32A(M.rootResume,d.i32(12),h.ld32A(M.params,d.i32(14))),
+      h.st32A(M.rootResume,d.i32(13),d.get('rLen')),
+      h.st32A(M.rootResume,d.i32(14),d.gget('searchAge'))
+    ]),
     h.st32A(M.out, d.i32(0), d.get('bestM')),
     h.st32A(M.out, d.i32(1), d.get('bestSc')),
     h.st32A(M.out, d.i32(2), d.get('secSc')),
@@ -2071,7 +2252,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     h.st32A(M.out, d.i32(4), d.get('i')),
 
     d.if_(d.and(d.eqz(d.gget('abortSearch')), d.gt(d.get('bestSc'), d.get('alpha'))), [
-      d.if_(d.and(d.lt(d.get('bestSc'), d.get('beta')), d.and(d.get('rankRoot'), d.ge(d.get('i'), d.get('rLen')))), [
+      d.if_(d.and(d.lt(d.get('bestSc'), d.get('beta')), d.and(d.ne(d.get('rankRoot'), d.i32(0)), d.ge(d.get('i'), d.get('rLen')))), [
         d.for_('i', d.i32(1), d.lt(d.get('i'), d.get('rLen')), d.add(d.get('i'), d.i32(1)),
           d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
           d.set('sc', h.ld32A(M.rootScoreBuf, d.get('i'))),
@@ -2090,10 +2271,13 @@ function addSearchFuncs(b, vectorPicker = true) {
         d.if_(d.eq(h.ld32A(M.rootMoveBuf, d.get('ri')), d.get('bestM')), [d.set('bIdx', d.get('ri'))])
       ),
       d.if_(d.gt(d.get('bIdx'), d.i32(0)), [
+        d.set('sc', h.ld32A(M.rootScoreBuf, d.get('bIdx'))),
         d.for_('ri', d.get('bIdx'), d.gt(d.get('ri'), d.i32(0)), d.sub(d.get('ri'), d.i32(1)),
-          h.st32A(M.rootMoveBuf, d.get('ri'), h.ld32A(M.rootMoveBuf, d.sub(d.get('ri'), d.i32(1))))
+          h.st32A(M.rootMoveBuf, d.get('ri'), h.ld32A(M.rootMoveBuf, d.sub(d.get('ri'), d.i32(1)))),
+          h.st32A(M.rootScoreBuf, d.get('ri'), h.ld32A(M.rootScoreBuf, d.sub(d.get('ri'), d.i32(1))))
         ),
-        h.st32A(M.rootMoveBuf, d.i32(0), d.get('bestM'))
+        h.st32A(M.rootMoveBuf, d.i32(0), d.get('bestM')),
+        h.st32A(M.rootScoreBuf, d.i32(0), d.get('sc'))
       ])
     ]),
     d.gget('abortSearch')
@@ -2103,6 +2287,7 @@ function addSearchFuncs(b, vectorPicker = true) {
   b.addFunc('evalCandidate', [
     ['moveIdx', T_I32], ['reviewDepth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
   ], T_I32, [['m', T_I32], ['sc', T_I32]], () => d.seq(
+    h.st32A(M.rootResume,d.i32(0),d.i32(0)),
     d.gset('hardNodeLimit', d.get('hardLimit')),
     d.gset('abortSearch', d.i32(0)),
     d.set('m', h.ld32A(M.rootMoveBuf, d.get('moveIdx'))),
@@ -2113,7 +2298,48 @@ function addSearchFuncs(b, vectorPicker = true) {
   ), true);
 
   // 21. Utility / stats / reset exports
+  // Diagnostic only: compare incremental globals with a freshly rebuilt board.
+  const state32 = ['side','castling','ep','halfmove','wk','bk','incMg','incEg','incPhase','incWPhase','incBPhase','incWRawMat','incBRawMat'];
+  const state64 = ['hash','pawnHash','wOcc','bOcc','wPawns','bPawns','wNonPawn','bNonPawn','wKnights','wBishops','wRooks','wQueens','bKnights','bBishops','bRooks','bQueens'];
+  b.addFunc('debugState', [['index', T_I32]], T_I64, [], () => d.seq(
+    ...state32.map((name,i)=>d.if_(d.eq(d.get('index'),d.i32(i)),[d.ret(d.ext_s(d.gget(name)))])),
+    ...state64.map((name,i)=>d.if_(d.eq(d.get('index'),d.i32(state32.length+i)),[d.ret(d.gget(name))])),
+    d.i64(0n)
+  ), true);
+  // Diagnostic for the singular-extension exclusion contract. The normal
+  // engine never calls this export from its production entry point.
+  b.addFunc('debugExcludedSearch', [['m',T_I32],['depth',T_I32],['alpha',T_I32],['beta',T_I32]], T_I32, [], () => d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('alphaBeta',d.get('depth'),d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0),d.i32(0),d.i32(0),d.get('m'))
+  ),true);
+  b.addFunc('debugQsearch', [], T_I32, [], () => d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('qsearch',d.i32(-INF),d.i32(INF),d.i32(0),d.i32(4))
+  ),true);
+  // Test hook only: construct entries for the current runtime position,
+  // then inspect their packed score, static evaluation and depth.
+  b.addFunc('debugSearchWindow',[['depth',T_I32],['alpha',T_I32],['beta',T_I32]],T_I32,[],()=>d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('alphaBeta',d.get('depth'),d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0),d.i32(0),d.i32(0),d.i32(0))
+  ),true);
+  b.addFunc('debugStoreTT', [['depth',T_I32],['score',T_I32],['flag',T_I32],['ev',T_I32]],T_VOID,[],()=>d.call(
+    'storeTT',h.ttBucketIdx(),d.get('depth'),d.get('score'),d.i32(0),d.i32(0),d.get('flag'),d.get('ev')),true);
+  b.addFunc('debugReadTT', [['field',T_I32]], T_I32,[
+    ['ttBucket',T_I32],['ttPtr',T_I32],['ttPtr2',T_I32],['ttTag',T_I32],['ttHit',T_I32],
+    ['w2',T_I32],['fl2',T_I32],['ttWord2',T_I32],['flag',T_I32]
+  ],()=>d.seq(
+    emitTTProbe(),
+    d.if_(d.eqz(d.get('ttHit')),[d.ret(d.i32(32767))]),
+    d.if_(d.eq(d.get('field'),d.i32(0)),[d.ret(d.shr(d.shl(d.get('ttWord2'),d.i32(24)),d.i32(24)))]),
+    d.if_(d.eq(d.get('field'),d.i32(1)),[d.ret(d.ld16s(d.get('ttPtr'),8))]),
+    d.if_(d.eq(d.get('field'),d.i32(2)),[d.ret(d.ld16s(d.get('ttPtr'),10))]),
+    d.get('flag')
+  ),true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
+  b.addFunc('getResumedRoots', [], T_I32, [], () => h.ld32A(M.rootResume,d.i32(15)), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
   b.addFunc('getPhaseInfo', [], T_I32, [['ph', T_I32], ['nkp', T_I32], ['t', T_I32]], () => d.seq(
     d.set('ph', d.min32(d.i32(24), d.add(
@@ -2128,6 +2354,8 @@ function addSearchFuncs(b, vectorPicker = true) {
   ), true);
 
   b.addFunc('getEvalHits', [], T_I32, [], () => d.gget('evalCacheHits'), true);
+  b.addFunc('getTTEvalHits', [], T_I32, [], () => d.gget('ttEvalHits'), true);
+  b.addFunc('getEvalCacheSize', [], T_I32, [], () => d.i32(M.EVAL_CACHE_SIZE), true);
   b.addFunc('getEvalMisses', [], T_I32, [], () => d.gget('evalCacheMisses'), true);
 
   b.addFunc('clearEvalCache', [], T_VOID, [['i', T_I32]], () => d.seq(
@@ -2139,6 +2367,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.gset('evalCacheEpochCount', d.i32(1))
     ]),
     d.gset('evalCacheHits', d.i32(0)),
+    d.gset('ttEvalHits', d.i32(0)),
     d.gset('evalCacheMisses', d.i32(0))
   ), true);
 
@@ -2146,7 +2375,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.memoryClear(M.ttTable, M.TT_SIZE * 16),
     d.memoryClear(M.pawnTTValid, M.PAWN_TT_SIZE),
     d.memoryClear(M.historyTable, 8192 * 4),
-    d.memoryClear(M.contHist, 49152 * 2),
+    d.memoryClear(M.contHist, M.CONT_ENTRIES * 2),
     d.memoryClear(M.captureHist, 4608 * 2),
     d.memoryClear(M.corrHist, 2 * M.CORR_SIZE * 2),
     d.memoryClear(M.counterMoves, 4096 * 4)

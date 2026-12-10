@@ -135,6 +135,7 @@ function changesMaterial() {
 }
 
 function addMovegenFuncs(b) {
+  const packedPst = process.env.STONEFISH_V64_PACKED_PST === '1';
   registerMagicTables(b);
 
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
@@ -187,6 +188,66 @@ function addMovegenFuncs(b) {
     ]),
 
     d.i32(0)
+  ), true);
+
+  // In check, a non-king evasion must capture the checker or interpose.
+  // Keep en passant for the normal legality check: it affects two squares.
+  b.addFunc('filterEvasions', [['ply', T_I32], ['count', T_I32]], T_I32, [
+    ['white', T_I32], ['king', T_I32], ['checker', T_I32], ['m', T_I32],
+    ['base', T_I32], ['i', T_I32], ['n', T_I32],
+    ['allOcc', T_I64], ['checkers', T_I64], ['mask', T_I64], ['q', T_I64]
+  ], () => d.seq(
+    d.set('white', d.eq(d.gget('side'), d.i32(1))),
+    d.set('king', d.ifVal(d.get('white'), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
+    d.set('q', d.ifVal(d.get('white'), T_I64, d.gget('bQueens'), d.gget('wQueens'))),
+    d.set('checkers', d.i64_and(
+      d.ifVal(d.get('white'), T_I64, h.ld64A(M.B_PAWN_ATK_TO, d.get('king')), h.ld64A(M.W_PAWN_ATK_TO, d.get('king'))),
+      d.ifVal(d.get('white'), T_I64, d.gget('bPawns'), d.gget('wPawns')))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('king')),
+      d.ifVal(d.get('white'), T_I64, d.gget('bKnights'), d.gget('wKnights'))))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(d.call('bishopAttacks',d.get('king'),d.get('allOcc')),
+      d.i64_or(d.get('q'),d.ifVal(d.get('white'),T_I64,d.gget('bBishops'),d.gget('wBishops')))))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(d.call('rookAttacks',d.get('king'),d.get('allOcc')),
+      d.i64_or(d.get('q'),d.ifVal(d.get('white'),T_I64,d.gget('bRooks'),d.gget('wRooks')))))),
+    d.if_(d.i64_eqz(d.get('checkers')), [d.ret(d.get('count'))]),
+    d.set('mask', d.i64(0n)),
+    d.if_(d.eq(d.popcnt64(d.get('checkers')),d.i32(1)), [
+      d.set('checker',d.ctz64(d.get('checkers'))),
+      d.set('mask',d.i64_or(d.get('checkers'),h.ld64A(M.BETWEEN_BB,d.or(d.shl(d.get('king'),d.i32(6)),d.get('checker')))))
+    ]),
+    d.set('base',d.shl(d.get('ply'),d.i32(8))),
+    d.set('n',d.i32(0)),
+    d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('count')),d.add(d.get('i'),d.i32(1)),
+      d.set('m',h.ld32A(M.moveBuf,d.add(d.get('base'),d.get('i')))),
+      d.if_(d.or(d.eq(d.and(d.shru(d.get('m'),d.i32(12)),d.i32(7)),d.i32(6)),
+        d.or(d.ne(d.and(d.shru(d.get('m'),d.i32(21)),d.i32(2)),d.i32(0)),
+          d.i64_ne(d.i64_and(d.get('mask'),d.bit64(d.and(d.shru(d.get('m'),d.i32(6)),d.i32(63)))),d.i64(0n)))),[
+        h.st32A(M.moveBuf,d.add(d.get('base'),d.get('n')),d.get('m')),
+        d.set('n',d.add(d.get('n'),d.i32(1)))
+      ])
+    ),
+    d.get('n')
+  ));
+
+  // Reuse the exact check state within the same ply across PVS re-searches.
+  // Every makeMove/makeNullMove invalidates its child slot.
+  b.addFunc('cachedCheckState', [['ply', T_I32]], T_I32, [['v', T_I32]], () => d.seq(
+    d.set('v', h.ld32A(M.checkStack,d.get('ply'))),
+    d.if_(d.lt(d.get('v'),d.i32(0)), [
+      d.set('v',d.call('isSquareAttacked',d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I32,d.gget('wk'),d.gget('bk')),d.neg(d.gget('side')))),
+      h.st32A(M.checkStack,d.get('ply'),d.get('v'))
+    ]),
+    d.get('v')
+  ), true);
+
+  b.addFunc('cacheCheckAfterMake', [['m', T_I32],['ply', T_I32]], T_I32, [['v', T_I32]], () => d.seq(
+    d.set('v',h.ld32A(M.checkStack,d.get('ply'))),
+    d.if_(d.lt(d.get('v'),d.i32(0)), [
+      d.set('v',d.call('givesCheckAfterMake',d.get('m'))),
+      h.st32A(M.checkStack,d.get('ply'),d.get('v'))
+    ]),
+    d.get('v')
   ), true);
 
   b.addFunc('givesCheckAfterMake', [['m', T_I32]], T_I32, [
@@ -993,6 +1054,7 @@ function addMovegenFuncs(b) {
     ['oldCastle', T_I32], ['oldEp', T_I32],
     ['hKey', T_I64], ['fromHash', T_I64], ['changedSquares', T_I64], ['pieceHashDelta', T_I64], ['fromBit', T_I64], ['toBit', T_I64], ['oppSliders', T_I64], ['allOcc', T_I64]
   ], () => d.seq(
+    h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.i32(-1)),
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('piece', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
@@ -1060,8 +1122,16 @@ function addMovegenFuncs(b) {
       ]),
       d.set('pFrom', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom'))),
       d.set('pTo', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pTo'))),
+      ...(packedPst ? [
+        // Two adjacent-lane loads replace four independent table loads.
+        d.set('pFrom', h.ld32A(0xF800, d.get('pFrom'))),
+        d.set('pTo', h.ld32A(0xF800, d.get('pTo'))),
+        d.gset('incMg', d.add(d.gget('incMg'), d.sub(d.shr(d.shl(d.get('pTo'), d.i32(16)), d.i32(16)), d.shr(d.shl(d.get('pFrom'), d.i32(16)), d.i32(16))))),
+        d.gset('incEg', d.add(d.gget('incEg'), d.sub(d.shr(d.get('pTo'), d.i32(16)), d.shr(d.get('pFrom'), d.i32(16)))))
+      ] : [
       d.gset('incMg', d.add(d.gget('incMg'), d.sub(h.ld32A(M.MG_PST, d.get('pTo')), h.ld32A(M.MG_PST, d.get('pFrom'))))),
-      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom'))))),
+      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom')))))
+      ]),
       h.st8A(M.undoCap, d.get('ply'), d.i32(0)),
       h.setBoard(d.get('to'), d.get('moving'))
     ], [
@@ -1188,7 +1258,7 @@ function addMovegenFuncs(b) {
       ])
     ]),
 
-    d.if_(d.and(d.gget('castling'),
+    d.if_(d.and(d.ne(d.gget('castling'), d.i32(0)),
       d.i64_ne(d.i64_and(d.i64_or(d.get('fromBit'), d.get('toBit')), d.i64(BigInt.asIntN(64, 0x8100000000000081n))), d.i64(0n))), [
       d.if_(d.or(d.eq(d.get('from'), d.i32(0)), d.eq(d.get('to'), d.i32(0))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~2)))]),
       d.if_(d.or(d.eq(d.get('from'), d.i32(7)), d.eq(d.get('to'), d.i32(7))), [d.gset('castling', d.and(d.gget('castling'), d.i32(~1)))]),
@@ -1259,6 +1329,7 @@ function addMovegenFuncs(b) {
   ), true);
 
   b.addFunc('makeNullMove', [['ply', T_I32]], T_VOID, [], () => d.seq(
+    h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.i32(-1)),
     d.if_(d.gget('exactRepetition'), [
       h.st32A(M.undoNullPly, d.get('ply'), d.gget('nullPly')),
       d.gset('nullPly', d.get('ply'))

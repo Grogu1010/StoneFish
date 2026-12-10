@@ -335,6 +335,13 @@
         }
       }
 
+      // Packed signed middlegame/endgame PST entries for native quiet moves.
+      // Part of the shared static snapshot; no per-search construction.
+      for (let i = 0; i < 7 * 64; i++) {
+        const mg = memI32[mgBase + i], eg = memI32[egBase + i];
+        memI32[(0xF800 >>> 2) + i] = (mg & 65535) | (eg << 16);
+      }
+
       if (!customWasmB64) {
         sharedStaticSnapshot = {
           data: memU8.slice(M_MG_VAL, 0x10000),
@@ -439,9 +446,6 @@
     }
 
     function inspectMaterial(game) {
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.inspectMaterial === 'function') {
-        return scope.stonefishZeroEndings.inspectMaterial(game);
-      }
       let phase = 0;
       let nonKingPieces = 0;
       let queens = 0;
@@ -471,11 +475,8 @@
       const nodeLimit = requestedNodes === undefined ? null : Math.floor(requestedNodes / 256) * 256;
       const started = performance.now();
       const material = inspectMaterial(game);
-
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.probeEnding === 'function') {
-        const solved = scope.stonefishZeroEndings.probeEnding(game, material);
-        if (solved) return solved;
-      }
+      // All nonterminal positions are solved by live search. No opening
+      // book, precomputed endgame lookup, or external move-selection oracle.
 
       if (nodeLimit !== null) {
         W.clearSearchTables();
@@ -483,6 +484,7 @@
       }
 
       const evalHitsBefore = W.getEvalHits();
+      const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
       loadFromGame(game, 1, { kingAtkScale: 100, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
       const staticScore = W.evaluate();
@@ -497,9 +499,10 @@
         ? scope.ARMX_1_5_ULTRA.plan(game, { phase, pieces }, staticScore)
         : null;
 
-      if (armxPlan && armxPlan.kingAtkScale) {
-        memI32[paramsBase + 7] = armxPlan.kingAtkScale;
-      }
+      // The position hash does not encode ARMX's king-attack multiplier.
+      // Keep the static evaluator invariant across roots so cached evaluations
+      // and transposition scores never mix differently scaled king attacks.
+      // ARMX still adapts the search budget, draw policy and root protection.
 
       const rootLen = W.prepareSearch();
       if (!rootLen) return { move: null, search: null };
@@ -511,15 +514,16 @@
       }
 
       const fixedWork = nodeLimit !== null;
-      const requireFullDepth = options.requireFullDepth === true;
+      const requireFullDepth = options.requireFullDepth === true || options.requireFullRootDepth === true;
+      const adaptive = !fixedWork && !requireFullDepth && options.timeMs === undefined;
+      const rootGuard = options.rootGuard !== false;
       const targetDepth = options.depth ?? (material.endgame ? 32 : 28);
       // Fast adaptive time budget: faster than v6.3 in both blitz and default controls.
       const baseTimeMs = options.timeMs ?? (material.endgame ? 2650 : 3200);
-      const sharp = !!(ultraPlan && ultraPlan.fullRootReview) || !!(armxPlan && armxPlan.sharpContext) || game.in_check();
-      const fastFraction = !fixedWork && !requireFullDepth
-        ? (options.timeMs === undefined
-          ? Number(options.fastBudgetFraction ?? (sharp ? 0.90 : 0.75))
-          : (sharp ? 0.95 : 0.88))
+      const rootInCheck = game.in_check();
+      const sharp = !!(ultraPlan && ultraPlan.fullRootReview) || !!(armxPlan && armxPlan.sharpContext) || rootInCheck;
+      const fastFraction = adaptive
+        ? Number(options.fastBudgetFraction ?? (sharp ? 1 : 0.85))
         : 1;
       let maxTimeMs = baseTimeMs * fastFraction;
       const fullMaxTimeMs = baseTimeMs;
@@ -529,6 +533,11 @@
       const contempt = armxPlan?.contempt ?? ultraPlan?.drawRecovery ?? (staticScore <= -30 ? -12 : 18);
       W.setContempt(contempt | 0);
       W.orderRootMoves(phase);
+      // A prior exact TT entry can supply a shallow starting depth, but
+      // every move must still pass a new full-root search. No old score is
+      // accepted as a result; explicit work/depth modes remain unchanged.
+      const rootHint = adaptive ? (W.rootDepthHint?.() ?? 0) : 0;
+      const startingDepth = Math.min(targetDepth, Math.max(1, Math.min(6, rootHint - 3)));
 
       const startTime = performance.now();
       let searchDeadline = startTime + maxTimeMs;
@@ -545,12 +554,31 @@
       let previousIterationNodes = 0;
       let previousGrowth = 2.6;
       let convergenceExit = false;
+      let reducedRootDepth = 0;
+      let verifiedLeaderDepth = 0;
+      let verifiedRivals = 0;
+      let reviewBoundSkips = 0;
+      let reviewExactCalls = 0;
+      let recoveredMove = 0;
+      let recoveredDepth = 0;
+      let recoveredScore = 0;
+      let budgetRetries = 0;
+      let leaderProbes = 0;
+      let rivalProbes = 0;
+      let lastProbeDepth = 0;
+      let allRivalAttempts = 0;
+      let allRivalConfirmed = 0;
+      let allRivalNodes = 0;
+      let boundedRegretExits = 0;
+      let verifiedRootDepth = 0;
+      const salvagePartial = options.salvagePartial !== false;
+      const retryBudget = options.retryBudget !== false;
 
       const aspMin = ultraPlan?.aspirationMin ?? (sharp ? 95 : 45);
       const aspMax = ultraPlan?.aspirationMax ?? (sharp ? 200 : 125);
       const aspPad = ultraPlan?.aspirationPad ?? (sharp ? 50 : 20);
 
-      for (let depth = 1; depth <= targetDepth; depth += 1) {
+      for (let depth = startingDepth; depth <= targetDepth; depth += 1) {
         if (!fixedWork && !requireFullDepth && depth >= 7 && maxTimeMs < fullMaxTimeMs
           && (prevScore < -35 || bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 40)) {
           maxTimeMs = fullMaxTimeMs;
@@ -561,22 +589,86 @@
         if (fixedWork && curNodes >= hardNodeLimit) break;
 
         // Selective root reduction only once root PV has stabilized.
-        const uncertain = sharp || completedDepth < 8 || bestMove !== prevBestMove
-          || Math.abs(prevScore - prevPrevScore) > 30 || prevScore < -35 || completedRootRun < 2;
-        memI32[paramsBase + 11] = uncertain ? 0 : 1;
+        const uncertain = !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
+          || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
+          || completedRootRun < 3 || secondBestGap < 55;
+        // Keep at least ten completed full-root iterations before reducing
+        // quiet alternatives; otherwise a selective sweep can permanently
+        // prevent the full-rival confidence proof from ever becoming eligible.
+        const reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10;
+        memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
         const elapsed = now - startTime;
 
+        // New confidence path: spend bounded work on a same-depth proof
+        // instead of another exact root sweep. Unlike a stale root gap or
+        // a two-rival check, every legal rival must fail below the leader.
+        // If any proof fails or aborts, normal search resumes with the
+        // unchanged maximum time and node limits.
+        // Opponent history influences aspiration and reduction, but is not
+        // itself a tactical refutation. In a historically sharp position,
+        // allow a full-rival proof only with stronger fresh search evidence.
+        const proofStable = !sharp || (lastFullDepth >= 13 && completedRootRun >= 4
+          && prevScore >= -25 && Math.abs(prevScore-prevPrevScore) <= 12);
+        const dominance = prevScore >= 20 && secondBestGap >= 30;
+        // In close positions insist on more full-root depth and stable
+        // iterations. A narrow regret bound can establish that the incumbent
+        // is within 12 cp of all rivals, even when no move wins by 30 cp.
+        const closeProof = lastFullDepth >= (sharp ? 14 : 12)
+          && completedRootRun >= 4 && prevScore >= -80
+          && Math.abs(prevScore - prevPrevScore) <= 12;
+        if (adaptive && rootGuard && !rootInCheck && proofStable && allRivalAttempts === 0
+          && lastFullDepth >= 10 && completedDepth === lastFullDepth
+          && depth <= targetDepth && bestMove === prevBestMove
+          && completedRootRun >= 3 && prevScore < MATE_BOUND
+          && Math.abs(prevScore - prevPrevScore) <= 18 && (dominance || closeProof)
+          && elapsed >= 120 && elapsed < fullMaxTimeMs * 0.65
+          && searchDeadline - now >= 100 && memI32[rootMoveBase] === bestMove
+          && rootLen <= 48) {
+          allRivalAttempts++;
+          const startNodes = W.getNodeCount();
+          const remaining = searchDeadline - now;
+          const proofWork = Math.max(4096, Math.floor(Math.min(remaining * 0.36,
+            fullMaxTimeMs * 0.16) * estNodesPerMs));
+          const proofLimit = Math.min(hardNodeLimit, startNodes + proofWork);
+          // A one-ply proof of a close incumbent can be inexpensive but
+          // insufficiently predictive in tactically volatile games. Verify
+          // all rivals at a deeper horizon, not just the shallow PV.
+          const proofDepth = Math.min(targetDepth, depth + (dominance ? 1 : sharp ? 3 : 2));
+          const floor = prevScore - (dominance ? 18 : sharp ? 12 : 8);
+          const threshold = floor + (dominance ? -10 : sharp ? 6 : 8);
+          const lower = W.evalCandidate(0, proofDepth - 1, -floor, 1 - floor, proofLimit);
+          let rivals = 0;
+          if (lower >= floor && W.getNodeCount() < proofLimit) {
+            for (let i = 1; i < rootLen; i++) {
+              if (W.getNodeCount() >= proofLimit || performance.now() >= searchDeadline) break;
+              const upper = W.evalCandidate(i, proofDepth - 1, -threshold - 1, -threshold, proofLimit);
+              if (upper <= -INF || upper > threshold) break;
+              rivals++;
+            }
+          }
+          allRivalNodes += W.getNodeCount() - startNodes;
+          if (rivals === rootLen - 1 && lower >= floor) {
+            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, proofDepth);
+            verifiedRootDepth = proofDepth;
+            verifiedRivals += rivals;
+            allRivalConfirmed++;
+            boundedRegretExits += Number(!dominance);
+            convergenceExit = true;
+            break;
+          }
+        }
+
         // Convergence & forecast early-stop when leader is rock-solid.
         const minConvDepth = maxTimeMs >= 800 ? 11 : 8;
-        if (!fixedWork && !requireFullDepth && lastFullDepth >= minConvDepth && previousIterationNodes > 0
+        if (adaptive && lastFullDepth >= minConvDepth && previousIterationNodes > 0
           && prevScore >= -20 && Math.abs(prevScore) < MATE_BOUND
           && bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 20
-          && completedRootRun >= 2) {
+          && completedRootRun >= 3) {
           const confident = sharp
-            ? (lastFullDepth >= minConvDepth + 2 && completedRootRun >= 3 && secondBestGap >= 75)
-            : (secondBestGap >= (prevScore >= 80 ? 22 : 34));
+            ? (lastFullDepth >= minConvDepth + 2 && completedRootRun >= 4 && secondBestGap >= 100)
+            : (secondBestGap >= (prevScore >= 100 ? 35 : 55));
           const targetBudget = maxTimeMs * (sharp ? 0.62 : prevScore >= 80 ? (maxTimeMs >= 800 ? 0.42 : 0.34) : (maxTimeMs >= 800 ? 0.56 : 0.46));
           const forecast = previousIterationNodes * Math.max(1.9, Math.min(5.0, previousGrowth)) / Math.max(150, estNodesPerMs);
           if (confident && elapsed >= targetBudget * 0.32 && (elapsed >= targetBudget || elapsed + forecast > targetBudget * 1.12)) {
@@ -585,19 +677,18 @@
           }
         }
 
-        if (!requireFullDepth && !fixedWork && depth >= (maxTimeMs >= 800 ? 10 : 8) && completedDepth >= 7
-          && bestMove === prevBestMove && secondBestGap >= 140
-          && Math.abs(prevScore - prevPrevScore) < 18 && Math.abs(prevScore) < MATE_BOUND) {
-          break;
-        }
-
-        // Verify a stable leader +2 plies cheaply before paying for a full deeper root sweep
+        // Only probe when a full next iteration is unlikely to fit. Repeated
+        // leader-only searches followed by full sweeps waste work and cannot
+        // establish that the best move is still superior to its alternatives.
         const remBeforeProbe = searchDeadline - now;
-        if (!fixedWork && !requireFullDepth && !sharp && depth >= 9 && remBeforeProbe >= 16
-          && now < startTime + (searchDeadline - startTime) * 0.80
-          && bestMove === prevBestMove && prevScore >= -25 && Math.abs(prevScore - prevPrevScore) <= 20
-          && completedRootRun >= 2 && secondBestGap >= 20 && Math.abs(prevScore) < MATE_BOUND
+        const forecastFull = previousIterationNodes * Math.max(1.9, Math.min(5.0, previousGrowth)) / Math.max(150, estNodesPerMs);
+        if (adaptive && !sharp && lastFullDepth >= 9 && depth >= 10 && remBeforeProbe >= 40
+          && depth >= lastProbeDepth + 2 && forecastFull > remBeforeProbe * 0.9
+          && bestMove === prevBestMove && prevScore >= 25 && Math.abs(prevScore - prevPrevScore) <= 20
+          && completedRootRun >= 3 && secondBestGap >= 80 && Math.abs(prevScore) < MATE_BOUND
           && memI32[rootMoveBase] === bestMove) {
+          lastProbeDepth = depth;
+          leaderProbes++;
           const margin = 18 + Math.min(16, Math.abs(prevScore - prevPrevScore));
           const floor = prevScore - margin;
           const probeDepth = Math.min(targetDepth, depth + 2);
@@ -605,14 +696,26 @@
           const probeLimit = Math.min(hardNodeLimit, W.getNodeCount() + Math.max(768, remainingNodes >>> 2));
           const bound = W.evalCandidate(0, probeDepth - 1, -floor, 1 - floor, probeLimit);
           if (bound >= floor) {
-            completedDepth = probeDepth;
-            lastFullDepth = Math.max(lastFullDepth, depth - 1);
-            depth = probeDepth;
-            if (secondBestGap >= 100 && prevScore >= 70 && floor >= 45 && (performance.now() - startTime) >= maxTimeMs * 0.38) {
+            verifiedLeaderDepth = Math.max(verifiedLeaderDepth, probeDepth);
+            const threshold = floor - 12;
+            // Check the two strongest ranked challengers at the same depth
+            // and require upper bounds below the verified leader's floor.
+            const rivals = Math.min(2, rootLen - 1);
+            let confirmed = 0;
+            for (let i = 1; i <= rivals; i++) {
+              const remaining = searchDeadline - performance.now();
+              if (remaining < 12 || W.getNodeCount() >= hardNodeLimit) break;
+              const limit = Math.min(hardNodeLimit, W.getNodeCount() + Math.max(512, Math.floor(remaining * estNodesPerMs * 0.25)));
+              rivalProbes++;
+              const upper = W.evalCandidate(i, probeDepth - 1, -threshold - 1, -threshold, limit);
+              if (upper <= -INF || upper > threshold) break;
+              confirmed++;
+            }
+            if (confirmed === rivals && rivals > 0 && prevScore >= 100 && floor >= 70) {
+              verifiedRivals += confirmed;
               convergenceExit = true;
               break;
             }
-            continue;
           } else if (bound > -INF && searchDeadline < startTime + fullMaxTimeMs) {
             maxTimeMs = fullMaxTimeMs;
             searchDeadline = startTime + maxTimeMs;
@@ -620,29 +723,32 @@
         }
 
         const curAfterProbe = performance.now();
-        const breakFrac = maxTimeMs >= 800
-          ? (depth <= 7 ? 0.82 : 0.68)
-          : (depth <= 7 ? 0.72 : 0.56);
-        if (depth >= 5 && (curNodes >= softNodeLimit || (!fixedWork && curAfterProbe >= startTime + (searchDeadline - startTime) * breakFrac))) {
+        const breakFrac = adaptive ? (depth <= 7 ? 0.88 : 0.82) : 0.98;
+        if (depth >= 5 && (W.getNodeCount() >= softNodeLimit || (!fixedWork && curAfterProbe >= startTime + (searchDeadline - startTime) * breakFrac))) {
           break;
         }
 
         let alpha = -INF;
         let beta = INF;
         let delta = 30;
-        if (depth >= 4 && Math.abs(prevScore) < MATE_BOUND) {
+        if (completedDepth > 0 && depth >= 4 && Math.abs(prevScore) < MATE_BOUND) {
           const osc = Math.abs(prevScore - prevPrevScore);
           delta = Math.max(aspMin, Math.min(aspMax, osc + aspPad));
           alpha = prevScore - delta;
           beta = prevScore + delta;
         }
 
+        let iterationLeader = memI32[rootMoveBase];
+        let nativeAborted = false;
+        let resumeRoot = false;
+        let retries = 0;
         let iterBestMove = bestMove;
         let iterBestScore = -INF;
         let iterSecondScore = -INF;
         let aborted = false;
 
         while (true) {
+          nativeAborted = false;
           const stepNow = fixedWork ? 0 : performance.now();
           const remMs = searchDeadline - stepNow;
           if (fixedWork ? W.getNodeCount() >= hardNodeLimit : remMs <= 1.2) {
@@ -654,7 +760,10 @@
           const timeBudgetNodes = fixedWork ? hardNodeLimit : Math.max(512, Math.floor(remMs * estNodesPerMs * scale));
           const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
 
-          aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
+          iterationLeader = memI32[rootMoveBase];
+          aborted = W.searchDepth(depth, alpha, beta, stepHardLimit, Number(resumeRoot)) !== 0;
+          nativeAborted = aborted;
+          resumeRoot = false;
 
           const dt = fixedWork ? 0 : performance.now() - stepNow;
           const dn = W.getNodeCount() - nodesBefore;
@@ -664,6 +773,19 @@
           }
 
           if (aborted) {
+            // Node-to-time conversion is an estimate, not a wall-clock limit.
+            // Resume only when enough real time remains and the next node
+            // allowance is materially larger; TT entries retain completed work.
+            const remaining = searchDeadline - performance.now();
+            if (!fixedWork && retryBudget && retries < 1 && remaining >= 12
+              && remaining >= (searchDeadline - startTime) * 0.12
+              && W.getNodeCount() + 2048 < hardNodeLimit) {
+              retries++;
+              budgetRetries++;
+              resumeRoot = true;
+              aborted = false;
+              continue;
+            }
             if (!fixedWork && searchDeadline < startTime + fullMaxTimeMs && W.getNodeCount() < hardNodeLimit
               && performance.now() < startTime + fullMaxTimeMs * 0.85) {
               const partialMove = memI32[outBase + 0];
@@ -671,6 +793,7 @@
               if (partialScore > -INF && (partialMove !== bestMove || Math.abs(partialScore - prevScore) > 45)) {
                 maxTimeMs = fullMaxTimeMs;
                 searchDeadline = startTime + maxTimeMs;
+                resumeRoot = true;
                 aborted = false;
                 continue;
               }
@@ -699,7 +822,24 @@
           }
         }
 
-        if (aborted) break;
+        if (aborted) {
+          // As in v6.3, an entirely completed challenger may beat the old
+          // leader in a partially completed root iteration. Never use an
+          // unfinished child or advertise the partial depth as full-root depth.
+          const candidate = memI32[outBase];
+          const score = memI32[outBase + 1];
+          const leaderScore = memI32[outBase + 3];
+          const searched = memI32[outBase + 4];
+          if (nativeAborted && salvagePartial && !fixedWork && !requireFullDepth && !reducedRoot
+            && lastFullDepth >= 7 && iterationLeader === bestMove && searched >= 2
+            && candidate !== bestMove && leaderScore > -INF && score > alpha && score < beta
+            && Math.abs(score) < MATE_BOUND && score - leaderScore >= 12) {
+            recoveredMove = candidate;
+            recoveredDepth = depth;
+            recoveredScore = score;
+          }
+          break;
+        }
 
         const completedNodes = W.getNodeCount();
         const iterationWork = completedNodes - previousFullNodes;
@@ -714,13 +854,63 @@
         prevBestMove = bestMove;
         bestMove = iterBestMove;
         prevScore = iterBestScore;
-        lastFullDepth = depth;
+        if (reducedRoot) reducedRootDepth = depth;
+        else lastFullDepth = depth;
         completedDepth = depth;
-        secondBestGap = iterSecondScore > -INF ? (iterBestScore - iterSecondScore) : 200;
+        secondBestGap = iterSecondScore > -INF ? Math.max(0, iterBestScore - iterSecondScore) : 0;
 
         if (Math.abs(prevScore) > MATE_BOUND) break;
       }
 
+      // Reserve no extra time beyond the current deadline. On uncertain roots,
+      // compare candidates at identical depth and with exact (full-window) scores.
+      if (!fixedWork && !requireFullDepth && !convergenceExit && !recoveredMove && lastFullDepth >= 8
+        && secondBestGap <= 50 && Math.abs(prevScore) < MATE_BOUND) {
+        const remaining = searchDeadline - performance.now();
+        if (remaining >= 25 && W.getNodeCount() < hardNodeLimit) {
+          const reviewDepth = completedDepth - 1;
+          let leaderIndex = -1;
+          for (let i = 0; i < rootLen; i += 1) {
+            if (memI32[rootMoveBase + i] === bestMove) { leaderIndex = i; break; }
+          }
+          const limit = Math.min(hardNodeLimit, W.getNodeCount() + Math.floor(remaining * estNodesPerMs * 0.85));
+          if (leaderIndex >= 0) {
+            const leaderScore = W.evalCandidate(leaderIndex, reviewDepth, -INF, INF, limit);
+            if (leaderScore > -INF) {
+              let reviewedBest = leaderScore;
+              const closeReview = Math.abs(leaderScore - prevScore) > 25 || sharp || secondBestGap <= 12;
+              for (let i = 0; i < Math.min(rootLen, 6); i += 1) {
+                if (i === leaderIndex) continue;
+                if (performance.now() >= searchDeadline || W.getNodeCount() >= limit) break;
+                // Keep exact reviews of the leading alternatives. Deeper
+                // alternatives only need to demonstrate they can beat the
+                // current incumbent before spending a full-window search.
+                if (i >= (closeReview ? 4 : 2) && Math.abs(reviewedBest) < MATE_BOUND) {
+                  const threshold = reviewedBest + 7;
+                  const bound = W.evalCandidate(i, reviewDepth, -threshold, 1-threshold, limit);
+                  if (bound <= -INF) break;
+                  if (bound < threshold) {reviewBoundSkips++;verifiedRivals++;continue;}
+                  if (performance.now() >= searchDeadline || W.getNodeCount() >= limit) break;
+                }
+                const rivalScore = W.evalCandidate(i, reviewDepth, -INF, INF, limit);
+                reviewExactCalls++;
+                if (rivalScore <= -INF) break;
+                verifiedRivals += 1;
+                if (rivalScore > reviewedBest + 6) {
+                  reviewedBest = rivalScore;
+                  bestMove = memI32[rootMoveBase + i];
+                  prevScore = rivalScore;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (recoveredMove) {
+        bestMove = recoveredMove;
+        prevScore = recoveredScore;
+      }
       const hitsAfter = W.getEvalHits();
       const missesAfter = W.getEvalMisses();
       const dHits = hitsAfter - evalHitsBefore;
@@ -731,6 +921,25 @@
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
         convergenceExit,
+        reducedRootDepth,
+        verifiedLeaderDepth,
+        verifiedRivals,
+        reviewBoundSkips,
+        reviewExactCalls,
+        recoveredDepth,
+        budgetRetries,
+        resumedRootMoves: W.getResumedRoots?.() ?? 0,
+        leaderProbes,
+        rivalProbes,
+        startingDepth,
+        rootHint,
+        allRivalAttempts,
+        allRivalConfirmed,
+        allRivalNodes,
+        boundedRegretExits,
+        verifiedRootDepth,
+        sharpContext: sharp,
+        rootInCheck,
         nodes: totalNodes,
         score: prevScore,
         ms: performance.now() - started,
@@ -738,6 +947,7 @@
         armxVariant: '1.5-ultra-v64',
         ...(nodeLimit === null ? {} : { nodeLimit }),
         evalCacheHits: dHits,
+        ttEvalHits: (W.getTTEvalHits?.() ?? 0) - ttEvalBefore,
         evalCacheMisses: dMisses,
         evalCacheHitRate: dHits / Math.max(1, dHits + dMisses)
       };
@@ -759,7 +969,7 @@
         W.clearEvalCache();
       },
       stonefishV64EvalCacheStats() {
-        return { hits: W.getEvalHits(), misses: W.getEvalMisses(), size: EVAL_CACHE_SIZE };
+        return { hits: W.getEvalHits(), misses: W.getEvalMisses(), size: W.getEvalCacheSize?.() ?? EVAL_CACHE_SIZE };
       },
       stonefishV64ClearEvalCache() {
         W.clearEvalCache();
@@ -791,7 +1001,7 @@
 
   scope.getStonefishV64Move = function(game, options = {}) {
     scope.SF64_LAST_SEARCH = null;
-    if (!game || game.game_over()) return null;
+    if (!game) return null;
     const isFixed = options.nodes !== undefined;
     const engine = isFixed ? (fixedEngine ||= createEngineInstance()) : (timedEngine ||= createEngineInstance());
     const res = engine.getStonefishV64Move(game, options);

@@ -1,0 +1,37 @@
+name: Stonefish v6.4 candidate checks
+on:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  native-and-speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile and validate native candidate
+        run: node scripts/build_v6_4.cjs --inject-model
+      - name: Syntax and tactical smoke
+        run: |
+          node --check models/v6_4.js
+          node --check benchmarks/v6_4.cjs
+          if test -f benchmarks/v6_4_tactics.cjs; then node benchmarks/v6_4_tactics.cjs; fi
+      - name: 24 games using website defaults
+        env:
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode default --count 24 | tee website-match.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stonefish-v64-candidate
+          path: |
+            models/v6_4.js
+            website-match.jsonl

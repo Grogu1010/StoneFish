@@ -39,7 +39,24 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b) {
+function addEvalFuncs(b, experiments = {}) {
+  const typedPinRays = process.env.STONEFISH_V64_TYPED_PINS === '1';
+  const pinRay = (sq, enemy) => typedPinRays
+    ? d.i64_or(d.i64_and(h.ld64A(M.DIAG_MASK,sq),d.i64_or(d.gget(enemy+'Bishops'),d.gget(enemy+'Queens'))),
+      d.i64_and(h.ld64A(M.ORTH_MASK,sq),d.i64_or(d.gget(enemy+'Rooks'),d.gget(enemy+'Queens'))))
+    : h.ld64A(M.QUEEN_MASK,sq);
+  // All pawn structure data for one hash lives in a 36-byte record.
+  // The separate validity array stays at 0x110000, so reset cost is unchanged.
+  const packedPawn = process.env.STONEFISH_V64_PACKED_PAWN === '1';
+  const pawnOffset = {pawnTTKey:0,pawnTTWPass:8,pawnTTBPass:16,pawnTTMg:24,pawnTTEg:26,pawnTTWFiles:28,pawnTTBFiles:32};
+  const pawnAddr = index => d.add(d.i32(0x80000), d.mul(index,d.i32(36)));
+  const pawnLoad = (name,index,type) => packedPawn
+    ? d[type](pawnAddr(index),pawnOffset[name])
+    : h[type+'A'](M[name],index);
+  const pawnStore = (name,index,value,type) => packedPawn
+    ? d[type](pawnAddr(index),value,pawnOffset[name])
+    : h[type+'A'](M[name],index,value);
+  const spaceEnabled = experiments.space !== false;
 
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
@@ -286,13 +303,13 @@ function addEvalFuncs(b) {
       ])
     ),
 
-    h.st64A(M.pawnTTKey, d.get('pIdx'), d.gget('pawnHash')),
-    h.st16A(M.pawnTTMg, d.get('pIdx'), d.get('pMg')),
-    h.st16A(M.pawnTTEg, d.get('pIdx'), d.get('pEg')),
-    h.st32A(M.pawnTTWFiles, d.get('pIdx'), d.get('wFiles')),
-    h.st32A(M.pawnTTBFiles, d.get('pIdx'), d.get('bFiles')),
-    h.st64A(M.pawnTTWPass, d.get('pIdx'), d.get('wPassHi')),
-    h.st64A(M.pawnTTBPass, d.get('pIdx'), d.get('bPassHi')),
+    pawnStore('pawnTTKey',d.get('pIdx'),d.gget('pawnHash'),'st64'),
+    pawnStore('pawnTTMg',d.get('pIdx'),d.get('pMg'),'st16'),
+    pawnStore('pawnTTEg',d.get('pIdx'),d.get('pEg'),'st16'),
+    pawnStore('pawnTTWFiles',d.get('pIdx'),d.get('wFiles'),'st32'),
+    pawnStore('pawnTTBFiles',d.get('pIdx'),d.get('bFiles'),'st32'),
+    pawnStore('pawnTTWPass',d.get('pIdx'),d.get('wPassHi'),'st64'),
+    pawnStore('pawnTTBPass',d.get('pIdx'),d.get('bPassHi'),'st64'),
     h.st8A(M.pawnTTValid, d.get('pIdx'), d.i32(1))
   ));
 
@@ -314,9 +331,9 @@ function addEvalFuncs(b) {
     d.set('bkf0', d.gget('bk')),
     d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
 
-    d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('wkf0'))),
+    d.set('kingRay', pinRay(d.get('wkf0'),'b')),
     d.set('queenRay', d.ifVal(d.ge(d.get('wQueenSq'), d.i32(0)), T_I64,
-      h.ld64A(M.QUEEN_MASK, d.get('wQueenSq')), d.i64(0n))),
+      pinRay(d.get('wQueenSq'),'b'), d.i64(0n))),
     d.set('available', d.gget('bNonPawn')),
     d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
       d.set('available', d.i64_or(d.gget('bBishops'), d.i64_or(d.gget('bRooks'), d.gget('bQueens'))))
@@ -334,7 +351,7 @@ function addEvalFuncs(b) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('kingRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('wkf0'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -361,7 +378,7 @@ function addEvalFuncs(b) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('queenRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('wQueenSq'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -381,9 +398,9 @@ function addEvalFuncs(b) {
       ])
     ),
 
-    d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('bkf0'))),
+    d.set('kingRay', pinRay(d.get('bkf0'),'w')),
     d.set('queenRay', d.ifVal(d.ge(d.get('bQueenSq'), d.i32(0)), T_I64,
-      h.ld64A(M.QUEEN_MASK, d.get('bQueenSq')), d.i64(0n))),
+      pinRay(d.get('bQueenSq'),'w'), d.i64(0n))),
     d.set('available', d.gget('wNonPawn')),
     d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
       d.set('available', d.i64_or(d.gget('wBishops'), d.i64_or(d.gget('wRooks'), d.gget('wQueens'))))
@@ -401,7 +418,7 @@ function addEvalFuncs(b) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('kingRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('bkf0'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -429,7 +446,7 @@ function addEvalFuncs(b) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('queenRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('bQueenSq'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -1260,10 +1277,16 @@ function addEvalFuncs(b) {
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
     d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
 
-    // Mopup branch
+    // Pawn-only and minor-piece/pawn endings need the full positional
+    // evaluation, not generic mating-net pressure. Blocked promotions and
+    // difficult pawn structures must remain visible to live search.
     d.if_(d.or(
-      d.and(d.and(d.eqz(d.get('bPhase')), d.eqz(d.get('bpc'))), d.or(d.ge(d.get('wPhase'), d.i32(2)), d.gt(d.get('wpc'), d.i32(0)))),
-      d.and(d.and(d.eqz(d.get('wPhase')), d.eqz(d.get('wpc'))), d.or(d.ge(d.get('bPhase'), d.i32(2)), d.gt(d.get('bpc'), d.i32(0))))
+      d.and(d.and(d.eqz(d.get('bPhase')),d.eqz(d.get('bpc'))),
+        d.or(d.i64_ne(d.i64_or(d.gget('wRooks'),d.gget('wQueens')),d.i64(0n)),
+          d.and(d.eqz(d.get('wpc')),d.ge(d.get('wPhase'),d.i32(2))))),
+      d.and(d.and(d.eqz(d.get('wPhase')),d.eqz(d.get('wpc'))),
+        d.or(d.i64_ne(d.i64_or(d.gget('bRooks'),d.gget('bQueens')),d.i64(0n)),
+          d.and(d.eqz(d.get('bpc')),d.ge(d.get('bPhase'),d.i32(2)))))
     ), [
       d.set('val', d.call('evaluateMopup', d.get('wmc'), d.get('bmc'), d.get('bpc'), d.get('bPhase'), d.get('wRaw'), d.get('bRaw'))),
       d.if_(d.gget('evalCacheEnabled'), [
@@ -1286,15 +1309,15 @@ function addEvalFuncs(b) {
     // Pawn structure TT
     d.set('pIdx', h.pawnTTIdx()),
     d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
-      d.i64_ne(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(1)), [
+      d.i64_ne(pawnLoad('pawnTTKey',d.get('pIdx'),'ld64'), d.gget('pawnHash')), d.i32(1)), [
       d.call('evaluatePawnStruct', d.get('pIdx'), d.get('wPawnAtk'), d.get('bPawnAtk'))
     ]),
-    d.set('mg', d.add(d.get('mg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
-    d.set('eg', d.add(d.get('eg'), h.ld16sA(M.pawnTTEg, d.get('pIdx')))),
-    d.set('wFiles', h.ld32A(M.pawnTTWFiles, d.get('pIdx'))),
-    d.set('bFiles', h.ld32A(M.pawnTTBFiles, d.get('pIdx'))),
-    d.set('wPassHi', h.ld64A(M.pawnTTWPass, d.get('pIdx'))),
-    d.set('bPassHi', h.ld64A(M.pawnTTBPass, d.get('pIdx'))),
+    d.set('mg', d.add(d.get('mg'), pawnLoad('pawnTTMg',d.get('pIdx'),'ld16s'))),
+    d.set('eg', d.add(d.get('eg'), pawnLoad('pawnTTEg',d.get('pIdx'),'ld16s'))),
+    d.set('wFiles', pawnLoad('pawnTTWFiles',d.get('pIdx'),'ld32')),
+    d.set('bFiles', pawnLoad('pawnTTBFiles',d.get('pIdx'),'ld32')),
+    d.set('wPassHi', pawnLoad('pawnTTWPass',d.get('pIdx'),'ld64')),
+    d.set('bPassHi', pawnLoad('pawnTTBPass',d.get('pIdx'),'ld64')),
 
     // Passed king race (always) + passer race pressure (endgame/late middlegame)
     d.if_(d.eqz(d.i64_eqz(d.i64_or(d.get('wPassHi'), d.get('bPassHi')))), [
@@ -1331,8 +1354,8 @@ function addEvalFuncs(b) {
       d.set('eg', d.add(d.get('eg'), d.gget('evalResEg')))
     ]),
 
-    // Unconditional space & pawn levers (v6.4)
-    d.if_(d.ge(d.get('phase'), d.i32(12)), [
+    // Optional space & pawn levers ablation (default: enabled).
+    d.if_(d.and(d.i32(spaceEnabled ? 1 : 0), d.ge(d.get('phase'), d.i32(12))), [
       d.set('mg', d.add(d.get('mg'), d.call('evaluateSpaceAndLevers', d.get('wPawnAtk'), d.get('bPawnAtk'))))
     ]),
 
@@ -1419,7 +1442,8 @@ function addEvalFuncs(b) {
     d.set('tapered', d.add(d.mul(d.get('mg'), d.get('clampedPhase')),
       d.mul(d.get('eg'), d.sub(d.i32(24), d.get('clampedPhase'))))),
 
-    d.if_(d.and(d.le(d.get('clampedPhase'), d.i32(6)), d.gt(d.abs32(d.get('eg')), d.i32(220))), [
+    // Do not award mating-net pressure in pawn-only endings.
+    d.if_(d.and(d.gt(d.get('clampedPhase'),d.i32(0)),d.and(d.le(d.get('clampedPhase'),d.i32(6)),d.gt(d.abs32(d.get('eg')),d.i32(220)))), [
       d.set('tapered', d.add(d.get('tapered'), d.mul(d.i32(24), d.call('evaluateEndgameDrive', d.get('eg')))))
     ]),
 
@@ -1461,10 +1485,10 @@ function addEvalFuncs(b) {
 
     d.set('pIdx', h.pawnTTIdx()),
     d.if_(d.ifVal(h.ld8uA(M.pawnTTValid, d.get('pIdx')), T_I32,
-      d.i64_eq(h.ld64A(M.pawnTTKey, d.get('pIdx')), d.gget('pawnHash')), d.i32(0)), [
-      d.set('lazyMg', d.add(d.get('lazyMg'), h.ld16sA(M.pawnTTMg, d.get('pIdx')))),
-      d.set('lazyEg', d.add(d.get('lazyEg'), h.ld16sA(M.pawnTTEg, d.get('pIdx')))),
-      d.set('noHiPassers', d.i64_eqz(d.i64_or(h.ld64A(M.pawnTTWPass, d.get('pIdx')), h.ld64A(M.pawnTTBPass, d.get('pIdx')))))
+      d.i64_eq(pawnLoad('pawnTTKey',d.get('pIdx'),'ld64'), d.gget('pawnHash')), d.i32(0)), [
+      d.set('lazyMg', d.add(d.get('lazyMg'), pawnLoad('pawnTTMg',d.get('pIdx'),'ld16s'))),
+      d.set('lazyEg', d.add(d.get('lazyEg'), pawnLoad('pawnTTEg',d.get('pIdx'),'ld16s'))),
+      d.set('noHiPassers', d.i64_eqz(d.i64_or(pawnLoad('pawnTTWPass',d.get('pIdx'),'ld64'), pawnLoad('pawnTTBPass',d.get('pIdx'),'ld64'))))
     ]),
 
     d.set('rawDiff', d.sub(d.gget('incWRawMat'), d.gget('incBRawMat'))),
@@ -1492,7 +1516,7 @@ function addEvalFuncs(b) {
       d.ret(d.i32(32767))
     ]),
     d.set('lazyRaw', d.div(d.add(d.mul(d.get('lazyMg'), d.get('cp')), d.mul(d.get('lazyEg'), d.sub(d.i32(24), d.get('cp')))), d.i32(24))),
-    d.if_(d.and(d.le(d.get('cp'), d.i32(6)), d.ge(d.get('absEg'), d.i32(540))), [
+    d.if_(d.and(d.gt(d.get('cp'),d.i32(0)),d.and(d.le(d.get('cp'), d.i32(6)), d.ge(d.get('absEg'), d.i32(540)))), [
       d.set('lazyRaw', d.add(d.get('lazyRaw'), d.call('evaluateEndgameDrive', d.get('lazyEg'))))
     ]),
     d.add(d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.get('lazyRaw'), d.neg(d.get('lazyRaw'))), d.i32(12))

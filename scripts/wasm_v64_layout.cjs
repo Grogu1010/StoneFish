@@ -3,8 +3,17 @@
 const d = require('./wasm_dsl.cjs');
 const { T_I32, T_I64 } = d;
 
-// Linear memory offsets (96 pages = 6,291,456 bytes = 0x600000)
-const MEM_PAGES = 96;
+// Build-time TT size experiment. Leave all static and search offsets intact;
+// larger tables live beyond the existing 6 MiB image.
+const ttMiB = Number(process.env.STONEFISH_V64_TT_MIB || 2);
+if (![2, 4, 8, 16].includes(ttMiB)) throw new Error('Unsupported v6.4 TT size: ' + ttMiB);
+const ttBytes = ttMiB * 1024 * 1024;
+const ttBase = ttMiB === 2 ? 0x220000 : 0x600000;
+const evalMiB = Number(process.env.STONEFISH_V64_EVAL_MIB || 1);
+if (![1,2,4,8].includes(evalMiB)) throw new Error('Unsupported v6.4 evaluation cache size: ' + evalMiB);
+const evalBytes = evalMiB * 1024 * 1024;
+const evalBase = evalMiB === 1 ? 0x120000 : Math.max(0x600000, ttBase + ttBytes);
+const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
 
 const M = {
   // IO & Root buffers
@@ -59,7 +68,11 @@ const M = {
   killer2: 0x38200,      // i32[64]
   counterMoves: 0x38400, // i32[4096] = 16384B
   historyTable: 0x3C400, // i32[2*4096] = 32768B
-  contHist: 0x44400,     // i16[2*384*64] = 98304B
+  // Optional piece-aware continuation history uses the unused region
+  // after the original TT and before magic bitboard tables.
+  CONT_WIDTH: process.env.STONEFISH_V64_PIECE_CONT === '1' ? 384 : 64,
+  CONT_ENTRIES: 2 * 384 * (process.env.STONEFISH_V64_PIECE_CONT === '1' ? 384 : 64),
+  contHist: process.env.STONEFISH_V64_PIECE_CONT === '1' ? 0x420000 : 0x44400,
 
   undoCap: 0x5C400,      // i8[64]
   undoState: 0x5C480,    // i32[64]
@@ -88,6 +101,8 @@ const M = {
   seeRemPiece: 0x62C80,     // i32[32]
   rootHistCounts: 0x63000,  // u8[512]
   undoNullPly: 0x63200,     // i32[64]
+  checkStack: 0x63300,      // i32[65], cached side-to-move check per ply (through 0x63404)
+  rootResume: 0x63500,      // i32[16] interrupted root sweep checkpoint
   kingExposure: 0x64000,    // i32[2*4096] = 32768B -> 0x6C000
 
   // Compact Learning Tables packed into hot L1/L2 low memory
@@ -109,19 +124,25 @@ const M = {
   pawnTTValid: 0x110000,    // u8[16384]  = 16384B  -> 0x114000
 
   // EVAL_CACHE_SIZE = 1<<16 (65536), 16B struct: key(0), score(8), epoch(12)
-  EVAL_CACHE_SIZE: 65536,
-  EVAL_CACHE_MASK: 65535,
-  evalCache: 0x120000,      // 65536 * 16 = 1,048,576B -> 0x220000
+  EVAL_CACHE_SIZE: evalBytes / 16,
+  EVAL_CACHE_MASK: evalBytes / 16 - 1,
+  evalCache: evalBase,
 
   // v6.4 Inline 2-Way Bucketed 16B TT (65,536 buckets * 32B = 2,097,152B -> 0x420000)
   // Bucket = 32B aligned (two 16B slots inside one cache line).
   // Slot layout (16B): tag32(+0, hi32 of hash), move32(+4), score16(+8), staticEval16(+10), depth8(+12), flag8(+13), age16(+14)
-  TT_BUCKETS: 65536,
-  TT_BUCKET_MASK: 65535,
-  TT_SIZE: 131072,          // total 16B slots
-  ttTable: 0x220000,        // 0x220000..0x420000
+  TT_BUCKETS: ttBytes / 32,
+  TT_BUCKET_MASK: ttBytes / 32 - 1,
+  TT_SIZE: ttBytes / 16,    // total 16B slots
+  ttTable: ttBase,
 
   // WASM-initialized static bitboard & Fancy Magic Bitboard tables (>= 0x520000)
+  // Deferred captures must survive the subsequent quiet-move generation.
+  // Isolate a full 256-entry buffer per ply; the former last-36-slot
+  // reservation could overwrite moves or the next ply in dense positions.
+  badCaptureMoves: 0x4B0000,  // i32[64*256]
+  badCaptureScores: 0x4C0000, // i32[64*256]
+  captureTriedBuf: 0x4D0000, // i32[64*128], independent of quiet history
   MAGIC_SEEDS: 0x520000,    // i64[128] = 1024B
   B_MAGIC_META: 0x520400,   // 64 * 32B = 2048B
   R_MAGIC_META: 0x520C00,   // 64 * 32B = 2048B
@@ -139,7 +160,7 @@ function addGlobals(b) {
     ['incMg', 0], ['incEg', 0], ['incPhase', 0], ['incWPhase', 0], ['incBPhase', 0],
     ['incWRawMat', 0], ['incBRawMat', 0],
     ['nodeCount', 0], ['hardNodeLimit', 160000], ['abortSearch', 0], ['searchAge', 0],
-    ['evalCacheEnabled', 0], ['evalCacheEpochCount', 1], ['evalCacheHits', 0], ['evalCacheMisses', 0],
+    ['evalCacheEnabled', 0], ['evalCacheEpochCount', 1], ['evalCacheHits', 0], ['evalCacheMisses', 0], ['ttEvalHits', 0],
     ['rootSide', 1], ['armx11Contempt', 0], ['rootHistLen', 0],
     ['exactRepetition', 0], ['nullPly', -1],
     ['evalResMg', 0], ['evalResEg', 0], ['rootLen', 0]
