@@ -10,18 +10,18 @@ const MATE_BOUND = 29000;
 const INF = 32000;
 
 function contBaseExpr(prevMoveExpr) {
-  return d.ifVal(
-    d.ne(prevMoveExpr, d.i32(0)),
-    T_I32,
-    d.add(
-      d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(24576)),
-      d.shl(d.or(
-        d.shl(d.sub(d.and(d.shru(prevMoveExpr, d.i32(12)), d.i32(7)), d.i32(1)), d.i32(6)),
-        d.and(d.shru(prevMoveExpr, d.i32(6)), d.i32(63))
-      ), d.i32(6))
-    ),
-    d.i32(-1)
+  const prevIdx = d.or(
+    d.shl(d.sub(d.and(d.shru(prevMoveExpr, d.i32(12)), d.i32(7)), d.i32(1)), d.i32(6)),
+    d.and(d.shru(prevMoveExpr, d.i32(6)), d.i32(63))
   );
+  return d.ifVal(d.ne(prevMoveExpr,d.i32(0)), T_I32,
+    d.add(d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I32,d.i32(0),d.i32(384*M.CONT_WIDTH)),
+      M.CONT_WIDTH === 64 ? d.shl(prevIdx,d.i32(6)) : d.mul(prevIdx,d.i32(M.CONT_WIDTH))),
+    d.i32(-1));
+}
+function contIdxExpr(moveExpr, toExpr) {
+  return d.add(d.get('contBase'), M.CONT_WIDTH === 64 ? toExpr :
+    d.add(d.shl(d.sub(d.and(d.shru(moveExpr,d.i32(12)),d.i32(7)),d.i32(1)),d.i32(6)),toExpr));
 }
 
 function andThen(condition, predicate) {
@@ -463,7 +463,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
                 d.set('hv', h.ld32A(M.historyTable, d.add(d.get('sideIdx'), d.add(d.shl(d.get('from'), d.i32(6)), d.get('to'))))),
                 d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-                  d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('to')))))
+                  d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('to')))))
                 ]),
                 d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
                   d.set('hv', d.add(d.get('hv'), d.i32(6000)))
@@ -492,7 +492,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
       d.set('hv', h.ld32A(M.historyTable, d.add(d.get('sideIdx'), d.add(d.shl(d.get('from'), d.i32(6)), d.get('to'))))),
       d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-        d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('to')))))
+        d.set('hv', d.add(d.get('hv'), h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('to')))))
       ]),
       d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
         d.set('hv', d.add(d.get('hv'), d.i32(6000)))
@@ -651,8 +651,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
       d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
     d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-      d.set('oldV', h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('toSq')))),
-      h.st16A(M.contHist, d.add(d.get('contBase'), d.get('toSq')),
+      d.set('oldV', h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('toSq')))),
+      h.st16A(M.contHist, contIdxExpr(d.get('m'), d.get('toSq')),
         d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
     ]),
     d.for_('qi', d.i32(0), d.lt(d.get('qi'), d.get('quietCount')), d.add(d.get('qi'), d.i32(1)),
@@ -663,8 +663,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
         d.sub(d.sub(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
       d.if_(d.ge(d.get('contBase'), d.i32(0)), [
-        d.set('oldV', h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('qTo')))),
-        h.st16A(M.contHist, d.add(d.get('contBase'), d.get('qTo')),
+        d.set('oldV', h.ld16sA(M.contHist, contIdxExpr(d.get('qm'), d.get('qTo')))),
+        h.st16A(M.contHist, contIdxExpr(d.get('qm'), d.get('qTo')),
           d.sub(d.sub(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14))))
       ])
     ),
@@ -1492,7 +1492,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
               T_I32,
               d.add(
                 h.ld32A(M.historyTable, d.add(d.get('sIdxCur'), d.or(d.shl(d.and(d.get('m'), d.i32(63)), d.i32(6)), d.get('toSq')))),
-                d.ifVal(d.ge(d.get('contBase'), d.i32(0)), T_I32, h.ld16sA(M.contHist, d.add(d.get('contBase'), d.get('toSq'))), d.i32(0))
+                d.ifVal(d.ge(d.get('contBase'), d.i32(0)), T_I32, h.ld16sA(M.contHist, contIdxExpr(d.get('m'), d.get('toSq'))), d.i32(0))
               ),
               d.sub(d.get('sc'),
                 d.ifVal(d.ne(d.and(d.get('flags'), d.i32(12)), d.i32(0)), T_I32, d.i32(6000), d.i32(0)))
@@ -1901,7 +1901,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(8192)), d.add(d.get('i'), d.i32(1)),
       h.st32A(M.historyTable, d.get('i'), d.div(h.ld32A(M.historyTable, d.get('i')), d.i32(4)))
     ),
-    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(49152 / 4)), d.add(d.get('i'), d.i32(1)),
+    d.for_('i', d.i32(0), d.lt(d.get('i'), d.i32(M.CONT_ENTRIES / 4)), d.add(d.get('i'), d.i32(1)),
       d.set('historyWord', h.ld64A(M.contHist, d.get('i'))),
       d.set('historySigns', d.i64_and(d.get('historyWord'), d.i64(BigInt.asIntN(64, 0x8000800080008000n)))),
       h.st64A(M.contHist, d.get('i'), d.i64_or(
@@ -2149,7 +2149,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.memoryClear(M.ttTable, M.TT_SIZE * 16),
     d.memoryClear(M.pawnTTValid, M.PAWN_TT_SIZE),
     d.memoryClear(M.historyTable, 8192 * 4),
-    d.memoryClear(M.contHist, 49152 * 2),
+    d.memoryClear(M.contHist, M.CONT_ENTRIES * 2),
     d.memoryClear(M.captureHist, 4608 * 2),
     d.memoryClear(M.corrHist, 2 * M.CORR_SIZE * 2),
     d.memoryClear(M.counterMoves, 4096 * 4)
