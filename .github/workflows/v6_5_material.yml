@@ -28,6 +28,7 @@ jobs:
           cp models/v6_5.js material/control.js
           cp material/original.js models/v6_5.js
           node scripts/experiment_v6_5_material.cjs
+          node benchmarks/v6_5_material_parity.cjs
           STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
           cp models/v6_5.js material/candidate.js
