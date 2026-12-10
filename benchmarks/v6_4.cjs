@@ -100,6 +100,8 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
   return {
     type: 'game',
     id,
+    opening: line,
+    v64Side,
     outcome,
     truncated: !game.game_over(),
     plies,
@@ -190,7 +192,7 @@ async function run() {
   let mode = 'default';
   let timeMs = 300;
   let depth = 9;
-  let count = 16;
+  let count = 24;
   let handicap = 3;
   let skipSpeed = false;
   const ids = [];
@@ -211,11 +213,26 @@ async function run() {
   if (!skipSpeed || mode === 'fixed-depth-speed') runFixedDepthSpeedProbe(source);
   if (mode === 'fixed-depth-speed') return;
 
+  // Sample across the whole 100-game opening book, not just its first family.
+  // Every selected opening is played with both engines as White and Black.
+  const pairs = [];
+  const byOpening = new Map();
+  for (const game of games) {
+    if (!byOpening.has(game.opening)) {
+      const pair = [];
+      byOpening.set(game.opening, pair);
+      pairs.push(pair);
+    }
+    byOpening.get(game.opening).push(game);
+  }
+  assert.ok(pairs.every(p => p.length === 2 && p[0].zeroSide === -p[1].zeroSide), 'Opening book must contain color pairs');
+  if (!ids.length) assert.ok(Number.isInteger(count) && count >= 2 && count <= games.length && count % 2 === 0, 'Select an even game count within the opening book');
+  const pairCount = count / 2;
   const suite = ids.length
     ? games.filter(g => ids.includes(g.id))
-    : games.slice(0, count);
+    : Array.from({length: pairCount}, (_, i) => pairs[Math.floor((i + 0.5) * pairs.length / pairCount)]).flat();
   assert.ok(suite.length > 0, 'No games selected');
-  if (!ids.length) assert.equal(suite.length % 2, 0, 'Select an even count to preserve color pairs');
+  console.log(JSON.stringify({type:'suite', mode, timeMs, handicap, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');
@@ -250,12 +267,25 @@ async function run() {
   }
 
   const matchPoints = counts.win + counts.draw * 0.5;
+  const pairedScores = new Map();
+  for (const r of results) {
+    const scores = pairedScores.get(r.opening) || [];
+    scores.push(r.outcome === 'win' ? 1 : r.outcome === 'draw' ? 0.5 : 0);
+    pairedScores.set(r.opening, scores);
+  }
+  const pairMeans = [...pairedScores.values()].filter(p=>p.length===2).map(p=>(p[0]+p[1])/2);
+  const completePairs = pairMeans.length;
+  const mean = matchPoints / results.length;
+  const se = completePairs > 1 && completePairs * 2 === results.length ? Math.sqrt(pairMeans.reduce((s,p)=>s+(p-mean)**2,0)/(completePairs*(completePairs-1))) : null;
+  const interval = se === null ? null : [Math.max(0,mean-2.2*se),Math.min(1,mean+2.2*se)].map(x=>Number((x*100).toFixed(1)));
   const v64AvgMs = v64Ms / Math.max(1, v64Moves);
   const v63AvgMs = v63Ms / Math.max(1, v63Moves);
   console.log(JSON.stringify({
     type: 'summary',
     mode,
     games: results.length,
+    completePairs,
+    approximatePaired95PctInterval: interval,
     ...counts,
     matchPoints,
     truncatedGames: results.filter(r => r.truncated).length,
