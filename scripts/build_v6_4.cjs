@@ -180,6 +180,8 @@ function verifyV64Wasm(bytes) {
     const rootMoves = new Int32Array(w.memory.buffer, M.rootMoveBuf, n);
     const legal = game.fastMoves();
     const checked = Number(game.in_check());
+    const rootState = Array.from({length:29},(_,i)=>w.debugState(i));
+    const rootBoard = Array.from(new Int8Array(w.memory.buffer,M.board,80));
     if (n !== legal.length) throw new Error('Legal move count mismatch in check-detector probe: ' + game.fen());
     for (let i = 0; i < n; i += 1) {
       const m = rootMoves[i];
@@ -209,6 +211,9 @@ function verifyV64Wasm(bytes) {
       checkedEvals += 1;
       game._undoRaw();
       w.unmakeMove(m, 0);
+      for(let i=0;i<rootState.length;i++) if(w.debugState(i)!==rootState[i]) throw new Error('Unmake state mismatch: '+game.fen()+' global='+i);
+      const unmadeBoard = new Int8Array(w.memory.buffer,M.board,80);
+      for(let i=0;i<rootBoard.length;i++) if(unmadeBoard[i]!==rootBoard[i]) throw new Error('Unmake board mismatch: '+game.fen()+' index='+i);
       checkedMoves += 1;
     }
   }
@@ -223,7 +228,12 @@ function verifyV64Wasm(bytes) {
   w.orderRootMoves(24);
   const t0 = performance.now();
   for (let d = 1; d <= 10; d += 1) {
-    w.searchDepth(d, -32000, 32000, 4000000);
+    if (w.searchDepth(d, -32000, 32000, 4000000)) throw new Error('Opening search aborted at depth ' + d);
+    if (memI32[(M.rootMoveBuf >>> 2)] !== memI32[M.out >>> 2]) throw new Error('Root leader not promoted at depth ' + d);
+    const scores = new Int32Array(w.memory.buffer, M.rootScoreBuf, rLen);
+    for (let i = 2; i < rLen; i++) {
+      if (scores[i-1] < scores[i]) throw new Error('Root ordering regression at depth ' + d + ', index ' + i);
+    }
   }
   const t1 = performance.now();
   const outBase = M.out >>> 2;
