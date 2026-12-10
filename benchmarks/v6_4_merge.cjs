@@ -36,7 +36,22 @@ for(const g of results){
 assert.equal(pairs.size,expected/2);
 assert.ok([...pairs.values()].every(p=>p.length===2&&p[0]===-p[1]),'Unbalanced colors');
 const summary=summarize(results,'default');
+// Use unrounded totals for acceptance, never a rounded display percentage.
+const total = key => results.reduce((sum,g)=>sum+g[key],0);
+assert.ok(results.every(g=>['win','draw','loss'].includes(g.outcome)&&
+  Number.isFinite(g.v64Ms)&&g.v64Ms>0&&Number.isFinite(g.v63Ms)&&g.v63Ms>0&&
+  Number.isInteger(g.v64Moves)&&g.v64Moves>0&&Number.isInteger(g.v63Moves)&&g.v63Moves>0),'Invalid match telemetry');
+const score=summary.matchPoints/summary.games;
+const speed=(total('v63Ms')/total('v63Moves'))/(total('v64Ms')/total('v64Moves'));
+summary.acceptance={
+  minGames:24, minScoreFraction:5/7, minSpeedRatio:2.5,
+  actualScoreFraction:score,actualSpeedRatio:speed,
+  passed:summary.games>=24&&score>=5/7&&speed>=2.5,
+  commit:process.env.GITHUB_SHA||null
+};
+fs.writeFileSync(path.join(root,'production-summary.json'),JSON.stringify(summary,null,2)+'\n');
 console.log(JSON.stringify(summary,null,2));
+console.log('Production acceptance: '+(summary.acceptance.passed?'PASS — both targets met':'NOT MET — no release recommendation'));
 if(process.env.GITHUB_STEP_SUMMARY){
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '## Website-default match: '+summary.games+' games\n\n'+
@@ -46,5 +61,6 @@ if(process.env.GITHUB_STEP_SUMMARY){
     '| 6.3 actual average ms | '+summary.v63AvgMs+' |\n'+
     '| 6.4 actual average ms | '+summary.v64AvgMs+' |\n'+
     '| Actual speed ratio | '+summary.speedup+'x |\n'+
-    '| Move-cap draws | '+summary.truncatedGames+' |\n');
+    '| Move-cap draws | '+summary.truncatedGames+' |\n'+
+    '| Both targets met | '+(summary.acceptance.passed?'Yes':'No')+' |\n');
 }
