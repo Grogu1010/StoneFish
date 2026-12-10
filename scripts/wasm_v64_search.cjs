@@ -2233,6 +2233,13 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ...state64.map((name,i)=>d.if_(d.eq(d.get('index'),d.i32(state32.length+i)),[d.ret(d.gget(name))])),
     d.i64(0n)
   ), true);
+  // Diagnostic for the singular-extension exclusion contract. The normal
+  // engine never calls this export from its production entry point.
+  b.addFunc('debugExcludedSearch', [['m',T_I32],['depth',T_I32],['alpha',T_I32],['beta',T_I32]], T_I32, [], () => d.seq(
+    d.gset('hardNodeLimit',d.add(d.gget('nodeCount'),d.i32(2000000))),
+    d.gset('abortSearch',d.i32(0)),
+    d.call('alphaBeta',d.get('depth'),d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0),d.i32(0),d.i32(0),d.get('m'))
+  ),true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
   b.addFunc('getResumedRoots', [], T_I32, [], () => h.ld32A(M.rootResume,d.i32(15)), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
