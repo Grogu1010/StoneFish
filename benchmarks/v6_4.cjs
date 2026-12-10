@@ -71,8 +71,9 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
   // Warm up both WASM JITs once before timing
   v63Ctx.getStonefishV63Move(vm.runInContext('new Chess()', v63Ctx), { depth: 5, timeMs: 500 });
   v64Ctx.getStonefishV64Move(vm.runInContext('new Chess()', v64Ctx), { depth: 5, timeMs: 500 });
-  v63Ctx.stonefishV62ResetSearch?.();
-  v64Ctx.stonefishV64ResetSearch?.();
+  // Both private timed engines keep their own warmed search state.
+  // The public v6.2 reset does not reset v6.3's private engine, so clearing
+  // only v6.4 here would bias the benchmark.
 
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   let plies = 0;
@@ -126,22 +127,22 @@ function runFixedDepthSpeedProbe(source) {
   const depth = 10;
 
   // Warmup
-  ctx.getStonefishV63Move(vm.runInContext('new Chess()', ctx), { depth: 7, timeMs: 2000, requireFullDepth: true });
-  ctx.getStonefishV64Move(vm.runInContext('new Chess()', ctx), { depth: 7, timeMs: 2000, requireFullDepth: true });
+  ctx.getStonefishV63Move(vm.runInContext('new Chess()', ctx), { depth: 7, nodes: 12000000, requireFullDepth: true });
+  ctx.getStonefishV64Move(vm.runInContext('new Chess()', ctx), { depth: 7, nodes: 12000000, requireFullDepth: true });
 
   let v63TotalMs = 0, v64TotalMs = 0, v63TotalNodes = 0, v64TotalNodes = 0, completedPairs = 0;
   for (const fen of fens) {
-    ctx.stonefishV62ResetSearch?.();
-    ctx.stonefishV64ResetSearch?.();
+    // Fixed-node mode resets the actual private engine in both versions.
+    // A very high node ceiling makes the requested depth the real limit.
     const g3 = vm.runInContext(`new Chess(${JSON.stringify(fen)})`, ctx);
     const t3 = performance.now();
-    ctx.getStonefishV63Move(g3, { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false });
+    ctx.getStonefishV63Move(g3, { depth, nodes: 12000000, requireFullDepth: true, requireFullRootDepth: true, referenceClock: false });
     const dt3 = performance.now() - t3;
     const n3 = ctx.SF63_LAST_SEARCH?.nodes || 0;
 
     const g4 = vm.runInContext(`new Chess(${JSON.stringify(fen)})`, ctx);
     const t4 = performance.now();
-    ctx.getStonefishV64Move(g4, { depth, timeMs: 10000, requireFullDepth: true, requireFullRootDepth: true });
+    ctx.getStonefishV64Move(g4, { depth, nodes: 12000000, requireFullDepth: true, requireFullRootDepth: true });
     const dt4 = performance.now() - t4;
     const n4 = ctx.SF64_LAST_SEARCH?.nodes || 0;
 
