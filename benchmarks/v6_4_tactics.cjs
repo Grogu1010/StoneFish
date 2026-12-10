@@ -43,3 +43,35 @@ for (const [name, fen] of positions) {
   }
 }
 console.log('Mate-in-one smoke passed for both engines.');
+
+// v6.4 must not consult the legacy solver even though it is loaded for
+// v6.3. Poison it after baseline testing and exercise the real default
+// entrypoint on endings that previously used pre-solved move selection.
+const oldEndings=ctx.stonefishZeroEndings;
+let oracleCalls=0;
+ctx.stonefishZeroEndings=new Proxy({},{
+  get(_target,key){oracleCalls++;throw Error('v6.4 consulted legacy endgame oracle: '+String(key));}
+});
+try{
+  for(const [name,fen] of [
+    ['king and pawn','7k/8/4K3/4P3/8/8/8/8 w - - 0 1'],
+    ['king and rook','8/8/8/8/8/2K5/7R/k7 w - - 0 1'],
+    ['king and queen','7k/8/8/8/8/8/5K2/3Q4 w - - 0 1'],
+    ['wrong-color bishop and rook pawn','k7/P7/2K5/8/8/8/8/2B5 w - - 0 1'],
+    ['ordinary opening','rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1']
+  ]){
+    const game=new ctx.Chess(fen);
+    assert.ok(game.fastMoves().length>1,name+' must have a choice of moves');
+    const history=JSON.stringify([...game.positionCounts]);
+    const move=ctx.getStonefishV64Move(game);
+    const stats=ctx.SF64_LAST_SEARCH;
+    assert.equal(game.fen(),fen,name+' root mutated');
+    assert.equal(JSON.stringify([...game.positionCounts]),history,name+' history mutated');
+    assert.ok(stats&&stats.nodes>1&&stats.depth>=1,name+' did not perform live search');
+    assert.ok(!stats.specialMove,name+' bypassed live search');
+    assert.ok(move&&game.move(move),name+' returned illegal move');
+    console.log(JSON.stringify({type:'live-search-only',name,nodes:stats.nodes,depth:stats.depth,move:move.from+move.to+(move.promotion||'')}));
+  }
+  assert.equal(oracleCalls,0);
+}finally{ctx.stonefishZeroEndings=oldEndings;}
+console.log('v6.4 live-search-only regression passed: five positions, zero legacy solver calls.');
