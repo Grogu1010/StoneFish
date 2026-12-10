@@ -1,0 +1,64 @@
+name: Stonefish v6.5 Age focused tuning
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_age.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  age:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined-age, age-slow-decay, age-fast-decay, age-exact]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate Age policy and build candidate
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          case "${{ matrix.variant }}" in
+            age-slow-decay) export STONEFISH_V65_AGE_SHIFT=1 ;;
+            age-fast-decay) export STONEFISH_V65_AGE_SHIFT=3 ;;
+            age-exact) export STONEFISH_V65_EXACT_BONUS=6 ;;
+          esac
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Measure default move latency and fixed-depth cost
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4 5; do node benchmarks/v6_5.cjs --mode fixed-depth-speed; done | tee fixed-depth.jsonl
+          node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
+      - name: Fixed-node playing strength
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-nodes --nodes 262144 --count 12 --skip-speed | tee equal-nodes.jsonl
+      - name: Equal-time playing strength
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-time --time 200 --count 12 --skip-speed | tee equal-time.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: age-tuning-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            fixed-depth.jsonl
+            default-positions.jsonl
+            equal-nodes.jsonl
+            equal-time.jsonl

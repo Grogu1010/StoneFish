@@ -14,6 +14,9 @@ const variants={
   'combined-retain':{...combined,STONEFISH_V65_RETAIN_TT:'1'},
   'combined-packed':{...combined,STONEFISH_V64_PACKED_PST:'1',STONEFISH_V64_PACKED_PAWN:'1'},
   'combined-age':age,
+  'age-slow-decay':{...age,STONEFISH_V65_AGE_SHIFT:'1'},
+  'age-fast-decay':{...age,STONEFISH_V65_AGE_SHIFT:'3'},
+  'age-exact':{...age,STONEFISH_V65_EXACT_BONUS:'6'},
   'age-retain':{...age,STONEFISH_V65_RETAIN_TT:'1'},
   'age-qhist':{...age,...qhist},
   'age-all':{...age,...qhist,STONEFISH_V65_RETAIN_TT:'1'},
@@ -30,6 +33,7 @@ Object.assign(process.env,{
   STONEFISH_V65_RETAIN_TT:'0',STONEFISH_V64_PACKED_PST:'0',STONEFISH_V64_PACKED_PAWN:'0',
   STONEFISH_V64_TT_POLICY:'legacy',STONEFISH_V64_PV_TT:'0',
   STONEFISH_V65_Q_FAILSOFT:'0',STONEFISH_V65_HISTORY:'0',
+  STONEFISH_V65_AGE_SHIFT:'2',STONEFISH_V65_EXACT_BONUS:'2',
   ...variants[variant]
 });
 const bytes=buildV64WasmBytes(true);

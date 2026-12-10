@@ -147,11 +147,16 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   if (!['legacy', 'depth-age'].includes(ttPolicy)) throw new Error('Unknown TT policy: ' + ttPolicy);
   // Score older entries by depth and age instead of automatically evicting
   // an old deep result in favor of a current shallow quiescence entry.
+  // Compile-time knobs for isolated v6.5 Age experiments. Default values
+  // exactly reproduce the original Age replacement formula; legacy is unchanged.
+  const ageShift = Number(process.env.STONEFISH_V65_AGE_SHIFT ?? 2);
+  const exactBonus = Number(process.env.STONEFISH_V65_EXACT_BONUS ?? 2);
+  if (![1,2,3].includes(ageShift) || ![2,6].includes(exactBonus)) throw Error('Invalid Age tuning');
   const ttQuality = (word, flag) => d.add(
     ttPolicy === 'legacy'
       ? d.ifVal(d.eq(d.shru(d.get(word), d.i32(16)), d.gget('searchAge')), T_I32, d.i32(1000), d.i32(0))
-      : d.neg(d.shl(d.and(d.sub(d.gget('searchAge'), d.shru(d.get(word), d.i32(16))), d.i32(65535)), d.i32(2))),
-    d.add(d.shr(d.shl(d.get(word), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get(flag), d.i32(1)), T_I32, d.i32(2), d.i32(0)))
+      : d.neg(d.shl(d.and(d.sub(d.gget('searchAge'), d.shru(d.get(word), d.i32(16))), d.i32(65535)), d.i32(ageShift))),
+    d.add(d.shr(d.shl(d.get(word), d.i32(24)), d.i32(24)), d.ifVal(d.eq(d.get(flag), d.i32(1)), T_I32, d.i32(ttPolicy === 'legacy' ? 2 : exactBonus), d.i32(0)))
   );
   const correctionEnabled = experiments.correction !== false;
   const singularEnabled = experiments.singular !== false;
