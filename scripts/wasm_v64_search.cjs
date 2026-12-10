@@ -1089,7 +1089,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
-      d.and(d.eqz(d.get('ttBest')), d.eqz(d.get('isPV')))))), [
+      d.and(d.eqz(d.get('ttBest')), d.eqz(d.get('isPV'))))), [
       d.set('depth', d.sub(d.get('depth'), d.i32(1)))
     ]),
 
