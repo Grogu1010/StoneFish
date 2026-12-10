@@ -640,7 +640,8 @@
           beta = prevScore + delta;
         }
 
-        const iterationLeader = memI32[rootMoveBase];
+        let iterationLeader = memI32[rootMoveBase];
+        let nativeAborted = false;
         let retries = 0;
         let iterBestMove = bestMove;
         let iterBestScore = -INF;
@@ -648,6 +649,7 @@
         let aborted = false;
 
         while (true) {
+          nativeAborted = false;
           const stepNow = fixedWork ? 0 : performance.now();
           const remMs = searchDeadline - stepNow;
           if (fixedWork ? W.getNodeCount() >= hardNodeLimit : remMs <= 1.2) {
@@ -659,7 +661,9 @@
           const timeBudgetNodes = fixedWork ? hardNodeLimit : Math.max(512, Math.floor(remMs * estNodesPerMs * scale));
           const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
 
+          iterationLeader = memI32[rootMoveBase];
           aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
+          nativeAborted = aborted;
 
           const dt = fixedWork ? 0 : performance.now() - stepNow;
           const dn = W.getNodeCount() - nodesBefore;
@@ -724,7 +728,7 @@
           const score = memI32[outBase + 1];
           const leaderScore = memI32[outBase + 3];
           const searched = memI32[outBase + 4];
-          if (salvagePartial && !fixedWork && !requireFullDepth && !reducedRoot
+          if (nativeAborted && salvagePartial && !fixedWork && !requireFullDepth && !reducedRoot
             && lastFullDepth >= 7 && iterationLeader === bestMove && searched >= 2
             && candidate !== bestMove && leaderScore > -INF && score > alpha && score < beta
             && Math.abs(score) < MATE_BOUND && score - leaderScore >= 12) {
