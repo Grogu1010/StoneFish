@@ -71,6 +71,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   let plies = 0;
   const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,boundedRegretExits:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0,sharpMoves:0,checkedMoves:0};
   const times={v65:[],v64:[]};
+  const trace=[];
   let v65EvalHits=0,v65EvalMisses=0,v64EvalHits=0,v64EvalMisses=0,v65TTEvalHits=0;
 
   while (!game.game_over()) {
@@ -88,6 +89,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
       times.v64.push(res.ms);
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses;
     }
+    trace.push({move:res.move.from+res.move.to+(res.move.promotion||''),side:isV65?'v65':'v64',score:Number.isFinite(res.stats.score)?res.stats.score:null,ms:Math.round(res.ms*100)/100,depth:res.depth,fullRootDepth:res.fullRootDepth,nodes:res.nodes,convergence:!!res.stats.convergenceExit});
     assert.ok(game.move(res.move));
     plies += 1;
   }
@@ -96,8 +98,10 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
     ? (game.side === v65Side ? 'loss' : 'win')
     : 'draw';
 
+  const termination=outcome!=='draw'?'checkmate':game.halfmove>=100?'fifty-move':game._insufficientMaterial()?'insufficient-material':(game.positionCounts.get(game.fastPositionKey())||0)>=3?'repetition':'stalemate';
   return {
     type: 'game',
+    termination,finalFen:game.fen(),trace,
     id,
     opening: line,
     v65Side,
