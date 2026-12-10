@@ -740,6 +740,7 @@
 
         let iterationLeader = memI32[rootMoveBase];
         let nativeAborted = false;
+        let resumeRoot = false;
         let retries = 0;
         let iterBestMove = bestMove;
         let iterBestScore = -INF;
@@ -760,8 +761,9 @@
           const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
 
           iterationLeader = memI32[rootMoveBase];
-          aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
+          aborted = W.searchDepth(depth, alpha, beta, stepHardLimit, Number(resumeRoot)) !== 0;
           nativeAborted = aborted;
+          resumeRoot = false;
 
           const dt = fixedWork ? 0 : performance.now() - stepNow;
           const dn = W.getNodeCount() - nodesBefore;
@@ -780,6 +782,7 @@
               && W.getNodeCount() + 2048 < hardNodeLimit) {
               retries++;
               budgetRetries++;
+              resumeRoot = true;
               aborted = false;
               continue;
             }
@@ -790,6 +793,7 @@
               if (partialScore > -INF && (partialMove !== bestMove || Math.abs(partialScore - prevScore) > 45)) {
                 maxTimeMs = fullMaxTimeMs;
                 searchDeadline = startTime + maxTimeMs;
+                resumeRoot = true;
                 aborted = false;
                 continue;
               }
@@ -909,6 +913,7 @@
         verifiedRivals,
         recoveredDepth,
         budgetRetries,
+        resumedRootMoves: W.getResumedRoots?.() ?? 0,
         leaderProbes,
         rivalProbes,
         startingDepth,
