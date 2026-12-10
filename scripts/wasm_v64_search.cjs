@@ -1989,6 +1989,19 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     )
   ), true);
 
+  // Return only a depth hint from a previous exact TT result whose move
+  // survived legal root generation. Never use the old score to select a move.
+  b.addFunc('rootDepthHint', [], T_I32, [
+    ['ttBucket', T_I32], ['ttPtr', T_I32], ['ttPtr2', T_I32], ['ttTag', T_I32],
+    ['ttHit', T_I32], ['w2', T_I32], ['fl2', T_I32], ['ttWord2', T_I32], ['flag', T_I32]
+  ], () => d.seq(
+    emitTTProbe(),
+    d.if_(d.eqz(d.get('ttHit')), [d.ret(d.i32(0))]),
+    d.if_(d.ne(d.get('flag'),d.i32(1)),[d.ret(d.i32(0))]),
+    d.if_(d.ne(d.ld32(d.get('ttPtr'),4),h.ld32A(M.rootMoveBuf,d.i32(0))),[d.ret(d.i32(0))]),
+    d.max32(d.i32(0),d.shr(d.shl(d.get('ttWord2'),d.i32(24)),d.i32(24)))
+  ), true);
+
   // 19. searchDepth(depth, alpha, beta, hardLimit) -> abortFlag
   b.addFunc('searchDepth', [
     ['depth', T_I32], ['alpha', T_I32], ['beta', T_I32], ['hardLimit', T_I32]
