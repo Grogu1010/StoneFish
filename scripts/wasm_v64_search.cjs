@@ -1088,7 +1088,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
-      d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(4)))))), [
+      d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(process.env.STONEFISH_V65_PV_IIR === '1' ? 7 : 4)))))), [
       d.set('depth', d.sub(d.get('depth'), d.i32(1)))
     ]),
 
@@ -2070,9 +2070,17 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('replyDepth'), d.get('reduction')), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0)))),
           d.if_(d.and(d.gt(d.get('reduction'), d.i32(0)),
             d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.eqz(d.gget('abortSearch')))), [
-            d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0))))
+            ...(process.env.STONEFISH_V65_DIRECT_ROOT === '1' ? [
+              // A promising reduced scout needs a full-depth verification.
+              // Search the real root window directly instead of paying for a
+              // second scout and, on an inside-window score, a third search.
+              d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0)))),
+              d.set('reduction', d.i32(-1))
+            ] : [
+              d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0))))
+            ])
           ]),
-          d.if_(d.and(d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.lt(d.get('sc'), d.get('beta'))), d.eqz(d.gget('abortSearch'))), [
+          d.if_(d.and(d.ge(d.get('reduction'),d.i32(0)),d.and(d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.lt(d.get('sc'), d.get('beta'))), d.eqz(d.gget('abortSearch')))), [
             d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
           ])
         ]),
