@@ -446,9 +446,6 @@
     }
 
     function inspectMaterial(game) {
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.inspectMaterial === 'function') {
-        return scope.stonefishZeroEndings.inspectMaterial(game);
-      }
       let phase = 0;
       let nonKingPieces = 0;
       let queens = 0;
@@ -479,10 +476,7 @@
       const started = performance.now();
       const material = inspectMaterial(game);
 
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.probeEnding === 'function') {
-        const solved = scope.stonefishZeroEndings.probeEnding(game, material);
-        if (solved) return solved;
-      }
+      // All nonterminal positions use live search; no pre-solved move selection.
 
       if (nodeLimit !== null) {
         W.clearSearchTables();
