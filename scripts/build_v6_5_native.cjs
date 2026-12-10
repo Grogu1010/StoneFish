@@ -3,17 +3,24 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {buildV64WasmBytes}=require('./build_v6_4.cjs');
+const combined={STONEFISH_V65_DIRECT_ROOT:'1',STONEFISH_V65_PV_IIR:'1'};
 const variants={
   control:{},
   direct:{STONEFISH_V65_DIRECT_ROOT:'1'},
   'pv-iir':{STONEFISH_V65_PV_IIR:'1'},
-  combined:{STONEFISH_V65_DIRECT_ROOT:'1',STONEFISH_V65_PV_IIR:'1'}
+  combined,
+  'combined-retain':{...combined,STONEFISH_V65_RETAIN_TT:'1'},
+  'combined-packed':{...combined,STONEFISH_V64_PACKED_PST:'1',STONEFISH_V64_PACKED_PAWN:'1'},
+  'combined-age':{...combined,STONEFISH_V64_TT_POLICY:'depth-age'},
+  'combined-pvtt':{...combined,STONEFISH_V64_PV_TT:'1'}
 };
 const variant=process.argv[2];
 if(!Object.hasOwn(variants,variant))throw Error('Unknown v6.5 native candidate '+variant);
 Object.assign(process.env,{
   STONEFISH_V64_CHECK_CACHE:'1',STONEFISH_V64_TYPED_PINS:'1',
   STONEFISH_WASM_OPT_LEVEL:'-O4',STONEFISH_V65_DIRECT_ROOT:'0',STONEFISH_V65_PV_IIR:'0',
+  STONEFISH_V65_RETAIN_TT:'0',STONEFISH_V64_PACKED_PST:'0',STONEFISH_V64_PACKED_PAWN:'0',
+  STONEFISH_V64_TT_POLICY:'legacy',STONEFISH_V64_PV_TT:'0',
   ...variants[variant]
 });
 const bytes=buildV64WasmBytes(true);

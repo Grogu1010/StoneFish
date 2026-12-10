@@ -244,17 +244,22 @@ async function run() {
   }
   assert.ok(pairs.every(p => p.length === 2 && p[0].zeroSide === -p[1].zeroSide), 'Opening book must contain color pairs');
   if (!ids.length) assert.ok(Number.isInteger(count) && count >= 2 && count <= games.length && count % 2 === 0, 'Select an even game count within the opening book');
+  // Partition before sampling; holdout pairs cannot overlap development pairs.
+  const split = process.env.STONEFISH_OPENING_SPLIT || 'all';
+  assert.ok(['all','development','holdout'].includes(split),'Invalid opening split');
+  const eligible = pairs.filter((_,i)=>split==='all'||(split==='holdout' ? i%4===3 : i%4!==3));
   const pairCount = count / 2;
+  if(!ids.length) assert.ok(pairCount<=eligible.length,'Not enough opening pairs in split');
   let suite = ids.length
     ? games.filter(g => ids.includes(g.id))
-    : Array.from({length: pairCount}, (_, i) => pairs[Math.floor((i + 0.5) * pairs.length / pairCount)]).flat();
+    : Array.from({length: pairCount}, (_, i) => eligible[Math.floor((i + 0.5) * eligible.length / pairCount)]).flat();
   if (shard) {
     const [index,total] = shard;
     assert.ok(!ids.length && Number.isInteger(index) && Number.isInteger(total) && index>=0 && index<total && total<=pairCount, 'Invalid pair shard');
     suite = suite.filter((_,i)=>Math.floor(i/2)%total===index);
   }
   assert.ok(suite.length > 0, 'No games selected');
-  console.log(JSON.stringify({type:'suite', mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  console.log(JSON.stringify({type:'suite', split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');

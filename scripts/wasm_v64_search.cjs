@@ -614,6 +614,16 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.if_(d.eq(d.get('staticEvalVal'), d.i32(32767)), [
         d.set('staticEvalVal', d.ld16s(d.get('ptr'), 10))
       ]),
+      // Preserve useful deep bounds from the preceding two root searches.
+      // A shallow non-exact write cannot replace a deeper exact result just
+      // because the root changed. Never refresh its age or change its score.
+      ...(process.env.STONEFISH_V65_RETAIN_TT === '1' ? [
+        d.if_(d.and(
+          d.leu(d.and(d.sub(d.gget('searchAge'),d.get('oldAge')),d.i32(65535)),d.i32(2)),
+          d.and(d.eq(d.get('oldFlag'),d.i32(1)),
+            d.and(d.ne(d.get('flag'),d.i32(1)),d.ge(d.get('oldDepth'),d.add(d.get('depth'),d.i32(3)))))),
+          [d.ret()])
+      ] : []),
       d.if_(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),
         d.or(
           d.and(d.eq(d.get('oldFlag'), d.i32(1)), d.and(d.ne(d.get('flag'), d.i32(1)), d.ge(d.get('oldDepth'), d.get('depth')))),

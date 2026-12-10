@@ -1,0 +1,60 @@
+name: Stonefish v6.5 round 3 native search
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_round3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screen:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined, combined-retain, combined-packed, combined-age, combined-pvtt]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build native variant
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          git diff --exit-code -- models/v6_4.js
+      - run: node --test tests/v6_5_native.test.js
+      - name: Native build validation with identical feature switches
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1
+          case "${{ matrix.variant }}" in
+            combined-retain) export STONEFISH_V65_RETAIN_TT=1 ;;
+            combined-packed) export STONEFISH_V64_PACKED_PST=1 STONEFISH_V64_PACKED_PAWN=1 ;;
+            combined-age) export STONEFISH_V64_TT_POLICY=depth-age ;;
+            combined-pvtt) export STONEFISH_V64_PV_TT=1 ;;
+          esac
+          node scripts/build_v6_4.cjs
+      - name: Fixed-depth and default move speed
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode fixed-depth-speed | tee fixed-depth.jsonl
+          node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
+      - name: Equal-time development match (12 games)
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode equal-time --time 100 --count 12 --skip-speed | tee match.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: round3-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            fixed-depth.jsonl
+            default-positions.jsonl
+            match.jsonl
