@@ -1163,16 +1163,16 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
             d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(250))),
-            d.if_(d.and(d.le(d.get('depth'), d.i32(6)),
-              d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')), d.get('beta')))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.le(d.get('depth'), d.i32(6)),
+              d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')), d.get('beta'))))), [
               d.ret(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')))
             ]),
-            d.if_(d.and(d.eq(d.get('depth'), d.i32(1)),
-              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eq(d.get('depth'), d.i32(1)),
+              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))))), [
               d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
             ]),
-            d.if_(d.and(d.eq(d.get('depth'), d.i32(2)),
-              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eq(d.get('depth'), d.i32(2)),
+              d.and(d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.i32(305)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))))), [
               d.set('score', d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6))),
               d.if_(d.le(d.get('score'), d.get('alpha')), [d.ret(d.get('score'))])
             ]),
@@ -1200,9 +1200,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 ])
               ])
             ]),
-            d.if_(d.and(d.le(d.get('depth'), d.i32(4)),
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.le(d.get('depth'), d.i32(4)),
               d.and(d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)),
-                d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.add(d.i32(105), d.mul(d.i32(85), d.get('depth')))), d.get('alpha')))), [
+                d.le(d.add(d.add(d.get('lazy'), d.get('lazyMargin')), d.add(d.i32(105), d.mul(d.i32(85), d.get('depth')))), d.get('alpha'))))), [
               d.set('staticEval', d.add(d.get('lazy'), d.get('lazyMargin'))),
               d.set('lazyFutility', d.i32(1))
             ])
@@ -1222,15 +1222,15 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ]),
 
       // RFP
-      d.if_(d.and(d.eqz(d.get('lazyFutility')), d.and(d.le(d.get('depth'), d.i32(6)), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND)))), [
+      d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.eqz(d.get('lazyFutility')), d.and(d.le(d.get('depth'), d.i32(6)), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND))))), [
         d.set('rfpBase', d.ifVal(d.and(d.le(d.gget('incPhase'), d.i32(6)), d.and(d.eqz(d.get('improving')), d.eq(d.get('depth'), d.i32(1)))),
           T_I32, d.i32(52), d.ifVal(d.eqz(d.get('improving')), T_I32, d.i32(60), d.i32(76)))),
         d.set('margin', d.sub(d.mul(d.get('rfpBase'), d.get('depth')), d.ifVal(d.get('improving'), T_I32, d.i32(12), d.i32(0)))),
         d.if_(d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.get('staticEval'), d.get('margin')), d.get('beta'))), [d.ret(d.sub(d.get('staticEval'), d.get('margin')))])
       ]),
 
-      // Razoring
-      d.if_(d.eqz(d.get('lazyFutility')), [
+      // Razoring must not use unrestricted qsearch at an excluded node.
+      d.if_(d.and(d.eqz(d.get('excludedMove')),d.eqz(d.get('lazyFutility'))), [
         d.if_(d.and(d.eq(d.get('depth'), d.i32(1)),
           d.and(d.le(d.add(d.get('staticEval'), d.i32(150)), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND)))), [
           d.ret(d.call('qsearch', d.get('alpha'), d.add(d.get('alpha'), d.i32(1)), d.get('ply'), d.i32(6)))
@@ -1452,6 +1452,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         d.mul(d.i32(-2200), d.get('depth')),
         d.i32(-999999)
       )),
+      d.if_(d.ne(d.get('excludedMove'),d.i32(0)), [
+        d.set('canFutility',d.i32(0)),d.set('lmpLimit',d.i32(999)),d.set('histPruneThresh',d.i32(-999999))
+      ]),
       d.set('k1', h.ld32A(M.killer1, d.get('ply'))),
       d.set('k2', h.ld32A(M.killer2, d.get('ply'))),
       d.set('cm', d.ifVal(d.ne(d.get('prevMove'), d.i32(0)), T_I32,
