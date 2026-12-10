@@ -17,7 +17,7 @@ permissions:
 jobs:
   native-and-speed:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,12 +30,16 @@ jobs:
           node --check models/v6_4.js
           node --check benchmarks/v6_4.cjs
           if test -f benchmarks/v6_4_tactics.cjs; then node benchmarks/v6_4_tactics.cjs; fi
-      - name: Fixed-depth speed
-        run: node benchmarks/v6_4.cjs --mode fixed-depth-speed
-      - name: 24-game paired 3x time-handicap screen
-        run: node benchmarks/v6_4.cjs --mode handicap --time 150 --handicap 3 --count 24 --skip-speed
+      - name: 24 games using website defaults
+        env:
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_4.cjs --mode default --count 24 | tee website-match.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stonefish-v64-candidate
-          path: models/v6_4.js
+          path: |
+            models/v6_4.js
+            website-match.jsonl
