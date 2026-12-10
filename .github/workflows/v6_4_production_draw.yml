@@ -1,4 +1,4 @@
-name: Stonefish v6.4 exact draw kernel
+name: Stonefish v6.4 resumed-root production comparison
 on:
   push:
     branches: [v6.4-strength-speed]
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Compile and enforce cross-kernel parity
+      - name: Compile, verify kernel parity and interrupted-root resumption
         run: |
           sudo apt-get update -q
           sudo apt-get install -y binaryen
