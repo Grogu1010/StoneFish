@@ -28,3 +28,9 @@ Test four independent additions on top of combined: protect recent deeper exact 
 ## Round 4: tactical search quality per node
 
 Independent additions on the combined native base: preserve searched lower bound on quiescence capture fail-high (fail-soft) rather than return beta; permit greater history learning for deep quiet cutoff moves (gravity update unchanged, cap 1000 instead of 400); test their combination and a rebuilt control. These are search heuristic experiments, not guaranteed correctness-preserving score changes. Validate native build, mates, fixed-work determinism and legality, then screen in equal-node and equal-time matches (12 color-balanced games each); five fixed-depth timings per variant. Equal-node games isolate decision quality from wall-clock speed and avoid selecting an engine merely for stopping early. No default deadline changes.
+
+## Round 5: combine the strongest signals, not the largest isolated numbers
+
+Round 3 (12 games each at equal time): combined 2/5/5, packed 5/3/4, retain 5/3/4, PVTT 5/4/3, age 5/6/1 (66.7%, 5:1). Default position ratios respectively 1.94x, 1.97x, 2.15x, 1.18x, 1.94x. Age's paired score interval 43.5–89.9% includes parity, so its 5:1 observed ratio is not established strength. Round 4 qhist 5/4/3 equal-node and 4/6/2 equal-time; history alone 6/4/2 equal-node but 2/3/7 equal-time. Early-proof wrapper 1/3/0 default, 1.299x average game speed, only four games. Do not claim a demonstrated combined 2.5x and 5:1.
+
+Round 5 builds age, age+retain, age+qhist, and age+retain+qhist. Validate native and regression tests, repeat fixed-depth timing, compare default position speed, and run 24 equal-time games at 150ms and eight real default games per configuration (128 total, two disjoint color-pair shards per mode). Keep all candidates isolated. Report full game speed and strength together; do not promote based on a single ratio.

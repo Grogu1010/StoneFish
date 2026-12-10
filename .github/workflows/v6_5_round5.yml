@@ -1,0 +1,86 @@
+name: Stonefish v6.5 round 5 combine leading candidates
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_round5.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined-age, age-retain, age-qhist, age-all]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build and validate matching native configuration
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          case "${{ matrix.variant }}" in
+            age-retain) export STONEFISH_V65_RETAIN_TT=1 ;;
+            age-qhist) export STONEFISH_V65_Q_FAILSOFT=1 STONEFISH_V65_HISTORY=1 ;;
+            age-all) export STONEFISH_V65_RETAIN_TT=1 STONEFISH_V65_Q_FAILSOFT=1 STONEFISH_V65_HISTORY=1 ;;
+          esac
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Repeat fixed-depth timings and default position trial
+        run: |
+          set -o pipefail
+          for i in 1 2 3 4 5; do node benchmarks/v6_5.cjs --mode fixed-depth-speed; done | tee fixed-depth.jsonl
+          node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: round5-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            fixed-depth.jsonl
+            default-positions.jsonl
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [combined-age, age-retain, age-qhist, age-all]
+        mode: [equal-time, default]
+        shard: [0, 1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: round5-${{ matrix.variant }}
+          path: native-artifact
+      - name: Install exactly the tested binary
+        run: |
+          cp native-artifact/models/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Color-paired development games
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          if [ "${{ matrix.mode }}" = "equal-time" ]; then
+            node benchmarks/v6_5.cjs --mode equal-time --time 150 --count 24 --shard ${{ matrix.shard }}/2 --skip-speed | tee results.jsonl
+          else
+            node benchmarks/v6_5.cjs --mode default --count 8 --shard ${{ matrix.shard }}/2 | tee results.jsonl
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: round5-match-${{ matrix.variant }}-${{ matrix.mode }}-${{ matrix.shard }}
+          path: results.jsonl

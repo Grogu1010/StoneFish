@@ -4,6 +4,8 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {buildV64WasmBytes}=require('./build_v6_4.cjs');
 const combined={STONEFISH_V65_DIRECT_ROOT:'1',STONEFISH_V65_PV_IIR:'1'};
+const age={...combined,STONEFISH_V64_TT_POLICY:'depth-age'};
+const qhist={STONEFISH_V65_Q_FAILSOFT:'1',STONEFISH_V65_HISTORY:'1'};
 const variants={
   control:{},
   direct:{STONEFISH_V65_DIRECT_ROOT:'1'},
@@ -11,7 +13,10 @@ const variants={
   combined,
   'combined-retain':{...combined,STONEFISH_V65_RETAIN_TT:'1'},
   'combined-packed':{...combined,STONEFISH_V64_PACKED_PST:'1',STONEFISH_V64_PACKED_PAWN:'1'},
-  'combined-age':{...combined,STONEFISH_V64_TT_POLICY:'depth-age'},
+  'combined-age':age,
+  'age-retain':{...age,STONEFISH_V65_RETAIN_TT:'1'},
+  'age-qhist':{...age,...qhist},
+  'age-all':{...age,...qhist,STONEFISH_V65_RETAIN_TT:'1'},
   'combined-pvtt':{...combined,STONEFISH_V64_PV_TT:'1'},
   'combined-qsoft':{...combined,STONEFISH_V65_Q_FAILSOFT:'1'},
   'combined-history':{...combined,STONEFISH_V65_HISTORY:'1'},
