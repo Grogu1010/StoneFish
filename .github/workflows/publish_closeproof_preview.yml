@@ -1,0 +1,80 @@
+name: Publish screened CloseProof preview
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish_closeproof_preview.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: 2way-close-proof-age-2way-close-proof
+          run-id: 48645841482
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify and install the exact screened candidate
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          cp screened/models/v6_5.js models/v6_5.js
+          node -c models/v6_5.js
+      - name: Add selectable preview without changing the default engine
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          function edit(path, pairs) {
+            let s=fs.readFileSync(path,'utf8');
+            for(const [from,to] of pairs){
+              if(!s.includes(from))throw Error(path+': missing anchor '+from);
+              s=s.replaceAll(from,to);
+            }
+            fs.writeFileSync(path,s);
+          }
+          edit('index.html',[
+            ['<option value="v64" selected>Stonefish_v6.4</option>','<option value="v65">Stonefish_v6.5 CloseProof (preview)</option>\n                <option value="v64" selected>Stonefish_v6.4</option>'],
+            ['<option value="v64">Stonefish_v6.4</option>','<option value="v65">Stonefish_v6.5 CloseProof (preview)</option>\n                <option value="v64">Stonefish_v6.4</option>'],
+            ['<label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>','<label><input type="checkbox" name="test-model" value="v65" /> Stonefish_v6.5 CloseProof (preview)</label>\n                <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>'],
+            ['<script src="models/v6_4.js"></script>','<script src="models/v6_4.js"></script>\n  <script src="models/v6_5.js"></script>']
+          ]);
+          edit('app.js',[
+            ['function ensureLatestModelsRegistered() {','function ensureLatestModelsRegistered() {\n  if (!models.v65) models.v65 = { name: "Stonefish_v6.5 CloseProof", trait: "Experimental preview", subtitle: "Screened CloseProof candidate: adaptive all-rival verification and two-way evaluation cache. Not yet final-validated.", logic: ["Live WebAssembly search", "Two-way evaluation cache", "Verify stable close positions against every legal rival"], getMove: resolveModelMove("getStonefishV65Move") };']
+          ]);
+          edit('test-worker.js',[
+            ['"models/v6_4.js"];','"models/v6_4.js","models/v6_5.js"];'],
+            ['v64: getStonefishV64Move','v64: getStonefishV64Move,\n  v65: getStonefishV65Move']
+          ]);
+          // Only add the candidate to the tournament worker, not the v6.4 evaluator.
+          edit('worker-assets.cjs',[
+            ['"models/v6_4.js"\n]),\n  \'eval-worker.js\'','"models/v6_4.js",\n  "models/v6_5.js"\n]),\n  \'eval-worker.js\'']
+          ]);
+          for(const p of ['stonefish-node.cjs','stonefish-api.js']){
+            edit(p,[
+              ["'models/v6_4.js'\n","'models/v6_4.js',\n  'models/v6_5.js'\n"],
+              ["v64: Object.freeze({ id: 'v64', name: 'Stonefish_v6.4', functionName: 'getStonefishV64Move' })","v64: Object.freeze({ id: 'v64', name: 'Stonefish_v6.4', functionName: 'getStonefishV64Move' }),\n  v65: Object.freeze({ id: 'v65', name: 'Stonefish_v6.5 CloseProof (preview)', functionName: 'getStonefishV65Move' })"]
+            ]);
+          }
+          edit('stonefish-node.cjs',[['      getStonefishV64Move\n','      getStonefishV64Move,\n      getStonefishV65Move\n']]);
+          NODE
+          npm run lint
+          node -c models/v6_5.js
+          node -e "require('./stonefish-node.cjs'); require('./worker-assets.cjs').buildWorkerBundle('test-worker.js')"
+          git diff --exit-code -- models/v6_4.js
+      - name: Commit screened preview to main
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add models/v6_5.js index.html app.js test-worker.js worker-assets.cjs stonefish-node.cjs stonefish-api.js
+          git diff --cached --quiet && exit 0
+          git commit -m 'feat: add screened Stonefish v6.5 CloseProof preview'
+          git push origin HEAD:main
