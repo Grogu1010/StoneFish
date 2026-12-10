@@ -1,4 +1,4 @@
-name: Stonefish v6.4 resumed-root production comparison
+name: Stonefish v6.4 deeper-proof production comparison
 on:
   push:
     branches: [v6.4-strength-speed]
@@ -72,5 +72,9 @@ jobs:
         with:
           pattern: production-draw-*
           path: production-results
-      - name: Verify all 24 games
+      - name: Verify all 24 games and measure both acceptance targets
         run: node benchmarks/v6_4_merge.cjs production-results 24
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-acceptance-summary
+          path: production-results/production-summary.json
