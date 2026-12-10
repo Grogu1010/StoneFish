@@ -64,7 +64,11 @@ const M = {
   killer2: 0x38200,      // i32[64]
   counterMoves: 0x38400, // i32[4096] = 16384B
   historyTable: 0x3C400, // i32[2*4096] = 32768B
-  contHist: 0x44400,     // i16[2*384*64] = 98304B
+  // Optional piece-aware continuation history uses the unused region
+  // after the original TT and before magic bitboard tables.
+  CONT_WIDTH: process.env.STONEFISH_V64_PIECE_CONT === '1' ? 384 : 64,
+  CONT_ENTRIES: 2 * 384 * (process.env.STONEFISH_V64_PIECE_CONT === '1' ? 384 : 64),
+  contHist: process.env.STONEFISH_V64_PIECE_CONT === '1' ? 0x420000 : 0x44400,
 
   undoCap: 0x5C400,      // i8[64]
   undoState: 0x5C480,    // i32[64]
