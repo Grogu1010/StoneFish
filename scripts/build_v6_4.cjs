@@ -44,6 +44,11 @@ function buildV64WasmBytes(vectorPicker = true) {
 
 function initV64TablesInWasmMemory(memBuffer) {
   initStaticTablesInWasmMemory(memBuffer);
+  const i32 = new Int32Array(memBuffer);
+  for (let i = 0; i < 7 * 64; i++) {
+    const mg = i32[(M.MG_PST >>> 2) + i], eg = i32[(M.EG_PST >>> 2) + i];
+    i32[(0xF800 >>> 2) + i] = (mg & 65535) | (eg << 16);
+  }
   const u8 = new Uint8Array(memBuffer);
   for (let d = 1; d < 32; d += 1) {
     for (let m = 1; m < 64; m += 1) {
