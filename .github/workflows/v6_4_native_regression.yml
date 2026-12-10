@@ -7,6 +7,7 @@ on:
       - 'scripts/wasm_v64_*.cjs'
       - 'scripts/build_v6_4.cjs'
       - 'models/v6_4.js'
+      - 'benchmarks/v6_4_tactics.cjs'
   workflow_dispatch:
 permissions:
   contents: read
