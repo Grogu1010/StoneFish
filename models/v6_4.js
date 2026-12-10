@@ -446,9 +446,6 @@
     }
 
     function inspectMaterial(game) {
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.inspectMaterial === 'function') {
-        return scope.stonefishZeroEndings.inspectMaterial(game);
-      }
       let phase = 0;
       let nonKingPieces = 0;
       let queens = 0;
@@ -469,42 +466,6 @@
       };
     }
 
-    function nativeThreePieceMove(game,material,started) {
-      if(material.nonKingPieces!==1||game.castling||!W.hasNativeEndgames?.())return null;
-      const pieceSq=game.boardState.findIndex(p=>p&&Math.abs(p)!==6);
-      const piece=game.boardState[pieceSq],type=Math.abs(piece);
-      if(type!==1&&type!==4&&type!==5)return null;
-      const moves=game.fastMoves();
-      let best=null,bestScore=-Infinity;
-      for(const m of moves){
-        game.fastApply(m);
-        try{
-          const remains=Math.sign(game.boardState[m.from===pieceSq?m.to:pieceSq])===Math.sign(piece);
-          const repeats=(game.positionCounts.get(game.fastPositionKey())||0)>=2;
-          let child=0;
-          if(remains&&(!m.promotion||m.promotion>=4)){
-            loadFromGame(game,1,{skipHistory:true});
-            child=W.probeThreePiece(0);
-            // The existing solver retains its clock-aware fallback.
-            if(child===32767)return null;
-          }
-          const mateNow=child===-30000;
-          if(!mateNow&&repeats)child=0;
-          const immediateDraw=!remains||repeats||game.halfmove>=100;
-          const score=child===0?Number(immediateDraw):-child;
-          if(score>bestScore){bestScore=score;best=m;}
-        }finally{game.fastUndo();}
-      }
-      if(!best)return null;
-      const move=game._publicMove(best,false);
-      return {move,search:{
-        endgame:true,delegatedToV62:false,strategy:'native three-piece tablebase',
-        phase:material.phase,pieces:material.nonKingPieces,depth:0,nodes:0,
-        ms:performance.now()-started,specialMove:true,
-        move:move.from+move.to+(move.promotion||'')
-      }};
-    }
-
     function search(game, options = {}) {
       if (!game || game.game_over()) return { move: null, search: null };
       const requestedNodes = options.nodes;
@@ -514,13 +475,8 @@
       const nodeLimit = requestedNodes === undefined ? null : Math.floor(requestedNodes / 256) * 256;
       const started = performance.now();
       const material = inspectMaterial(game);
-      const nativeSolved=nativeThreePieceMove(game,material,started);
-      if(nativeSolved)return nativeSolved;
-
-      if (scope.stonefishZeroEndings && typeof scope.stonefishZeroEndings.probeEnding === 'function') {
-        const solved = scope.stonefishZeroEndings.probeEnding(game, material);
-        if (solved) return solved;
-      }
+      // All nonterminal positions are solved by live search. No opening
+      // book, precomputed endgame lookup, or external move-selection oracle.
 
       if (nodeLimit !== null) {
         W.clearSearchTables();
