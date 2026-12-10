@@ -302,6 +302,37 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     }
   }
   console.log('Excluded-move verification fixtures passed.');
+  if(process.env.STONEFISH_V64_NATIVE_ENDGAMES==='1'){
+    const {buildThreePieceTable,threePieceIndex}=require('./wasm_v64_endgames.cjs');
+    const cases=[
+      '7k/8/4K3/4P3/8/8/8/8 w - - 0 1',
+      'k7/P7/2K5/8/8/8/8/8 w - - 0 1',
+      '8/8/8/8/3p4/3k4/8/K7 b - - 0 1',
+      '8/8/8/8/8/2K5/8/k6R w - - 0 1',
+      '8/8/8/8/8/2K5/8/k6R b - - 0 1',
+      '7k/8/8/8/8/8/5K2/3Q4 w - - 0 1',
+      '3q4/5k2/8/8/8/8/8/7K b - - 99 1'
+    ];
+    let wins=0,draws=0,clockDeclines=0;
+    for(const target of [w,...(comparison?[comparison]:[])]){
+      for(const fen of cases){
+        const g=new ctx.Chess(fen);
+        const sq=g.boardState.findIndex(x=>x&&Math.abs(x)!==6);
+        const p=g.boardState[sq],side=Math.sign(p),type=Math.abs(p);
+        const flip=side===1?0:56,defending=g.side!==side;
+        const distance=buildThreePieceTable(type)[threePieceIndex(sq^flip,g.kingSq[side]^flip,g.kingSq[-side]^flip,defending)];
+        const expected=!distance?0:g.halfmove+distance-1>100?32767:(defending?-1:1)*(30001-3-distance);
+        loadWasmPos(g,1,target);
+        const actual=target.probeThreePiece(3);
+        if(actual!==expected)throw Error('Native three-piece lookup mismatch: '+fen+' got '+actual+' expected '+expected);
+        if(expected===32767)clockDeclines++;else if(expected===0)draws++;else wins++;
+      }
+      const initial=new ctx.Chess();loadWasmPos(initial,1,target);
+      if(target.probeThreePiece(0)!==32767)throw Error('Three-piece probe accepted ordinary opening');
+    }
+    if(!wins||!draws||!clockDeclines)throw Error('Native three-piece fixtures lack coverage');
+    console.log('Native three-piece lookup fixtures passed: '+wins+' wins/losses, '+draws+' draws, '+clockDeclines+' clock declines.');
+  }
   w.clearSearchTables();
   w.clearEvalCache();
   const openGame = new ctx.Chess();
