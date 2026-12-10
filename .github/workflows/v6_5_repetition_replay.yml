@@ -1,0 +1,40 @@
+name: Stonefish v6.5 repetition replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_repetition_replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: 2way-close-proof-age-2way-close-proof
+          run-id: 48645841482
+          github-token: ${{ github.token }}
+          path: screened
+      - uses: actions/download-artifact@v4
+        with:
+          name: antirepeat-closeproof-antirepeat
+          run-id: 48666662510
+          github-token: ${{ github.token }}
+          path: anti
+      - name: Compare exact tested models on real repetition histories
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          node benchmarks/v6_5_repetition_replay.cjs screened/models/v6_5.js anti/v6_5.js | tee repetition-replay.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repetition-replay
+          path: repetition-replay.jsonl
