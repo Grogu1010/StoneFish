@@ -1553,8 +1553,11 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 d.or(d.eq(d.get('m'), d.get('triedK2')), d.eq(d.get('m'), d.get('triedCM')))))),
 
             d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-            d.brIfL('qNext', andThen(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),
-              d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m'))))),
+            d.set('preCheck',d.i32(-1)),
+            d.if_(d.and(d.ne(d.get('fastCheckOnly'),d.i32(0)),d.eqz(d.and(d.get('flags'),d.i32(14)))),[
+              d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m'))),
+              d.brIfL('qNext',d.eqz(d.get('preCheck')))
+            ]),
 
             d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
             d.set('hCur', d.ifVal(
@@ -1568,17 +1571,21 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                 d.ifVal(d.ne(d.and(d.get('flags'), d.i32(12)), d.i32(0)), T_I32, d.i32(6000), d.i32(0)))
             )),
 
-            d.brIfL('qNext', andThen(d.and(d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1))),
-              d.and(d.gt(d.get('histPruneThresh'), d.i32(-900000)), d.lt(d.get('hCur'), d.get('histPruneThresh')))),
-              andThen(d.eqz(d.and(d.get('flags'), d.i32(14))), d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m')))))),
-
-            d.set('preCheck', d.ifVal(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))), T_I32, d.i32(1), d.i32(-1))),
+            d.if_(d.and(d.and(d.eq(d.get('qPhase'),d.i32(1)),d.ge(d.get('legalMoves'),d.i32(1))),
+              d.and(d.and(d.gt(d.get('histPruneThresh'),d.i32(-900000)),d.lt(d.get('hCur'),d.get('histPruneThresh'))),
+                d.eqz(d.and(d.get('flags'),d.i32(14))))),[
+              d.if_(d.lt(d.get('preCheck'),d.i32(0)),[
+                d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m')))
+              ]),
+              d.brIfL('qNext',d.eqz(d.get('preCheck')))
+            ]),
             d.set('preRed', d.i32(0)),
             d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14)))))), [
               d.if_(d.and(d.ne(d.get('preCheck'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))), [
-                d.set('gc', d.call('quietGivesCheckBeforeMake', d.get('m'))),
-                d.set('preCheck', d.ifVal(d.get('gc'), T_I32, d.i32(1), d.i32(0))),
-                d.brIfL('qNext', d.eqz(d.get('gc')))
+                d.if_(d.lt(d.get('preCheck'),d.i32(0)),[
+                  d.set('preCheck',d.call('quietGivesCheckBeforeMake',d.get('m')))
+                ]),
+                d.brIfL('qNext',d.eqz(d.get('preCheck')))
               ]),
               d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2))), d.ne(d.get('preCheck'), d.i32(1))), [
                 d.if_(d.or(d.gt(d.get('depth'), d.i32(2)), d.or(d.ge(d.get('legalMoves'), d.i32(3)),
@@ -1613,6 +1620,9 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
 
             d.brIfL('qNext', d.eqz(d.call('makeMove', d.get('m'), d.get('ply'), d.get('inCheck')))),
             d.set('legalMoves', d.add(d.get('legalMoves'), d.i32(1))),
+            ...(cacheChecks ? [d.if_(d.ge(d.get('preCheck'),d.i32(0)),[
+              h.st32A(M.checkStack,d.add(d.get('ply'),d.i32(1)),d.get('preCheck'))
+            ])] : []),
 
             d.set('givesCheck', d.ifVal(
               d.ge(d.get('preCheck'), d.i32(0)),
