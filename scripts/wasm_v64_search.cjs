@@ -745,7 +745,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   b.addFunc('quietGivesCheckBeforeMake', [['m', T_I32]], T_I32, [
     ['oppKing', T_I32], ['from', T_I32], ['to', T_I32], ['piece', T_I32],
     ['df', T_I32], ['tIdx', T_I32], ['fIdx', T_I32], ['lt', T_I32],
-    ['allOcc', T_I64], ['myNp', T_I64]
+    ['allOcc', T_I64], ['sliders', T_I64], ['fromBit', T_I64]
   ], () => d.seq(
     d.set('oppKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('bk'), d.gget('wk'))),
     d.set('from', d.and(d.get('m'), d.i32(63))),
@@ -775,19 +775,31 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ])
     ]),
 
+    // For an ordinary quiet move, only the vacated origin can discover
+    // an attack from another piece. Evaluate that ray after the move,
+    // ignoring the moving piece (direct checks were tested above).
+    d.set('fromBit',d.bit64(d.get('from'))),
     d.set('fIdx', d.or(d.shl(d.get('from'), d.i32(6)), d.get('oppKing'))),
     d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('fIdx'))),
-    d.if_(d.and(d.ne(d.get('lt'), d.i32(0)), d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('fIdx'))))), [
-      d.set('myNp', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(
-        d.ifVal(d.eq(d.get('lt'), d.i32(1)), T_I64, h.ld64A(M.DIAG_MASK, d.get('oppKing')), h.ld64A(M.ORTH_MASK, d.get('oppKing'))),
-        d.get('myNp')
-      ))), [
-        d.if_(d.ne(h.ld8sA(M.LINE_TYPE, d.or(d.shl(d.get('to'), d.i32(6)), d.get('oppKing'))), d.get('lt')), [d.ret(d.i32(1))])
+    d.if_(d.ne(d.get('lt'),d.i32(0)), [
+      d.set('sliders', d.i64_and(d.not64(d.get('fromBit')),
+        d.ifVal(d.eq(d.get('lt'),d.i32(1)),T_I64,
+          d.i64_and(h.ld64A(M.DIAG_MASK,d.get('oppKing')),
+            d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+              d.i64_or(d.gget('wBishops'),d.gget('wQueens')),d.i64_or(d.gget('bBishops'),d.gget('bQueens')))),
+          d.i64_and(h.ld64A(M.ORTH_MASK,d.get('oppKing')),
+            d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+              d.i64_or(d.gget('wRooks'),d.gget('wQueens')),d.i64_or(d.gget('bRooks'),d.gget('bQueens'))))))),
+      d.if_(d.i64_ne(d.get('sliders'),d.i64(0n)),[
+        d.set('allOcc',d.i64_or(d.i64_and(d.get('allOcc'),d.not64(d.get('fromBit'))),d.bit64(d.get('to')))),
+        d.ret(d.i64_ne(d.i64_and(d.get('sliders'),
+          d.ifVal(d.eq(d.get('lt'),d.i32(1)),T_I64,
+            d.call('bishopAttacks',d.get('oppKing'),d.get('allOcc')),
+            d.call('rookAttacks',d.get('oppKing'),d.get('allOcc')))),d.i64(0n)))
       ])
     ]),
     d.i32(0)
-  ));
+  ), true);
 
   // 13. qsearch(alpha, beta, ply, qDepth) -> i32
   b.addFunc('qsearch', [['alpha', T_I32], ['beta', T_I32], ['ply', T_I32], ['qDepth', T_I32]], T_I32, [
