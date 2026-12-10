@@ -40,6 +40,11 @@ function pawnShield(side) {
 }
 
 function addEvalFuncs(b, experiments = {}) {
+  const typedPinRays = process.env.STONEFISH_V64_TYPED_PINS === '1';
+  const pinRay = (sq, enemy) => typedPinRays
+    ? d.i64_or(d.i64_and(h.ld64A(M.DIAG_MASK,sq),d.i64_or(d.gget(enemy+'Bishops'),d.gget(enemy+'Queens'))),
+      d.i64_and(h.ld64A(M.ORTH_MASK,sq),d.i64_or(d.gget(enemy+'Rooks'),d.gget(enemy+'Queens'))))
+    : h.ld64A(M.QUEEN_MASK,sq);
   // All pawn structure data for one hash lives in a 36-byte record.
   // The separate validity array stays at 0x110000, so reset cost is unchanged.
   const packedPawn = process.env.STONEFISH_V64_PACKED_PAWN === '1';
@@ -326,9 +331,9 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('bkf0', d.gget('bk')),
     d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
 
-    d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('wkf0'))),
+    d.set('kingRay', pinRay(d.get('wkf0'),'b')),
     d.set('queenRay', d.ifVal(d.ge(d.get('wQueenSq'), d.i32(0)), T_I64,
-      h.ld64A(M.QUEEN_MASK, d.get('wQueenSq')), d.i64(0n))),
+      pinRay(d.get('wQueenSq'),'b'), d.i64(0n))),
     d.set('available', d.gget('bNonPawn')),
     d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
       d.set('available', d.i64_or(d.gget('bBishops'), d.i64_or(d.gget('bRooks'), d.gget('bQueens'))))
@@ -346,7 +351,7 @@ function addEvalFuncs(b, experiments = {}) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('kingRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('wkf0'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -373,7 +378,7 @@ function addEvalFuncs(b, experiments = {}) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('queenRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('wQueenSq'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -393,9 +398,9 @@ function addEvalFuncs(b, experiments = {}) {
       ])
     ),
 
-    d.set('kingRay', h.ld64A(M.QUEEN_MASK, d.get('bkf0'))),
+    d.set('kingRay', pinRay(d.get('bkf0'),'w')),
     d.set('queenRay', d.ifVal(d.ge(d.get('bQueenSq'), d.i32(0)), T_I64,
-      h.ld64A(M.QUEEN_MASK, d.get('bQueenSq')), d.i64(0n))),
+      pinRay(d.get('bQueenSq'),'w'), d.i64(0n))),
     d.set('available', d.gget('wNonPawn')),
     d.if_(d.leu(d.popcnt64(d.get('available')), d.i32(16)), [
       d.set('available', d.i64_or(d.gget('wBishops'), d.i64_or(d.gget('wRooks'), d.gget('wQueens'))))
@@ -413,7 +418,7 @@ function addEvalFuncs(b, experiments = {}) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('kingRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('bkf0'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
@@ -441,7 +446,7 @@ function addEvalFuncs(b, experiments = {}) {
         d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('queenRay'), d.get('pieceBit')))), [
           d.set('idx', d.or(d.shl(d.get('psq'), d.i32(6)), d.get('bQueenSq'))),
           d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('idx'))),
-          d.if_(d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
+          d.if_(typedPinRays ? d.i32(1) : d.or(d.and(d.eq(d.get('pt'), d.i32(5)), d.ne(d.get('lt'), d.i32(0))),
             d.or(d.and(d.eq(d.get('pt'), d.i32(3)), d.eq(d.get('lt'), d.i32(1))),
               d.and(d.eq(d.get('pt'), d.i32(4)), d.eq(d.get('lt'), d.i32(2))))), [
             d.set('blk', d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('idx')))),
