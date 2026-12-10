@@ -20,8 +20,8 @@
 
     <section class="hero">
       <p class="eyebrow">STONEFISH CHESS LAB</p>
-      <h1>Play <span id="hero-model">Stonefish_v6.3</span></h1>
-      <p id="hero-subtitle" class="subtitle">Flagship WebAssembly search with ARMX 1.5 Ultra, guarded convergence and exact basic endgames.</p>
+      <h1>Play <span id="hero-model">Stonefish_v6.4</span></h1>
+      <p id="hero-subtitle" class="subtitle">Flagship optimized live WebAssembly search with ARMX 1.5 Ultra and guarded convergence.</p>
     </section>
 
     <section class="game-layout" aria-label="StoneFish chess lab">
@@ -81,7 +81,8 @@
             <p class="bot-label">YOUR OPPONENT</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v63" selected>Stonefish_v6.3</option>
+                <option value="v64" selected>Stonefish_v6.4</option>
+                <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
                 <option value="v62">Stonefish_v6.2</option>
                 <option value="v61">Stonefish_v6.1</option>
@@ -104,7 +105,7 @@
         <div class="status-card">
           <p class="section-label">GAME STATUS</p>
           <p id="status" class="status-text">Your move. You are White.</p>
-          <p id="last-move" class="last-move">Stonefish_v6.3 is waiting.</p>
+          <p id="last-move" class="last-move">Stonefish_v6.4 is waiting.</p>
         </div>
 
         <div class="history-card">
@@ -128,7 +129,8 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v63" selected>Stonefish_v6.3</option>
+                <option value="v64" selected>Stonefish_v6.4</option>
+                <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
                 <option value="v62">Stonefish_v6.2</option>
                 <option value="v61">Stonefish_v6.1</option>
@@ -147,6 +149,7 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
+                <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62">Stonefish_v6.2</option>
                 <option value="v62zero" selected>Stonefish_v6.2 Zero</option>
@@ -164,13 +167,12 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.3 vs Stonefish_v6.2 Zero</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.4 vs Stonefish_v6.2 Zero</button>
           <p class="helper-text">Pick any two models (they can be the same). Spectator games make one move every 3 seconds.</p>
 
           <details class="developer-menu">
             <summary>Developer menu</summary>
             <div class="developer-panel">
-              <button id="play-dev-v64" class="secondary-button" type="button">Play Stonefish_v6.4 (Dev only)</button>
               <p class="developer-note">Select any 2 or more models. The total game count is split as evenly as possible across every selected matchup, with colours balanced within each pairing.</p>
 
               <div id="test-models" class="model-checklist">

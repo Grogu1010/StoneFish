@@ -31,7 +31,8 @@ const dependencies = [
   'ARMX/ARMX_1_5_Ultra.js',
   'models/v6_2.js',
   'models/v6_2_zero.js',
-  'models/v6_3.js'
+  'models/v6_3.js',
+  'models/v6_4.js'
 ];
 
 const releasedModels = Object.freeze({
@@ -48,7 +49,8 @@ const releasedModels = Object.freeze({
   v61: Object.freeze({ id: 'v61', name: 'Stonefish_v6.1', functionName: 'getStonefishV61Move' }),
   v62: Object.freeze({ id: 'v62', name: 'Stonefish_v6.2', functionName: 'getStonefishV62Move' }),
   v62zero: Object.freeze({ id: 'v62zero', name: 'Stonefish_v6.2 Zero', functionName: 'getStonefishV62ZeroMove' }),
-  v63: Object.freeze({ id: 'v63', name: 'Stonefish_v6.3', functionName: 'getStonefishV63Move' })
+  v63: Object.freeze({ id: 'v63', name: 'Stonefish_v6.3', functionName: 'getStonefishV63Move' }),
+  v64: Object.freeze({ id: 'v64', name: 'Stonefish_v6.4', functionName: 'getStonefishV64Move' })
 });
 
 function buildRuntime() {
@@ -88,7 +90,8 @@ function buildRuntime() {
       getStonefishV61Move,
       getStonefishV62Move,
       getStonefishV62ZeroMove,
-      getStonefishV63Move
+      getStonefishV63Move,
+      getStonefishV64Move
     };
   `;
   vm.runInContext(exportsSource, context, { filename: 'stonefish-node-exports.js' });
@@ -98,7 +101,7 @@ function buildRuntime() {
 const runtime = buildRuntime();
 
 function normalizeModelId(modelId) {
-  const key = String(modelId || 'v63').trim().toLowerCase();
+  const key = String(modelId || 'v64').trim().toLowerCase();
   if (!releasedModels[key]) {
     throw new Error(
       `Unknown StoneFish model "${modelId}". Released model IDs: ${Object.keys(releasedModels).join(', ')}`

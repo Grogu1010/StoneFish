@@ -17,7 +17,10 @@ The API intentionally exposes released models only:
 - `v55artemis` — Stonefish_v5.5 Artemis
 - `v6` — Stonefish_v6
 - `v61` — Stonefish_v6.1
-- `v62` — Stonefish_v6.2 (current flagship)
+- `v62` — Stonefish_v6.2
+- `v62zero` — Stonefish_v6.2 Zero
+- `v63` — Stonefish_v6.3
+- `v64` — Stonefish_v6.4 (current flagship and default)
 
 Developer controls and experimental testunits are not part of the public registry and cannot be selected through the API.
 
@@ -32,7 +35,7 @@ For a site that wants the newest version on `main`:
     await StonefishAPI.ready;
 
     const game = await StonefishAPI.createGame(['e2e4', 'e7e5', 'g1f3']);
-    const answer = await StonefishAPI.getMove('v62', game);
+    const answer = await StonefishAPI.getMove('v64', game);
 
     console.log(answer.move);
     // { from, to, promotion, captured, uci }

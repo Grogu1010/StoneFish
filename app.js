@@ -14,7 +14,6 @@ const watchBlackSelect = document.getElementById('watch-black');
 const watchButton = document.getElementById('watch-game');
 const testCountInput = document.getElementById('test-count');
 const runTestButton = document.getElementById('run-test');
-const playDevV64Button = document.getElementById('play-dev-v64');
 const testResults = document.getElementById('test-results');
 const testModelCheckboxes = [...document.querySelectorAll('input[name="test-model"]')];
 
@@ -67,19 +66,19 @@ function ensureLatestModelsRegistered() {
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
-      trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',
-      subtitle: 'The flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
+      trait: 'Previous flagship · ARMX 1.5 Ultra',
+      subtitle: 'The previous flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
       logic: ['Search with the Stonefish evaluator', 'Verify the leading move as depth increases', 'Solve basic endgames exactly'],
-      getMove: (game, opts) => (typeof sfGetV63Move === 'function' ? sfGetV63Move(game, opts) : resolveModelMove('getStonefishV63Move')(game, opts))
+      getMove: resolveModelMove('getStonefishV63Move')
     };
   }
   if (!models.v64) {
     models.v64 = {
       name: 'Stonefish_v6.4',
-      trait: 'Developer WebAssembly search · Inline 24B TT',
-      subtitle: 'Experimental developer engine with compact WebAssembly search, 2-way transposition table, correction history, and ARMX 1.5 Ultra.',
+      trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',
+      subtitle: 'Flagship engine with optimized live WebAssembly search, 2-way transposition table, correction history, and ARMX 1.5 Ultra.',
       logic: ['Search faster with compact WebAssembly and inline 2-way TT', 'Refine evaluation with correction and capture history', 'Control search depth and time with ARMX 1.5 Ultra'],
-      getMove: resolveModelMove('getStonefishV64Move')
+      getMove: (game, opts) => sfGetV64Move(game, opts)
     };
   }
   if (!models.v61) {
@@ -120,7 +119,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v63';
+let selectedModel = 'v64';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -220,7 +219,7 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v63';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v64';
   const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
@@ -386,7 +385,6 @@ function renderRoundRobin(stats, selectedKeys, completed, total, done = false) {
 
 function setTestControlsDisabled(disabled) {
   runTestButton.disabled = disabled; modelSelect.disabled = disabled; testCountInput.disabled = disabled; watchButton.disabled = disabled; newGameButton.disabled = disabled;
-  if (playDevV64Button) playDevV64Button.disabled = disabled;
   setWatchSelectsDisabled(disabled || watchMode);
   document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => { box.disabled = disabled; });
 }
@@ -451,18 +449,6 @@ if (watchBlackSelect) watchBlackSelect.addEventListener('change', updateWatchBut
 newGameButton.addEventListener('click', () => resetGame());
 watchButton.addEventListener('click', startWatching);
 runTestButton.addEventListener('click', runRoundRobinTest);
-if (playDevV64Button) {
-  playDevV64Button.addEventListener('click', () => {
-    if (testing) return;
-    ensureLatestModelsRegistered();
-    if (!models.v64) return;
-    stopWatching();
-    selectedModel = 'v64';
-    if (modelSelect) modelSelect.selectedIndex = -1;
-    updateModelUI();
-    resetGame();
-  });
-}
 
 // Initial rendering is deferred until all model registrations and UI patches load.
 
@@ -706,8 +692,8 @@ models.v62 = {
   getMove: resolveModelMove('getStonefishV62Move')
 };
 
-selectedModel = 'v63';
-modelSelect.value = 'v63';
+selectedModel = 'v64';
+modelSelect.value = 'v64';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1118,12 +1104,13 @@ function sfEnsureEvalWorker() {
   return sfEvalWorker;
 }
 
-async function sfGetV63Move(targetGame) {
-  if (targetGame !== game) return typeof getStonefishV63Move === 'function' ? getStonefishV63Move(targetGame) : null;
+async function sfGetV64Move(targetGame, opts) {
+  if (opts && Object.keys(opts).length) return getStonefishV64Move(targetGame, opts);
+  if (targetGame !== game) return typeof getStonefishV64Move === 'function' ? getStonefishV64Move(targetGame, opts) : null;
   const key = sfEvalPositionKey();
   const result = await sfRequestFullEval(key, targetGame.fen());
   if (targetGame !== game || sfEvalPositionKey() !== key) return null;
-  if (!result) return typeof getStonefishV63Move === 'function' ? getStonefishV63Move(targetGame) : null;
+  if (!result) return typeof getStonefishV64Move === 'function' ? getStonefishV64Move(targetGame, opts) : null;
   const uci = result.bestMove;
   return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] } : null;
 }
@@ -1267,7 +1254,7 @@ function updateEvalBar() {
     const whitePercent = Math.max(4, Math.min(96, winProb * 100));
     const isFlipped = sfBoardOrientation === 'b';
     const sourceLabel = evalSource === 'search'
-      ? `Stonefish v6.2 search · depth ${searchDetails.depth} plies · ${Number(searchDetails.nodes || 0).toLocaleString()} nodes`
+      ? `Stonefish v6.4 search · depth ${searchDetails.depth} plies · ${Number(searchDetails.nodes || 0).toLocaleString()} nodes`
       : evalSource === 'pending' ? 'Previous search score · evaluating current position' : evalSource === 'static' ? 'Static evaluation · White perspective, tempo bonus removed' : 'Game result';
 
     if (evalBar) {
@@ -1687,8 +1674,8 @@ sfCancelPromotion.addEventListener('click', () => {
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v63';
-if (modelSelect) modelSelect.value = 'v63';
+selectedModel = 'v64';
+if (modelSelect) modelSelect.value = 'v64';
 updateModelUI();
 updateWatchButtonLabel();
 

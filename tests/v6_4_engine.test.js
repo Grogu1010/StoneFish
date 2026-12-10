@@ -160,7 +160,7 @@ test('v6.4 searches fewer total nodes than v6.3 at fixed depth across representa
   assert.ok(v64Nodes < v63Nodes, `Expected v6.4 (${v64Nodes}) < v6.3 (${v63Nodes}) nodes at depth 8`);
 });
 
-test('v6.4 stays strictly isolated under the Developer Menu and wired in test-worker', async () => {
+test('v6.4 is the public flagship and remains wired in test-worker', async () => {
   const indexHtml = read('index.html');
   const appJs = read('app.js');
   const apiJs = read('stonefish-api.js');
@@ -173,17 +173,17 @@ test('v6.4 stays strictly isolated under the Developer Menu and wired in test-wo
   const watchBlack = indexHtml.match(/<select id="watch-black"[\s\S]*?<\/select>/)?.[0] || '';
   const devMenu = indexHtml.match(/<details class="developer-menu">[\s\S]*?<\/details>/)?.[0] || '';
 
-  assert.equal(modelSelect.includes('v64') || modelSelect.includes('6.4'), false);
-  assert.equal(watchWhite.includes('v64') || watchWhite.includes('6.4'), false);
-  assert.equal(watchBlack.includes('v64') || watchBlack.includes('6.4'), false);
-  assert.equal(devMenu.includes('id="play-dev-v64"'), true);
+  assert.equal(modelSelect.includes('v64') || modelSelect.includes('6.4'), true);
+  assert.equal(watchWhite.includes('v64') || watchWhite.includes('6.4'), true);
+  assert.equal(watchBlack.includes('v64') || watchBlack.includes('6.4'), true);
+  assert.equal(devMenu.includes('id="play-dev-v64"'), false);
   assert.equal(devMenu.includes('value="v64"'), true);
 
-  assert.match(appJs, /let selectedModel = 'v63'/);
-  assert.equal(apiJs.includes('v64') || apiJs.includes('v6_4'), false);
-  assert.equal(nodeCjs.includes('v64') || nodeCjs.includes('v6_4'), false);
-  assert.equal(evalWorkerJs.includes('v64') || evalWorkerJs.includes('v6_4'), false);
-  assert.equal(manifest['eval-worker.js'].includes('models/v6_4.js'), false);
+  assert.match(appJs, /let selectedModel = 'v64'/);
+  assert.equal(apiJs.includes('v64') || apiJs.includes('v6_4'), true);
+  assert.equal(nodeCjs.includes('v64') || nodeCjs.includes('v6_4'), true);
+  assert.equal(evalWorkerJs.includes('v64') || evalWorkerJs.includes('v6_4'), true);
+  assert.equal(manifest['eval-worker.js'].includes('models/v6_4.js'), true);
   assert.equal(manifest['test-worker.js'].includes('models/v6_4.js'), true);
 
   const messages = [];

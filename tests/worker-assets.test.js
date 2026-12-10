@@ -28,6 +28,7 @@ test('all classic worker dependencies execute as one payload without network imp
     }else{
       assert.equal(vm.runInContext('typeof getStonefishV63Move',context),'function');
       assert.equal(vm.runInContext('typeof getStonefishV62ZeroMove',context),'function');
+      assert.equal(vm.runInContext('typeof getStonefishV64Move',context),'function');
     }
   }
 });
