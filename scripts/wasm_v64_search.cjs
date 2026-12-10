@@ -818,6 +818,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStandPat', d.get('ttStaticEval')),
+        d.gset('ttEvalHits',d.add(d.gget('ttEvalHits'),d.i32(1))),
         d.set('evalHit', d.i32(1))
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
@@ -1078,6 +1079,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.set('evalHit', d.i32(0)),
       d.if_(d.ne(d.get('ttStaticEval'), d.i32(32767)), [
         d.set('rawStaticEval', d.get('ttStaticEval')),
+        d.gset('ttEvalHits',d.add(d.gget('ttEvalHits'),d.i32(1))),
         d.set('evalHit', d.i32(1))
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
@@ -2135,6 +2137,8 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   ), true);
 
   b.addFunc('getEvalHits', [], T_I32, [], () => d.gget('evalCacheHits'), true);
+  b.addFunc('getTTEvalHits', [], T_I32, [], () => d.gget('ttEvalHits'), true);
+  b.addFunc('getEvalCacheSize', [], T_I32, [], () => d.i32(M.EVAL_CACHE_SIZE), true);
   b.addFunc('getEvalMisses', [], T_I32, [], () => d.gget('evalCacheMisses'), true);
 
   b.addFunc('clearEvalCache', [], T_VOID, [['i', T_I32]], () => d.seq(
@@ -2146,6 +2150,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       d.gset('evalCacheEpochCount', d.i32(1))
     ]),
     d.gset('evalCacheHits', d.i32(0)),
+    d.gset('ttEvalHits', d.i32(0)),
     d.gset('evalCacheMisses', d.i32(0))
   ), true);
 
