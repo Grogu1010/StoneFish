@@ -1,0 +1,44 @@
+name: Stonefish v6.5 bitboard material draw throughput
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_material.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build matched native control and path-scan candidate
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p material
+          cp models/v6_5.js material/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js material/control.js
+          cp material/original.js models/v6_5.js
+          node scripts/experiment_v6_5_material.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js material/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Exact parity and paired fixed-work throughput diagnostic
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_pathscan.cjs material/control.js material/candidate.js | tee material/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-throughput
+          path: material/
