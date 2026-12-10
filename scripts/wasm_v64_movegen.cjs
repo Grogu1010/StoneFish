@@ -190,6 +190,46 @@ function addMovegenFuncs(b) {
     d.i32(0)
   ), true);
 
+  // In check, a non-king evasion must capture the checker or interpose.
+  // Keep en passant for the normal legality check: it affects two squares.
+  b.addFunc('filterEvasions', [['ply', T_I32], ['count', T_I32]], T_I32, [
+    ['white', T_I32], ['king', T_I32], ['checker', T_I32], ['m', T_I32],
+    ['base', T_I32], ['i', T_I32], ['n', T_I32],
+    ['allOcc', T_I64], ['checkers', T_I64], ['mask', T_I64], ['q', T_I64]
+  ], () => d.seq(
+    d.set('white', d.eq(d.gget('side'), d.i32(1))),
+    d.set('king', d.ifVal(d.get('white'), T_I32, d.gget('wk'), d.gget('bk'))),
+    d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
+    d.set('q', d.ifVal(d.get('white'), T_I64, d.gget('bQueens'), d.gget('wQueens'))),
+    d.set('checkers', d.i64_and(
+      d.ifVal(d.get('white'), T_I64, h.ld64A(M.B_PAWN_ATK_TO, d.get('king')), h.ld64A(M.W_PAWN_ATK_TO, d.get('king'))),
+      d.ifVal(d.get('white'), T_I64, d.gget('bPawns'), d.gget('wPawns')))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('king')),
+      d.ifVal(d.get('white'), T_I64, d.gget('bKnights'), d.gget('wKnights'))))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(d.call('bishopAttacks',d.get('king'),d.get('allOcc')),
+      d.i64_or(d.get('q'),d.ifVal(d.get('white'),T_I64,d.gget('bBishops'),d.gget('wBishops')))))),
+    d.set('checkers', d.i64_or(d.get('checkers'), d.i64_and(d.call('rookAttacks',d.get('king'),d.get('allOcc')),
+      d.i64_or(d.get('q'),d.ifVal(d.get('white'),T_I64,d.gget('bRooks'),d.gget('wRooks')))))),
+    d.if_(d.i64_eqz(d.get('checkers')), [d.ret(d.get('count'))]),
+    d.set('mask', d.i64(0n)),
+    d.if_(d.eq(d.popcnt64(d.get('checkers')),d.i32(1)), [
+      d.set('checker',d.ctz64(d.get('checkers'))),
+      d.set('mask',d.i64_or(d.get('checkers'),h.ld64A(M.BETWEEN_BB,d.or(d.shl(d.get('king'),d.i32(6)),d.get('checker')))))
+    ]),
+    d.set('base',d.shl(d.get('ply'),d.i32(8))),
+    d.set('n',d.i32(0)),
+    d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('count')),d.add(d.get('i'),d.i32(1)),
+      d.set('m',h.ld32A(M.moveBuf,d.add(d.get('base'),d.get('i')))),
+      d.if_(d.or(d.eq(d.and(d.shru(d.get('m'),d.i32(12)),d.i32(7)),d.i32(6)),
+        d.or(d.ne(d.and(d.shru(d.get('m'),d.i32(21)),d.i32(2)),d.i32(0)),
+          d.i64_ne(d.i64_and(d.get('mask'),d.bit64(d.and(d.shru(d.get('m'),d.i32(6)),d.i32(63)))),d.i64(0n)))),[
+        h.st32A(M.moveBuf,d.add(d.get('base'),d.get('n')),d.get('m')),
+        d.set('n',d.add(d.get('n'),d.i32(1)))
+      ])
+    ),
+    d.get('n')
+  ));
+
   b.addFunc('givesCheckAfterMake', [['m', T_I32]], T_I32, [
     ['oppKing', T_I32], ['flags', T_I32], ['from', T_I32], ['to', T_I32],
     ['promo', T_I32], ['pt', T_I32], ['tIdx', T_I32], ['fIdx', T_I32], ['lt', T_I32],
