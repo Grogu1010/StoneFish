@@ -33,7 +33,11 @@ function clamp32(expr, lo, hi) {
 }
 
 function corrOffsetExpr() {
-  return clamp32(d.shr(h.ld16sA(M.corrHist, h.corrIdx()), d.i32(4)), -120, 120);
+  // Stored correction targets use 1/16 units. Test a less aggressive read
+  // multiplier without changing the learning rule or cache representation.
+  const shift = Number(process.env.STONEFISH_V64_CORR_SHIFT || 4);
+  if (![4,5,6].includes(shift)) throw Error('Invalid correction history shift');
+  return clamp32(d.shr(h.ld16sA(M.corrHist, h.corrIdx()), d.i32(shift)), -120, 120);
 }
 
 function drawAtPly() {
