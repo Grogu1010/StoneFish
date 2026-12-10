@@ -53,7 +53,7 @@ function measure(game, getMove, stats) {
     && (raw.promotion ? game._typeChar(raw.promotion) : undefined) === move.promotion
   ), `Illegal move returned: ${JSON.stringify(move)}`);
   const s = stats() || {};
-  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0, ttEvalHits:s.ttEvalHits || 0 };
+  return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0, ttEvalHits:s.ttEvalHits || 0, stats:s };
 }
 
 function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, handicap, nodes }, source) {
@@ -80,6 +80,8 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
 
   let v64Ms = 0, v63Ms = 0, v64Nodes = 0, v63Nodes = 0, v64Depth = 0, v63Depth = 0, v64Moves = 0, v63Moves = 0;
   let plies = 0;
+  const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0};
+  const times={v64:[],v63:[]};
   let v64EvalHits=0,v64EvalMisses=0,v63EvalHits=0,v63EvalMisses=0,v64TTEvalHits=0;
 
   while (plies < 360 && !game.game_over()) {
@@ -89,8 +91,12 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
       : measure(game, g => mode === 'default' ? v63Ctx.getStonefishV63Move(g) : v63Ctx.getStonefishV63Move(g, opts), () => v63Ctx.SF63_LAST_SEARCH);
 
     if (isV64) {
+      times.v64.push(res.ms);
+      const s=res.stats;
+      if(res.nodes>1){decisions.ordinaryMoves++;decisions.convergence+=Number(!!s.convergenceExit);decisions.warmStarts+=Number(s.startingDepth>1);decisions.proofAttempts+=s.allRivalAttempts||0;decisions.proofConfirmed+=s.allRivalConfirmed||0;decisions.proofNodes+=s.allRivalNodes||0;decisions.leaderProbes+=s.leaderProbes||0;decisions.rivalProbes+=s.rivalProbes||0;decisions.recovered+=Number(s.recoveredDepth>0);decisions.fullRootDepth+=res.fullRootDepth;decisions.verifiedRootDepth+=s.verifiedRootDepth||0;}
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses; v64TTEvalHits+=res.ttEvalHits;
     } else {
+      times.v63.push(res.ms);
       v63Ms += res.ms; v63Nodes += res.nodes; v63Depth += res.depth; v63Moves += 1; v63EvalHits+=res.evalHits; v63EvalMisses+=res.evalMisses;
     }
     assert.ok(game.move(res.move));
@@ -117,7 +123,8 @@ function playMatch({ id, opening: line, zeroSide: v64Side, mode, timeMs, depth, 
     v63Depth,
     v64Moves,
     v63Moves,
-    v64EvalHits,v64EvalMisses,v63EvalHits,v63EvalMisses,v64TTEvalHits
+    v64EvalHits,v64EvalMisses,v63EvalHits,v63EvalMisses,v64TTEvalHits,
+    decisions,times
   };
 }
 
@@ -298,6 +305,10 @@ function summarize(results, mode = 'default', handicap = null, nodes = null) {
   const mean = matchPoints / results.length;
   const se = completePairs > 1 && completePairs * 2 === results.length ? Math.sqrt(pairMeans.reduce((s,p)=>s+(p-mean)**2,0)/(completePairs*(completePairs-1))) : null;
   const interval = se === null ? null : [Math.max(0,mean-2.2*se),Math.min(1,mean+2.2*se)].map(x=>Number((x*100).toFixed(1)));
+  const allTimes = side => results.flatMap(r=>r.times?.[side]||[]).sort((a,b)=>a-b);
+  const pct = (arr,p) => arr.length ? Number(arr[Math.min(arr.length-1,Math.floor(p*(arr.length-1)))].toFixed(2)) : null;
+  const t4=allTimes('v64'),t3=allTimes('v63');
+  const decisions={};for(const r of results)for(const [k,v] of Object.entries(r.decisions||{}))decisions[k]=(decisions[k]||0)+v;
   const v64AvgMs = v64Ms / Math.max(1, v64Moves);
   const v63AvgMs = v63Ms / Math.max(1, v63Moves);
   return {
@@ -316,6 +327,9 @@ function summarize(results, mode = 'default', handicap = null, nodes = null) {
     v63EvalCache: evalRate('v63'),
     pointRatio: matchPoints < results.length ? Number((matchPoints / (results.length - matchPoints)).toFixed(3)) : null,
     scorePct: Number(((matchPoints / Math.max(1, results.length)) * 100).toFixed(1)),
+    decisions,
+    v64MedianMs:pct(t4,0.5),v63MedianMs:pct(t3,0.5),
+    v64P90Ms:pct(t4,0.9),v63P90Ms:pct(t3,0.9),
     v64AvgMs: Number(v64AvgMs.toFixed(2)),
     v63AvgMs: Number(v63AvgMs.toFixed(2)),
     speedup: Number((v63AvgMs / Math.max(0.001, v64AvgMs)).toFixed(3)),
