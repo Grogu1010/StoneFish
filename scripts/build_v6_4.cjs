@@ -340,6 +340,28 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     target.clearSearchTables();
   }
   console.log('Runtime TT replacement fixtures passed.');
+  // Identical nominal-depth TT entries are valid in quiet nodes, but
+  // check nodes require the full extension horizon. Synthetic values
+  // are injected only into disposable regression instances.
+  for(const target of [w,...(comparison?[comparison]:[])]){
+    for(const [fen,inCheck,depth,accept] of [
+      ['7k/8/5K2/8/8/8/8/7R b - - 0 1',true,1,false],
+      ['7k/8/5K2/8/8/8/8/7R b - - 0 1',true,2,true],
+      ['7k/8/5K2/8/8/8/8/R7 b - - 0 1',false,1,true]
+    ]){
+      const g=new ctx.Chess(fen);
+      if(g.in_check()!==inCheck||!g.fastMoves().length)throw Error('Invalid TT depth fixture: '+fen);
+      target.clearSearchTables();target.clearEvalCache();loadWasmPos(g,1,target);
+      target.prepareSearch();target.debugStoreTT(depth,12345,1,32767);
+      const before=target.getNodeCount();
+      const value=target.debugSearchWindow(1,-100,-99);
+      if(accept ? value!==12345||target.getNodeCount()-before!==1 : value===12345||target.getNodeCount()-before<=1)
+        throw Error('Effective check-extension TT depth mismatch: '+fen+' depth='+depth+' value='+value);
+    }
+    target.clearSearchTables();
+  }
+  console.log('Effective TT check-extension depth fixtures passed.');
+
 
 
   w.clearSearchTables();
