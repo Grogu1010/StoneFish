@@ -9,6 +9,9 @@ on:
       - 'benchmarks/v6_4*.cjs'
       - '.github/workflows/v6_4_candidate.yml'
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
