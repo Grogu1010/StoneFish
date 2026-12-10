@@ -22,6 +22,7 @@ jobs:
       STONEFISH_V64_CHECK_CACHE: '1'
       STONEFISH_V64_TYPED_PINS: '1'
       STONEFISH_V64_FAST_DRAW: '1'
+      STONEFISH_V64_NATIVE_ENDGAMES: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
