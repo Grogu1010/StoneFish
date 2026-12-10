@@ -135,6 +135,7 @@ function changesMaterial() {
 }
 
 function addMovegenFuncs(b) {
+  const packedPst = process.env.STONEFISH_V64_PACKED_PST === '1';
   registerMagicTables(b);
 
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
@@ -1060,8 +1061,16 @@ function addMovegenFuncs(b) {
       ]),
       d.set('pFrom', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pFrom'))),
       d.set('pTo', d.or(d.shl(d.get('piece'), d.i32(6)), d.get('pTo'))),
+      ...(packedPst ? [
+        // Two adjacent-lane loads replace four independent table loads.
+        d.set('pFrom', h.ld32A(0xF800, d.get('pFrom'))),
+        d.set('pTo', h.ld32A(0xF800, d.get('pTo'))),
+        d.gset('incMg', d.add(d.gget('incMg'), d.sub(d.shr(d.shl(d.get('pTo'), d.i32(16)), d.i32(16)), d.shr(d.shl(d.get('pFrom'), d.i32(16)), d.i32(16))))),
+        d.gset('incEg', d.add(d.gget('incEg'), d.sub(d.shr(d.get('pTo'), d.i32(16)), d.shr(d.get('pFrom'), d.i32(16)))))
+      ] : [
       d.gset('incMg', d.add(d.gget('incMg'), d.sub(h.ld32A(M.MG_PST, d.get('pTo')), h.ld32A(M.MG_PST, d.get('pFrom'))))),
-      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom'))))),
+      d.gset('incEg', d.add(d.gget('incEg'), d.sub(h.ld32A(M.EG_PST, d.get('pTo')), h.ld32A(M.EG_PST, d.get('pFrom')))))
+      ]),
       h.st8A(M.undoCap, d.get('ply'), d.i32(0)),
       h.setBoard(d.get('to'), d.get('moving'))
     ], [
