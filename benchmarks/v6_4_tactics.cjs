@@ -14,7 +14,7 @@ const positions = [
   ['white mate', '6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1'],
   ['black mate', '3q2k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1'],
   ['mate with rook', '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1'],
-  ['promotion mate', '7k/5KP1/8/8/8/8/8/8 w - - 0 1'],
+  ['promotion mate', 'k7/2P5/1K6/8/8/8/8/8 w - - 0 1'],
   ['queen mating net', '7k/5Q2/6K1/8/8/8/8/8 w - - 0 1'],
 ];
 function publicMove(game, raw) {
