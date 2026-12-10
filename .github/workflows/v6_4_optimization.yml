@@ -1,0 +1,49 @@
+name: Stonefish v6.4 optimization screen
+on:
+  push:
+    branches: [v6.4-strength-speed]
+    paths:
+      - 'scripts/build_v6_4.cjs'
+      - 'scripts/wasm_v64_*.cjs'
+      - '.github/workflows/v6_4_optimization.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Binaryen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y binaryen
+          wasm-opt --version
+      - name: Same-runner comparison of raw, O2, O3 and O4
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p candidate-results
+          for level in raw O2 O3 O4; do
+            echo "::group::${level}"
+            if [[ "$level" == raw ]]; then
+              node scripts/build_v6_4.cjs --inject-model
+            else
+              WASM_OPT="$(command -v wasm-opt)" STONEFISH_WASM_OPT_LEVEL="-$level" node scripts/build_v6_4.cjs --inject-model
+            fi
+            node benchmarks/v6_4_tactics.cjs
+            cp models/v6_4.js "candidate-results/v6_4-$level.js"
+            for trial in 1 2 3; do
+              node benchmarks/v6_4.cjs --mode fixed-depth-speed | tee "candidate-results/$level-$trial.jsonl"
+            done
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v64-optimization-results
+          path: candidate-results/
