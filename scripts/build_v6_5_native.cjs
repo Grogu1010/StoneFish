@@ -2,7 +2,6 @@
 // Build experimental v6.5 WASM without ever rewriting the released model.
 const fs=require('node:fs');
 const path=require('node:path');
-const {buildV64WasmBytes}=require('./build_v6_4.cjs');
 const combined={STONEFISH_V65_DIRECT_ROOT:'1',STONEFISH_V65_PV_IIR:'1'};
 const age={...combined,STONEFISH_V64_TT_POLICY:'depth-age'};
 const qhist={STONEFISH_V65_Q_FAILSOFT:'1',STONEFISH_V65_HISTORY:'1'};
@@ -14,6 +13,9 @@ const variants={
   'combined-retain':{...combined,STONEFISH_V65_RETAIN_TT:'1'},
   'combined-packed':{...combined,STONEFISH_V64_PACKED_PST:'1',STONEFISH_V64_PACKED_PAWN:'1'},
   'combined-age':age,
+  'age-tt4':{...age,STONEFISH_V64_TT_MIB:'4'},
+  'age-tt8':{...age,STONEFISH_V64_TT_MIB:'8'},
+  'age-tt4-eval2':{...age,STONEFISH_V64_TT_MIB:'4',STONEFISH_V64_EVAL_MIB:'2'},
   'age-passer':{...age,STONEFISH_V65_PASSER_EXT:'1'},
   'age-lmr':{...age,STONEFISH_V65_LMR_GUARD:'1'},
   'age-search':{...age,STONEFISH_V65_PASSER_EXT:'1',STONEFISH_V65_LMR_GUARD:'1'},
@@ -40,8 +42,11 @@ Object.assign(process.env,{
   STONEFISH_V65_AGE_SHIFT:'2',STONEFISH_V65_EXACT_BONUS:'2',
   STONEFISH_V65_AGE_ADMISSION:'0',
   STONEFISH_V65_PASSER_EXT:'0',STONEFISH_V65_LMR_GUARD:'0',
+  STONEFISH_V64_TT_MIB:'2',STONEFISH_V64_EVAL_MIB:'1',
   ...variants[variant]
 });
+// Layout reads the capacity knobs at module import, not build time.
+const {buildV64WasmBytes}=require('./build_v6_4.cjs');
 const bytes=buildV64WasmBytes(true);
 if(!WebAssembly.validate(bytes))throw Error('Invalid candidate WASM');
 const model=path.join(__dirname,'..','models','v6_5.js');

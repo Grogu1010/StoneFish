@@ -72,7 +72,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   const times={v65:[],v64:[]};
   let v65EvalHits=0,v65EvalMisses=0,v64EvalHits=0,v64EvalMisses=0,v65TTEvalHits=0;
 
-  while (plies < 360 && !game.game_over()) {
+  while (!game.game_over()) {
     const isV65 = game.side === v65Side;
     const res = isV65
       ? measure(game, g => v65Ctx.getStonefishV65Move(g), () => v65Ctx.SF65_LAST_SEARCH)
