@@ -1277,10 +1277,16 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
     d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
 
-    // Mopup branch
+    // Pawn-only and minor-piece/pawn endings need the full positional
+    // evaluation, not generic mating-net pressure. Blocked promotions and
+    // difficult pawn structures must remain visible to live search.
     d.if_(d.or(
-      d.and(d.and(d.eqz(d.get('bPhase')), d.eqz(d.get('bpc'))), d.or(d.ge(d.get('wPhase'), d.i32(2)), d.gt(d.get('wpc'), d.i32(0)))),
-      d.and(d.and(d.eqz(d.get('wPhase')), d.eqz(d.get('wpc'))), d.or(d.ge(d.get('bPhase'), d.i32(2)), d.gt(d.get('bpc'), d.i32(0))))
+      d.and(d.and(d.eqz(d.get('bPhase')),d.eqz(d.get('bpc'))),
+        d.or(d.i64_ne(d.i64_or(d.gget('wRooks'),d.gget('wQueens')),d.i64(0n)),
+          d.and(d.eqz(d.get('wpc')),d.ge(d.get('wPhase'),d.i32(2))))),
+      d.and(d.and(d.eqz(d.get('wPhase')),d.eqz(d.get('wpc'))),
+        d.or(d.i64_ne(d.i64_or(d.gget('bRooks'),d.gget('bQueens')),d.i64(0n)),
+          d.and(d.eqz(d.get('bpc')),d.ge(d.get('bPhase'),d.i32(2)))))
     ), [
       d.set('val', d.call('evaluateMopup', d.get('wmc'), d.get('bmc'), d.get('bpc'), d.get('bPhase'), d.get('wRaw'), d.get('bRaw'))),
       d.if_(d.gget('evalCacheEnabled'), [
@@ -1436,7 +1442,8 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('tapered', d.add(d.mul(d.get('mg'), d.get('clampedPhase')),
       d.mul(d.get('eg'), d.sub(d.i32(24), d.get('clampedPhase'))))),
 
-    d.if_(d.and(d.le(d.get('clampedPhase'), d.i32(6)), d.gt(d.abs32(d.get('eg')), d.i32(220))), [
+    // Do not award mating-net pressure in pawn-only endings.
+    d.if_(d.and(d.gt(d.get('clampedPhase'),d.i32(0)),d.and(d.le(d.get('clampedPhase'),d.i32(6)),d.gt(d.abs32(d.get('eg')),d.i32(220)))), [
       d.set('tapered', d.add(d.get('tapered'), d.mul(d.i32(24), d.call('evaluateEndgameDrive', d.get('eg')))))
     ]),
 
@@ -1509,7 +1516,7 @@ function addEvalFuncs(b, experiments = {}) {
       d.ret(d.i32(32767))
     ]),
     d.set('lazyRaw', d.div(d.add(d.mul(d.get('lazyMg'), d.get('cp')), d.mul(d.get('lazyEg'), d.sub(d.i32(24), d.get('cp')))), d.i32(24))),
-    d.if_(d.and(d.le(d.get('cp'), d.i32(6)), d.ge(d.get('absEg'), d.i32(540))), [
+    d.if_(d.and(d.gt(d.get('cp'),d.i32(0)),d.and(d.le(d.get('cp'), d.i32(6)), d.ge(d.get('absEg'), d.i32(540)))), [
       d.set('lazyRaw', d.add(d.get('lazyRaw'), d.call('evaluateEndgameDrive', d.get('lazyEg'))))
     ]),
     d.add(d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.get('lazyRaw'), d.neg(d.get('lazyRaw'))), d.i32(12))
