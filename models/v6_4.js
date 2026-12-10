@@ -563,6 +563,8 @@
       let reducedRootDepth = 0;
       let verifiedLeaderDepth = 0;
       let verifiedRivals = 0;
+      let reviewBoundSkips = 0;
+      let reviewExactCalls = 0;
       let recoveredMove = 0;
       let recoveredDepth = 0;
       let recoveredScore = 0;
@@ -882,9 +884,22 @@
             const leaderScore = W.evalCandidate(leaderIndex, reviewDepth, -INF, INF, limit);
             if (leaderScore > -INF) {
               let reviewedBest = leaderScore;
-              for (let i = 0; i < Math.min(rootLen, 4); i += 1) {
-                if (i === leaderIndex || performance.now() >= searchDeadline || W.getNodeCount() >= limit) continue;
+              const closeReview = Math.abs(leaderScore - prevScore) > 25 || sharp || secondBestGap <= 12;
+              for (let i = 0; i < Math.min(rootLen, 6); i += 1) {
+                if (i === leaderIndex) continue;
+                if (performance.now() >= searchDeadline || W.getNodeCount() >= limit) break;
+                // Keep exact reviews of the leading alternatives. Deeper
+                // alternatives only need to demonstrate they can beat the
+                // current incumbent before spending a full-window search.
+                if (i >= (closeReview ? 4 : 2) && Math.abs(reviewedBest) < MATE_BOUND) {
+                  const threshold = reviewedBest + 7;
+                  const bound = W.evalCandidate(i, reviewDepth, -threshold, 1-threshold, limit);
+                  if (bound <= -INF) break;
+                  if (bound < threshold) {reviewBoundSkips++;verifiedRivals++;continue;}
+                  if (performance.now() >= searchDeadline || W.getNodeCount() >= limit) break;
+                }
                 const rivalScore = W.evalCandidate(i, reviewDepth, -INF, INF, limit);
+                reviewExactCalls++;
                 if (rivalScore <= -INF) break;
                 verifiedRivals += 1;
                 if (rivalScore > reviewedBest + 6) {
@@ -915,6 +930,8 @@
         reducedRootDepth,
         verifiedLeaderDepth,
         verifiedRivals,
+        reviewBoundSkips,
+        reviewExactCalls,
         recoveredDepth,
         budgetRetries,
         resumedRootMoves: W.getResumedRoots?.() ?? 0,
