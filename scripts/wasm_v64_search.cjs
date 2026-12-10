@@ -1381,7 +1381,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             d.set('isPromo', d.ne(d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7)), d.i32(0))),
             d.if_(d.lt(d.get('sc'), d.i32(0)), [
               d.if_(d.or(
-                d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0))),
+                d.or(d.ne(d.get('excludedMove'),d.i32(0)),d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0)))),
                 d.or(d.or(d.gt(d.get('depth'), d.i32(4)), d.ne(d.get('isPromo'), d.i32(0))),
                   d.or(d.eqz(d.get('legalMoves')),
                     d.ge(d.get('sc'), d.sub(d.i32(-50000), d.mul(d.ifVal(d.le(d.get('depth'), d.i32(2)), T_I32, d.i32(40), d.i32(95)), d.get('depth'))))))
@@ -1574,7 +1574,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
 
             d.set('preCheck', d.ifVal(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))), T_I32, d.i32(1), d.i32(-1))),
             d.set('preRed', d.i32(0)),
-            d.if_(d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14))))), [
+            d.if_(d.and(d.eqz(d.get('excludedMove')),d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14)))))), [
               d.if_(d.and(d.ne(d.get('preCheck'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))), [
                 d.set('gc', d.call('quietGivesCheckBeforeMake', d.get('m'))),
                 d.set('preCheck', d.ifVal(d.get('gc'), T_I32, d.i32(1), d.i32(0))),
@@ -1647,7 +1647,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             ], [
               d.set('reduction', d.i32(0)),
               d.if_(d.and(
-                d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2))),
+                d.and(d.eqz(d.get('excludedMove')),d.and(d.ge(d.get('depth'), d.i32(2)), d.ge(d.get('legalMoves'), d.i32(2)))),
                 d.and(d.and(d.eqz(d.get('inCheck')), d.and(d.eqz(d.get('givesCheck')), d.eqz(d.get('ext')))),
                   d.or(d.gt(d.get('depth'), d.i32(2)), d.or(d.ge(d.get('legalMoves'), d.i32(3)),
                     d.and(d.eqz(d.get('isPV')), d.or(d.eqz(d.get('improving')), d.lt(d.get('hCur'), d.i32(2048)))))))
@@ -1667,21 +1667,21 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
                   d.if_(d.lt(d.get('reduction'), d.i32(0)), [d.set('reduction', d.i32(0))])
                 ])
               ]),
-              d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('reduction')),
+              d.set('score', d.neg(d.call('alphaBeta', d.sub(d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')),d.get('reduction')),
                 d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'),
                 d.i32(1), d.i32(0)))),
               d.if_(d.and(d.and(d.gt(d.get('reduction'), d.i32(0)), d.gt(d.get('score'), d.get('alpha'))), d.eqz(d.gget('abortSearch'))), [
                 d.if_(d.get('isPV'), [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.i32(0), d.i32(0)))),
                   d.set('reduction', d.i32(-1))
                 ], [
-                  d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
+                  d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')),
                     d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.xor(d.get('cutNode'), d.i32(1)), d.i32(0))))
                 ])
               ]),
               d.if_(d.and(d.ge(d.get('reduction'), d.i32(0)), d.and(d.and(d.gt(d.get('score'), d.get('alpha')), d.lt(d.get('score'), d.get('beta'))), d.eqz(d.gget('abortSearch')))), [
-                d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'),d.i32(1)),d.get('ext')), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                   d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.ifVal(d.get('isPV'), T_I32, d.i32(0), d.xor(d.get('cutNode'), d.i32(1))), d.i32(0))))
               ])
             ]),
@@ -1723,7 +1723,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.set('i', d.add(d.get('i'), d.i32(1))),
           d.set('isPromo', d.ne(d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7)), d.i32(0))),
           d.if_(d.and(d.ne(d.get('m'), d.get('excludedMove')), d.or(
-            d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0))),
+            d.or(d.ne(d.get('excludedMove'),d.i32(0)),d.or(d.ne(d.get('inCheck'), d.i32(0)), d.ne(d.get('isPV'), d.i32(0)))),
             d.or(d.or(d.gt(d.get('depth'), d.i32(4)), d.ne(d.get('isPromo'), d.i32(0))),
               d.or(d.eqz(d.get('legalMoves')),
                 d.ge(d.get('sc'), d.sub(d.i32(-50000), d.mul(d.ifVal(d.le(d.get('depth'), d.i32(2)), T_I32, d.i32(40), d.i32(95)), d.get('depth'))))))
