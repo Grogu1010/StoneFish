@@ -32,11 +32,20 @@ function addNeuralFuncs(b){
   d.set('kind',d.sub(d.abs32(d.get('p')),d.i32(1))),
   d.set('wPtr',d.add(d.i32(M.neuralWeights),d.shl(d.add(d.shl(d.add(d.get('kind'),d.ifVal(d.get('white'),T_I32,d.i32(0),d.i32(6))),d.i32(6)),d.get('sq')),d.i32(7)))),
   d.set('bPtr',d.add(d.i32(M.neuralWeights),d.shl(d.add(d.shl(d.add(d.get('kind'),d.ifVal(d.get('white'),T_I32,d.i32(6),d.i32(0))),d.i32(6)),d.xor(d.get('sq'),d.i32(56))),d.i32(7)))),
-  ...[true,false].flatMap(white=>Array.from({length:8},(_,i)=>{
+  ...(process.env.STONEFISH_NEURAL_HOIST==='1'?[d.if_(d.get('add'),
+   [true,false].flatMap(white=>Array.from({length:8},(_,i)=>{
+    const acc=ptr(white?M.neuralWhite:M.neuralBlack,i),row=at(white?'wPtr':'bPtr',i);
+    return store(acc,d.i32x4Add(d.v128Load(acc,0),d.v128Load(row,0)));
+   })),
+   [true,false].flatMap(white=>Array.from({length:8},(_,i)=>{
+    const acc=ptr(white?M.neuralWhite:M.neuralBlack,i),row=at(white?'wPtr':'bPtr',i);
+    return store(acc,sub(d.v128Load(acc,0),d.v128Load(row,0)));
+   }))
+  )]:[true,false].flatMap(white=>Array.from({length:8},(_,i)=>{
    const acc=ptr(white?M.neuralWhite:M.neuralBlack,i),row=at(white?'wPtr':'bPtr',i);
    const v=d.v128Load(row,0);
    return d.if_(d.get('add'),[store(acc,d.i32x4Add(d.v128Load(acc,0),v))],[store(acc,sub(d.v128Load(acc,0),v))]);
-  }))
+  })))
  ));
  b.addFunc('neuralSetBoard',[['sq',T_I32],['p',T_I32]],T_VOID,[['old',T_I32]],()=>d.seq(
   d.set('old',h.getBoard(d.get('sq'))),
