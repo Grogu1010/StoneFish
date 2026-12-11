@@ -1,0 +1,60 @@
+name: Stonefish v6.5 DefenseProof versus current StaticContext
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_defense_proof.yml','scripts/experiment_v6_5_defense_proof.cjs','benchmarks/v6_5_defense_fixtures.cjs','benchmarks/v6_5_defense_proof_replay.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48783917875
+          pattern: singular-context-*
+          github-token: ${{ github.token }}
+          path: singular-games
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48785056886
+          pattern: neural-root-guide-*
+          github-token: ${{ github.token }}
+          path: neural-games
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Verify defensive proof candidate
+        run: |
+          set -euo pipefail
+          mkdir -p defense-proof
+          cp frozen/candidate.js defense-proof/control.js
+          node scripts/experiment_v6_5_defense_proof.cjs defense-proof/control.js defense-proof/candidate.js | tee defense-proof/build.jsonl
+          cp defense-proof/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5_pathscan.cjs defense-proof/control.js defense-proof/candidate.js | tee defense-proof/fixed-parity.jsonl
+      - name: Cold and warmed defensive decision replay
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_defense_fixtures.cjs singular-games neural-games defense-proof/fixtures.json
+          node benchmarks/v6_5_defense_proof_replay.cjs defense-proof/control.js defense-proof/candidate.js defense-proof/fixtures.json | tee defense-proof/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./defense-proof-control.json | tee defense-proof/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./defense-proof-candidate.json | tee defense-proof/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: defense-proof-diagnostics
+          path: defense-proof/
