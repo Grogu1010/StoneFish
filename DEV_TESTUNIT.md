@@ -1,7 +1,9 @@
 # StoneFish v6.5 Dev Testunit
 
-StaticContext is the current **development** Testunit, not a final v6.5 release. Frozen source: workflow 48754386937, SHA256 d441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c.
+**CycleExit** is the experimental v6.5 build for the Dev tab, browser tournament worker and `v65` API preview. Home continues to use the released v6.4 engine.
 
-StaticContext beat CloseProof (6W/7D/3L, 59.375%, 1.243x); Packed V4 beat CloseProof (5W/9D/2L, 59.375%, 1.261x) but lost to StaticContext across all 16 games (4W/6D/6L, 43.75%, 0.807077x). Selection is provisional, not final release acceptance.
+This build checks whether a move or an opponent reply would cause threefold repetition. It can try a fresh continuation at two consecutive search depths. It also accounts for a bishop controlling the path of an advanced passed pawn. The search can still choose a draw. A material edge alone cannot establish that a position is won.
 
-Home: released models and ordinary spectator play. Blog: release articles. Settings: standalone API instructions. Dev: Testunit plus individual frozen candidates CloseProof and Packed NeuralResidual V4, released models, interactive chess and browser round robin. Worker count defaults to one for cleaner latency comparison; browser results are not final acceptance results. The existing v65 API preview ID remains compatible and now points to the Testunit. No changes to released v6.4 or evaluation worker.
+The build uses the [development recipe at e91d7ff](https://github.com/Grogu1010/StoneFish/blob/e91d7ff640bbe862fbb9a51d25bf1bd36ca5b443/.github/workflows/v6_5_cycle_exit.yml). The [16-game development comparison](https://github.com/Grogu1010/StoneFish/actions/runs/48897905241) uses normal play against v6.4 with colours reversed. Release acceptance requires a separate holdout.
+
+The SHA-256 digest of `models/v6_5.js` is `0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2`.
