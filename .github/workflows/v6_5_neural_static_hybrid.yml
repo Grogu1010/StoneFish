@@ -1,0 +1,78 @@
+name: Stonefish v6.5 packed neural StaticContext hybrid replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_static_hybrid.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48771170766
+          name: trained-residual-packed-diagnostics
+          github-token: ${{ github.token }}
+          path: packed
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: staticcontext
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Verify and combine two isolated improvements
+        run: |
+          set -euo pipefail
+          echo 'eb2e1237f43c930f2125eb42ec2e22a1a3141c65d1532c4ba4793255af9c9ddc  packed/variant-1.js' | sha256sum -c -
+          echo '94fae5b0be3caed34bf93d56656c5cd8e743e6b610afcb6062b40e75f6966546  trained/network.json' | sha256sum -c -
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  frozen/models/v6_5.js' | sha256sum -c -
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  staticcontext/candidate.js' | sha256sum -c -
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          export STONEFISH_NEURAL_MODE=probe STONEFISH_NEURAL_WIDTH=16 STONEFISH_NEURAL_HOIST=1 STONEFISH_NEURAL_LAZY=1 STONEFISH_NEURAL_RESIDUAL=1 STONEFISH_NEURAL_NETWORK="$PWD/trained/network.json" STONEFISH_NEURAL_PACKED16=1 STONEFISH_NEURAL_SIMD_HEAD=1 STONEFISH_NEURAL_SIMD_SYNC=1
+          mkdir -p hybrid
+          cp models/v6_5.js hybrid/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cmp packed/variant-1.js models/v6_5.js
+          cp hybrid/original.js models/v6_5.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node --check scripts/wasm_v64_search.cjs
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          STONEFISH_RESIDUAL_CONTROL=frozen/models/v6_5.js node --test tests/v6_5_neural_residual.test.js
+          cp models/v6_5.js hybrid/candidate.js
+          sha256sum hybrid/candidate.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Four-way natural decision replay and reference diagnostics
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_neural_static_hybrid.cjs frozen/models/v6_5.js staticcontext/candidate.js packed/variant-1.js hybrid/candidate.js | tee hybrid/results.jsonl
+          for MODEL in CloseProof StaticContext PackedV4 Hybrid; do
+            node benchmarks/v6_5_oracle.cjs "./hybrid-$MODEL.json" | tee "hybrid/reference-$MODEL.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-static-hybrid-diagnostics
+          path: hybrid/
