@@ -1,0 +1,74 @@
+name: Stonefish v6.5 NeuralContextGuide live integration replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_context_guide.yml','scripts/experiment_v6_5_neural_context_guide.cjs','benchmarks/v6_5_context_policy_parity.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791660147
+          name: neural-context-policy-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791660147
+          pattern: neural-context-policy-data-*
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          path: teacher
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: parent
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789238471
+          pattern: mopup-transfer-games-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Integrate and verify exact trained feature path
+        run: |
+          set -euo pipefail
+          mkdir -p context-guide
+          cp frozen/candidate.js context-guide/control.js
+          node scripts/experiment_v6_5_neural_context_guide.cjs context-guide/control.js trained/network.json parent/network.json context-guide/candidate.js | tee context-guide/build.jsonl
+          node --check context-guide/candidate.js
+          cp context-guide/candidate.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5_context_policy_parity.cjs context-guide/control.js context-guide/candidate.js trained/network.json parent/network.json teacher | tee context-guide/parity.jsonl
+          node benchmarks/v6_5_pathscan.cjs context-guide/control.js context-guide/candidate.js | tee context-guide/fixed-parity.jsonl
+      - name: Measure cold and warmed natural position decisions
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games context-guide/fixtures.json
+          node benchmarks/v6_5_log_root_effort_replay.cjs context-guide/control.js context-guide/candidate.js context-guide/fixtures.json | tee context-guide/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-control.json | tee context-guide/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-candidate.json | tee context-guide/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-context-guide-diagnostics
+          path: context-guide/
