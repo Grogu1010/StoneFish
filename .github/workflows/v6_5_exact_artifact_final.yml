@@ -1,0 +1,130 @@
+name: Stonefish v6.5 exact-artifact final natural validation
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Completed development workflow run ID containing the screened artifact'
+        required: true
+        type: string
+      artifact_name:
+        description: 'Exact screened artifact name from that workflow'
+        required: true
+        type: string
+      candidate_sha256:
+        description: 'Exact candidate SHA256 recorded in screened game logs'
+        required: true
+        type: string
+      evaluation_policy:
+        description: 'Use the applicable raw-evaluation test policy'
+        required: true
+        type: choice
+        options: [unchanged, mopup-gate]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.source_run }}
+          name: ${{ inputs.artifact_name }}
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify exact screened artifact and freeze final manifest
+        env:
+          EXPECTED: ${{ inputs.candidate_sha256 }}
+          EVAL_POLICY: ${{ inputs.evaluation_policy }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -f screened/models/v6_5.js && ! -f screened/v6_5.js ]]; then
+            cp screened/models/v6_5.js models/v6_5.js
+          elif [[ -f screened/v6_5.js && ! -f screened/models/v6_5.js ]]; then
+            cp screened/v6_5.js models/v6_5.js
+          else
+            echo "Artifact must contain exactly one supported model path" >&2
+            exit 1
+          fi
+          echo "$EXPECTED  models/v6_5.js" | sha256sum -c -
+          node --check models/v6_5.js
+          if [[ "$EVAL_POLICY" == unchanged ]]; then
+            node --test tests/v6_5_native.test.js
+          elif [[ "$EVAL_POLICY" == mopup-gate ]]; then
+            node --test tests/v6_5_mopup.test.js
+          else
+            exit 1
+          fi
+          node --test tests/v6_5_acceptance.test.js tests/v6_5_holdout.test.js tests/v6_5_diagnostics.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_4.js models/v6_5.js > engine-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-frozen-candidate
+          path: |
+            models/v6_5.js
+            engine-sha256.txt
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: final-frozen-candidate
+          path: frozen
+      - run: |
+          cp frozen/models/v6_5.js models/v6_5.js
+          sha256sum -c frozen/engine-sha256.txt
+      - name: Complete four natural games per shard
+        env:
+          STONEFISH_OPENING_SPLIT: holdout
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 100 --shard ${{ matrix.shard }}/25 | tee results-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-games-${{ matrix.shard }}
+          path: results-${{ matrix.shard }}.jsonl
+  accept:
+    needs: match
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: final-games-*
+          merge-multiple: true
+          path: games
+      - name: Report game diagnostics
+        run: node benchmarks/v6_5_diagnostics.cjs games/results-*.jsonl > diagnostics.json
+      - name: Enforce simultaneous speed and strength requirements
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_acceptance.cjs games/results-*.jsonl | tee acceptance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-report
+          path: |
+            diagnostics.json
+            acceptance.json
