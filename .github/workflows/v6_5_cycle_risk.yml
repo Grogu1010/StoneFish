@@ -1,0 +1,80 @@
+name: Stonefish v6.5 Learn near-term repetition risk
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_cycle_risk.yml','benchmarks/v6_5_generate_cycle_risk.cjs','benchmarks/v6_5_train_cycle_risk.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: control
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48796634397
+          name: repetition-foresight-diagnostics
+          github-token: ${{ github.token }}
+          path: classifier
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          pattern: pawn-guard-transfer-games-*
+          github-token: ${{ github.token }}
+          path: primary-pawn
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789238471
+          pattern: mopup-transfer-games-*
+          github-token: ${{ github.token }}
+          path: primary-mopup
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48783917875
+          pattern: singular-context-*
+          github-token: ${{ github.token }}
+          path: primary-singular
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48785056886
+          pattern: neural-root-guide-*
+          github-token: ${{ github.token }}
+          path: primary-neural
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48793717407
+          pattern: pawn-guard-secondary-*
+          github-token: ${{ github.token }}
+          path: secondary
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48799574713
+          pattern: repetition-foresight-games-*
+          github-token: ${{ github.token }}
+          path: foresight-games
+      - name: Extract observed cycle labels and failed-candidate audit
+        run: |
+          set -euo pipefail
+          mkdir -p cycle-risk
+          node benchmarks/v6_5_generate_cycle_risk.cjs control/candidate.js classifier/candidate.js cycle-risk primary-pawn primary-mopup primary-singular primary-neural secondary foresight-games | tee cycle-risk/data-summary.jsonl
+      - name: Train once and validate on disjoint openings
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_train_cycle_risk.cjs cycle-risk/data.json cycle-risk | tee cycle-risk/training.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cycle-risk-diagnostics
+          path: cycle-risk/
