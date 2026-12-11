@@ -1,0 +1,45 @@
+name: Stonefish v6.5 rival cut-node verification replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_rival_cut.yml','scripts/experiment_v6_5_rival_cut_node.cjs','benchmarks/v6_5_rival_cut_replay.cjs','benchmarks/v6_5_rival_cut_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build matched BlendCorrection control and rival-cut variant
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          mkdir -p rival-cut
+          cp models/v6_5.js rival-cut/original.js
+          node scripts/experiment_v6_5_blend_correction.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          echo '1f2582431f863307329999270a13210bf06940c65a02c4d0ddf7ca5fa2e9a960  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js rival-cut/control.js
+          cp rival-cut/original.js models/v6_5.js
+          node scripts/experiment_v6_5_rival_cut_node.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js rival-cut/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare recent cold and warmed decision replays
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_rival_cut_replay.cjs rival-cut/control.js rival-cut/candidate.js | tee rival-cut/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./rival-cut-control.json | tee rival-cut/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./rival-cut-candidate.json | tee rival-cut/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rival-cut-diagnostics
+          path: rival-cut/
