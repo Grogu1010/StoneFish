@@ -275,7 +275,10 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     for(let i=0;i<H;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
     let mg=0,eg=0;phase=Math.min(24,phase);
     for(let i=0;i<H;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[O+i];eg+=d*nq[E+i];}
-    const expected=game.side*(mat+Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536))+Math.trunc(nq[T]*100/256);
+    const linear=game.side*Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536)+Math.trunc(nq[T]*100/256);
+    const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1';
+    const expected=residual?Math.sign(linear)*Math.round(150*Math.tanh(Math.min(1200,Math.abs(linear))/150)):game.side*mat+linear;
+    if(residual){const real=150*Math.tanh((game.side*(phase*mg+(24-phase)*eg)/24/65536+nq[T]/256)/1.5);if(Math.abs(actualNeural-real)>2.1)throw Error('Residual quantized inference approximation exceeded 2.1cp');}
     if(actualNeural!==expected)throw Error('Neural output mismatch '+game.fen()+' '+actualNeural+' != '+expected);
     neuralChecks++;
   }

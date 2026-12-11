@@ -8,10 +8,12 @@ if(![8,16,32].includes(H))throw Error('Unsupported neural probe width');
 const ROW_SHIFT=Math.log2(H*4);
 const enabled=process.env.STONEFISH_NEURAL_MODE==='probe';
 const lazy=process.env.STONEFISH_NEURAL_LAZY==='1';
+const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1';
+if(residual&&(!enabled||H!==16||!process.env.STONEFISH_NEURAL_NETWORK))throw Error('Residual requires gated trained 16-channel network');
 function weights(){
  if(process.env.STONEFISH_NEURAL_NETWORK){
   const net=JSON.parse(fs.readFileSync(process.env.STONEFISH_NEURAL_NETWORK,'utf8'));
-  if(net.format!=='stonefish-neural-accumulator-pilot-v1'||net.hidden!==H||net.features!==F||net.scale!==256||net.gate!==true)throw Error('Incompatible or ungated network');
+  if(net.format!==(residual?'stonefish-neural-residual-pilot-v4':'stonefish-neural-accumulator-pilot-v1')||(residual&&net.correctionCapCp!==150)||net.hidden!==H||net.features!==F||net.scale!==256||net.gate!==true)throw Error('Incompatible or ungated network');
   if(!Array.isArray(net.weights)||net.weights.length!==N||net.weights.some(x=>!Number.isInteger(x)||Math.abs(x)>1024))throw Error('Invalid weights');
   return net.weights;
  }
@@ -24,6 +26,7 @@ function addNeuralFuncs(b){
  const q=weights(),buf=Buffer.alloc(N*4);
  for(let i=0;i<N;i++)buf.writeInt32LE(q[i],i*4);
  b.addDataSegment(M.neuralWeights,buf);
+ if(residual)b.addDataSegment(M.neuralTanh,Buffer.from(Array.from({length:1201},(_,i)=>Math.round(150*Math.tanh(i/150)))));
  const zero=d.i32x4Const(0,0,0,0);
  const sub=(a,b)=>({op:'simd',kind:'i32x4.sub',opcode:0xb1,args:[[a,T_V128],[b,T_V128]],immediates:[],retType:T_V128});
  const store=(addr,val)=>({op:'simd',kind:'v128.store',opcode:11,args:[[addr,T_I32],[val,T_V128]],immediates:[4,0],retType:T_VOID});
@@ -87,10 +90,14 @@ function addNeuralFuncs(b){
    d.set('mg',d.add(d.get('mg'),d.mul(d.get('diff'),h.ld32A(M.neuralWeights+O*4,d.get('i'))))),
    d.set('eg',d.add(d.get('eg'),d.mul(d.get('diff'),h.ld32A(M.neuralWeights+E*4,d.get('i')))))
   ),
-  d.set('mat',d.i32(0)),
-  ...[100,320,330,500,900].map((v,i)=>d.set('mat',d.add(d.get('mat'),d.mul(d.i32(v),d.sub(h.getPCnt(d.i32(i+1)),h.getPCnt(d.i32(i+8))))))),
+  ...(!residual?[d.set('mat',d.i32(0)),
+  ...[100,320,330,500,900].map((v,i)=>d.set('mat',d.add(d.get('mat'),d.mul(d.i32(v),d.sub(h.getPCnt(d.i32(i+1)),h.getPCnt(d.i32(i+8)))))))]:[]),
   d.set('blend',d.div(d.add(d.mul(d.get('phase'),d.get('mg')),d.mul(d.sub(d.i32(24),d.get('phase')),d.get('eg'))),d.i32(24))),
-  d.add(d.mul(d.gget('side'),d.add(d.get('mat'),d.div(d.mul(d.get('blend'),d.i32(100)),d.i32(65536)))),d.div(d.mul(h.ld32A(M.neuralWeights,d.i32(T)),d.i32(100)),d.i32(256)))
+  ...(residual?[
+   d.set('diff',d.add(d.mul(d.gget('side'),d.div(d.mul(d.get('blend'),d.i32(100)),d.i32(65536))),d.div(d.mul(h.ld32A(M.neuralWeights,d.i32(T)),d.i32(100)),d.i32(256)))),
+   d.set('mat',d.ld8u(d.add(d.i32(M.neuralTanh),d.min32(d.i32(1200),d.abs32(d.get('diff')))),0)),
+   d.ifVal(d.lt(d.get('diff'),d.i32(0)),T_I32,d.neg(d.get('mat')),d.get('mat'))
+  ]:[d.add(d.mul(d.gget('side'),d.add(d.get('mat'),d.div(d.mul(d.get('blend'),d.i32(100)),d.i32(65536)))),d.div(d.mul(h.ld32A(M.neuralWeights,d.i32(T)),d.i32(100)),d.i32(256)))])
  ),true);
 }
 module.exports={addNeuralFuncs,weights,H};

@@ -23,6 +23,7 @@ const M = {
   neuralBlack: BASE_MEM_PAGES*65536+0x19080,
   neuralSnapshot: BASE_MEM_PAGES*65536+0x19100,
   neuralProbeSink: BASE_MEM_PAGES*65536+0x19140,
+  neuralTanh: BASE_MEM_PAGES*65536+0x19200,
   // IO & Root buffers
   board: 0x0000,         // i8[64]
   pieceCnt: 0x0040,      // i8[16]

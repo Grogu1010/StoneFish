@@ -1445,6 +1445,7 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('tapered', d.add(d.mul(d.get('tapered'), d.gget('side')), d.i32(12))),
     d.set('val', d.add(d.get('tempo'), d.div(
       d.sub(d.get('tapered'), d.and(d.shr(d.get('tapered'), d.i32(31)), d.i32(23))), d.i32(24)))),
+    ...(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?[d.if_(d.and(d.gt(d.get('clampedPhase'),d.i32(6)),d.le(d.abs32(d.get('val')),d.i32(1200))),[d.set('val',d.add(d.get('val'),d.call('neuralEvaluate')))])]:[]),
     d.if_(d.gget('evalCacheEnabled'), [
       d.st64(d.get('entryPtr'), d.gget('hash'), 0),
       d.st32(d.get('entryPtr'), d.get('val'), 8),

@@ -1,0 +1,87 @@
+name: Stonefish v6.5 gated NeuralResidual V4 versus CloseProof
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_v4_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: frozen
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Verify trained network and native inference
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  frozen/models/v6_5.js' | sha256sum -c -
+          node -e 'const n=require("./trained/network.json"),s=require("./trained/summary.json");if(n.gate!==true||s.gate!==true||n.hidden!==16||n.correctionCapCp!==150)process.exit(1)'
+          sha256sum trained/network.json
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          export STONEFISH_NEURAL_MODE=probe STONEFISH_NEURAL_WIDTH=16 STONEFISH_NEURAL_HOIST=1 STONEFISH_NEURAL_LAZY=1 STONEFISH_NEURAL_RESIDUAL=1 STONEFISH_NEURAL_NETWORK="$PWD/trained/network.json"
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          STONEFISH_RESIDUAL_CONTROL=frozen/models/v6_5.js node --test tests/v6_5_neural_residual.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gated-neural-v4-candidate
+          path: models/v6_5.js
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: gated-neural-v4-candidate
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Natural paired games against frozen CloseProof
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_CLOSEPROOF_CONTROL: frozen/models/v6_5.js
+        run: |
+          set -euo pipefail
+          cp candidate/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-v4-closeproof-${{ matrix.shard }}
+          path: results.jsonl

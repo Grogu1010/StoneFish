@@ -934,7 +934,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.set('lazy', d.call('computeLazyEval')),
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
-            d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(250))),
+            d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?400:250))),
             d.if_(d.ge(d.sub(d.get('lazy'), d.get('lazyMargin')), d.get('beta')), [
               d.ret(d.sub(d.get('lazy'), d.get('lazyMargin')))
             ]),
@@ -1211,7 +1211,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.set('lazy', d.call('computeLazyEval')),
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
-            d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(250))),
+            d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?400:250))),
             d.if_(d.and(d.le(d.get('depth'), d.i32(6)),
               d.and(d.eqz(d.get('oppEvidence')), d.ge(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')), d.get('beta')))), [
               d.ret(d.sub(d.sub(d.get('lazy'), d.mul(d.i32(76), d.get('depth'))), d.get('lazyMargin')))
