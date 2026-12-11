@@ -1,0 +1,28 @@
+name: Stonefish v6.5 independent blend-draw diagnostics
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_blend_draw_oracle.yml','benchmarks/v6_5_blend_draw_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install reference analysis engine
+        run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Analyze recorded development positions only
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_oracle.cjs ./v6_5_blend_draw_fixtures.json | tee blend-draw-oracle.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blend-draw-reference-diagnostic
+          path: blend-draw-oracle.jsonl
