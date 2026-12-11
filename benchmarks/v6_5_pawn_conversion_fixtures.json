@@ -1,0 +1,89 @@
+{
+  "sourceRun": "48690455468 (PawnGuard drawn games with recorded score >=300cp; last, preceding and peak separated by >=6 plies)",
+  "fixtures": [
+    {
+      "gameId": 81,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "insufficient-material",
+      "kind": "last-large-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 d2d4 c7c5 e2e3 b8c6 f1d3 a7a6 e1g1 f8d6 b1c3 e8g8 b2b3 c6b4 d3e2 b4c6 c1b2 b7b6 d4c5 d6c5 c3a4 c5e7 a1c1 c8b7 d1c2 a8c8 c2b1 c6b8 f3e5 b8d7 e5d7 f6d7 f1d1 f8e8 c4d5 c8c1 b1c1 e6d5 e2f3 d7f6 b2f6 e7f6 a4c3 f6c3 c1c3 b6b5 e3e4 d8d6 h2h4 b5b4 c3d4 h7h6 h4h5 g7g6 h5g6 f7g6 e4d5 e8e5 d1c1 e5e8 c1c5 d6b6 f3g2 e8d8 c5c4 b6d4 c4d4 d8d7 d4b4 b7d5 b4b6 d5f7 b6a6 g8g7 g2e4 h6h5 f2f4 d7d4 a6a4 d4d2 e4f3 f7e6 b3b4 d2b2 a4a7 g7h6 a2a3 b2b3 g1g2 b3b2 g2g1 b2b1 g1f2 b1b2 f2e1 b2b1 e1d2 b1b2",
+      "played": "d2e1",
+      "selfScore": 323,
+      "ms": 2610.42,
+      "depth": 24,
+      "nextSelfScore": 280
+    },
+    {
+      "gameId": 81,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "insufficient-material",
+      "kind": "earlier-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 d2d4 c7c5 e2e3 b8c6 f1d3 a7a6 e1g1 f8d6 b1c3 e8g8 b2b3 c6b4 d3e2 b4c6 c1b2 b7b6 d4c5 d6c5 c3a4 c5e7 a1c1 c8b7 d1c2 a8c8 c2b1 c6b8 f3e5 b8d7 e5d7 f6d7 f1d1 f8e8 c4d5 c8c1 b1c1 e6d5 e2f3 d7f6 b2f6 e7f6 a4c3 f6c3 c1c3 b6b5 e3e4 d8d6 h2h4 b5b4 c3d4 h7h6 h4h5 g7g6 h5g6 f7g6 e4d5 e8e5 d1c1 e5e8 c1c5 d6b6 f3g2 e8d8 c5c4 b6d4 c4d4 d8d7 d4b4 b7d5 b4b6 d5f7 b6a6 g8g7 g2e4 h6h5 f2f4 d7d4 a6a4 d4d2 e4f3 f7e6 b3b4 d2b2 a4a7 g7h6 a2a3 b2b3",
+      "played": "g1g2",
+      "selfScore": 366,
+      "ms": 535.49,
+      "depth": 20,
+      "nextSelfScore": 293
+    },
+    {
+      "gameId": 81,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "insufficient-material",
+      "kind": "peak-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 d2d4 c7c5 e2e3 b8c6 f1d3 a7a6 e1g1 f8d6 b1c3 e8g8 b2b3 c6b4 d3e2 b4c6 c1b2 b7b6 d4c5 d6c5 c3a4 c5e7 a1c1 c8b7 d1c2 a8c8 c2b1 c6b8 f3e5 b8d7 e5d7 f6d7 f1d1 f8e8 c4d5 c8c1 b1c1 e6d5 e2f3 d7f6 b2f6 e7f6 a4c3 f6c3 c1c3 b6b5 e3e4 d8d6 h2h4 b5b4 c3d4 h7h6 h4h5 g7g6 h5g6 f7g6 e4d5 e8e5 d1c1 e5e8 c1c5 d6b6 f3g2 e8d8 c5c4 b6d4 c4d4 d8d7 d4b4 b7d5 b4b6 d5f7 b6a6 g8g7 g2e4 h6h5",
+      "played": "f2f4",
+      "selfScore": 435,
+      "ms": 2641.14,
+      "depth": 20,
+      "nextSelfScore": 409
+    },
+    {
+      "gameId": 82,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "stalemate",
+      "kind": "last-large-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 c4d5 e6d5 d2d4 c7c5 c1g5 c5d4 f3d4 b8c6 f1g2 h7h6 g5f6 d8f6 e2e3 c6d4 e3d4 f8b4 b1c3 b4c3 b2c3 f6e6 e1d2 e8g8 d1h5 f8d8 f2f4 e6d6 h1b1 b7b6 a2a4 c8a6 b1e1 a6c4 g2f3 a7a6 f3e2 d8c8 h2h3 c4e2 e1e2 c8c4 h5f5 a8f8 e2e3 d6c6 g3g4 f8c8 a1e1 c8f8 e1a1 b6b5 a4b5 a6b5 a1b1 g7g6 f5d3 f8a8 f4f5 g6g5 d3c2 a8c8 c2d3 b5b4 c3b4 c6b6 d2e1 c4d4 d3e2 d4b4 b1b4 b6b4 e1f2 b4b8 f2f3 d5d4 e3d3 c8c1 d3d4 c1h1 e2a6 h1h3 f3e4 h3c3 a6d6 b8e8 e4d5 e8a8 d5e5 f7f6 e5f6 c3c6 f6e5 a8e8 d6e6 c6e6 f5e6 e8b8 e5e4 g8f8 e4d5 f8e7 d5c4 b8c7 c4d3 e7e6 d4e4 c7e5 e4b4 e5d6 b4d4 d6d4 d3d4 e6f6 d4e4 f6g6 e4f3 h6h5 g4h5 g6h5 f3g3 g5g4 g3f2 h5h4 f2g2 h4g5 g2g1 g5f5 g1g2 f5f4 g2f2 f4e5 f2f1 e5e4 f1f2 e4e5 f2g3 e5f5 g3g2 f5f4 g2f2 f4g5 f2g3 g5h5 g3g2",
+      "played": "h5h4",
+      "selfScore": 1955,
+      "ms": 45.26,
+      "depth": 32,
+      "nextSelfScore": 0
+    },
+    {
+      "gameId": 82,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "stalemate",
+      "kind": "earlier-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 c4d5 e6d5 d2d4 c7c5 c1g5 c5d4 f3d4 b8c6 f1g2 h7h6 g5f6 d8f6 e2e3 c6d4 e3d4 f8b4 b1c3 b4c3 b2c3 f6e6 e1d2 e8g8 d1h5 f8d8 f2f4 e6d6 h1b1 b7b6 a2a4 c8a6 b1e1 a6c4 g2f3 a7a6 f3e2 d8c8 h2h3 c4e2 e1e2 c8c4 h5f5 a8f8 e2e3 d6c6 g3g4 f8c8 a1e1 c8f8 e1a1 b6b5 a4b5 a6b5 a1b1 g7g6 f5d3 f8a8 f4f5 g6g5 d3c2 a8c8 c2d3 b5b4 c3b4 c6b6 d2e1 c4d4 d3e2 d4b4 b1b4 b6b4 e1f2 b4b8 f2f3 d5d4 e3d3 c8c1 d3d4 c1h1 e2a6 h1h3 f3e4 h3c3 a6d6 b8e8 e4d5 e8a8 d5e5 f7f6 e5f6 c3c6 f6e5 a8e8 d6e6 c6e6 f5e6 e8b8 e5e4 g8f8 e4d5 f8e7 d5c4 b8c7 c4d3 e7e6 d4e4 c7e5 e4b4 e5d6 b4d4 d6d4 d3d4 e6f6 d4e4 f6g6 e4f3 h6h5 g4h5 g6h5 f3g3 g5g4 g3f2 h5h4 f2g2 h4g5 g2g1 g5f5 g1g2 f5f4 g2f2 f4e5 f2f1 e5e4 f1f2 e4e5 f2g3",
+      "played": "e5f5",
+      "selfScore": 1910,
+      "ms": 139.42,
+      "depth": 29,
+      "nextSelfScore": 1831
+    },
+    {
+      "gameId": 82,
+      "sourceJob": 149664347413,
+      "outcome": "draw",
+      "termination": "stalemate",
+      "kind": "peak-reported-advantage",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 c4d5 e6d5 d2d4 c7c5 c1g5 c5d4 f3d4 b8c6 f1g2 h7h6 g5f6 d8f6 e2e3 c6d4 e3d4 f8b4 b1c3 b4c3 b2c3 f6e6 e1d2 e8g8 d1h5 f8d8 f2f4 e6d6 h1b1 b7b6 a2a4 c8a6 b1e1 a6c4 g2f3 a7a6 f3e2 d8c8 h2h3 c4e2 e1e2 c8c4 h5f5 a8f8 e2e3 d6c6 g3g4 f8c8 a1e1 c8f8 e1a1 b6b5 a4b5 a6b5 a1b1 g7g6 f5d3 f8a8 f4f5 g6g5 d3c2 a8c8 c2d3 b5b4 c3b4 c6b6 d2e1 c4d4 d3e2 d4b4 b1b4 b6b4 e1f2 b4b8 f2f3 d5d4 e3d3 c8c1 d3d4 c1h1 e2a6 h1h3 f3e4 h3c3 a6d6 b8e8 e4d5 e8a8 d5e5 f7f6 e5f6 c3c6 f6e5 a8e8 d6e6 c6e6 f5e6 e8b8 e5e4 g8f8 e4d5 f8e7 d5c4 b8c7 c4d3 e7e6 d4e4 c7e5 e4b4 e5d6 b4d4 d6d4 d3d4",
+      "played": "e6f6",
+      "selfScore": 2061,
+      "ms": 136.69,
+      "depth": 24,
+      "nextSelfScore": 2029
+    }
+  ]
+}
