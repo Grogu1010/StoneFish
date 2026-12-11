@@ -1,0 +1,103 @@
+name: Stonefish v6.5 PawnGeometry development decision audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_geometry_decisions.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48809522813
+          pattern: pawn-geometry-100-games-*
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          path: games
+      - run: node benchmarks/v6_5_pawn_geometry_decisions.cjs games fixtures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawn-geometry-decision-fixtures
+          path: fixtures/
+  reference:
+    needs: fixtures
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawn-geometry-decision-fixtures
+          path: fixtures
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Independently search the position and the move played
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_oracle.cjs "$PWD/fixtures/fixtures-${{ matrix.shard }}.json" | tee reference-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-geometry-decisions-reference-${{ matrix.shard }}
+          path: reference-${{ matrix.shard }}.jsonl
+  report:
+    needs: reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pawn-geometry-decisions-reference-*
+          merge-multiple: true
+          path: reference
+      - name: Summarize independently estimated winning and missed positions
+        run: |
+          set -euo pipefail
+          node <<'NODE' | tee report.json
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const files = fs.readdirSync('reference').filter(file => /^reference-\d\.jsonl$/.test(file));
+          assert.equal(files.length, 4);
+          const rows = files.flatMap(file => {
+            const records = fs.readFileSync('reference/' + file, 'utf8').trim().split(/\r?\n/).map(JSON.parse);
+            const roots = records.filter(row => row.type === 'oracle');
+            assert.equal(roots.length, records.find(row => row.type === 'summary').positions);
+            return roots;
+          });
+          const by = outcome => rows.filter(row => row.outcome === outcome);
+          const cp = score => !score.bound ? score.kind === 'cp' ? score.value : Math.sign(score.value) * 30000 : null;
+          const ids = records => [...new Set(records.map(row => row.gameId))].sort((a, b) => a - b);
+          const missed = outcome => by(outcome).filter(r => Number.isFinite(r.regretCp) && r.regretCp >= 100)
+            .map(r => ({ game: r.gameId, kind: r.kind, played: r.playedMove, alternative: r.best.move,
+              expectedGapCp: r.regretCp, bestCp: cp(r.best), playedCp: cp(r.played) }));
+          console.log(JSON.stringify({
+            positions: rows.length, drawGames: ids(by('draw')).length, lossGames: ids(by('loss')).length,
+            drawnGamesWithReferenceLead: ids(by('draw').filter(r => cp(r.best) >= 150)),
+            drawnGamesWithReferenceLeadAndPlayedMoveBelow50: ids(by('draw').filter(r =>
+              cp(r.best) >= 150 && cp(r.played) !== null && cp(r.played) < 50)),
+            drawnGamesWithOnlySmallReferenceScores: ids(by('draw').filter(r => cp(r.best) !== null && Math.abs(cp(r.best)) < 50))
+              .filter(id => by('draw').filter(r => r.gameId === id).every(r => cp(r.best) !== null && Math.abs(cp(r.best)) < 50)),
+            largeEstimatedDrawGaps: missed('draw'), largeEstimatedLossGaps: missed('loss'),
+            note: 'Selected decisions and finite engine estimates. These are neither proven wins nor accepted match scores.'
+          }, null, 2));
+          NODE
+          cat report.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawn-geometry-development-decision-report
+          path: report.json
