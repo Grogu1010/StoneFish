@@ -1,0 +1,54 @@
+name: Stonefish v6.5 NeuralRootGuide versus current StaticContext
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_root_guide_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48783832204
+          name: neural-root-guide-diagnostics
+          github-token: ${{ github.token }}
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Natural default pairs against exact frozen development control
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_V65_CONTROL_NAME: StaticContext
+          STONEFISH_V65_CONTROL: control.js
+        run: |
+          set -euo pipefail
+          echo '16fbe8e02de18b26fbaef888d6a6006605ff8e6f51ab99b1af1a138d6fedbcd3  candidate/candidate.js' | sha256sum -c -
+          cp candidate/candidate.js models/v6_5.js
+          cp frozen/candidate.js control.js
+          node --check benchmarks/v6_5.cjs
+          node --check models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-root-guide-${{ matrix.shard }}
+          path: results.jsonl
