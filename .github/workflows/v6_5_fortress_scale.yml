@@ -1,0 +1,75 @@
+name: Stonefish v6.5 CloseProof narrow drawish fortress scaling trial
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_fortress_scale.yml', 'scripts/experiment_v6_5_fortress_scale.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [age-2way-close-proof]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build exact variant and test legality
+        run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          node scripts/experiment_v6_5_fortress_scale.cjs
+          node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs "${{ matrix.variant }}"
+          node --test tests/v6_5_native.test.js tests/v6_5_fortress.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Default position latency
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_default_positions.cjs | tee default-positions.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fortress-scale-${{ matrix.variant }}
+          path: |
+            models/v6_5.js
+            default-positions.jsonl
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [age-2way-close-proof]
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: fortress-scale-${{ matrix.variant }}
+          path: native-artifact
+      - run: |
+          cp native-artifact/models/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Natural default games (no external search limits)
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fortress-scale-match-${{ matrix.variant }}-${{ matrix.shard }}
+          path: results.jsonl
