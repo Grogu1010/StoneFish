@@ -1,0 +1,61 @@
+name: Stonefish v6.5 CycleOrder quiet ordering only
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_cycle_order.yml','scripts/experiment_v6_5_cycle_order.cjs','benchmarks/v6_5_cycle_order_replay.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: control
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48796634397
+          name: repetition-foresight-diagnostics
+          github-token: ${{ github.token }}
+          path: classifier
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48793717407
+          pattern: pawn-guard-secondary-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Validate order-only cycle candidate
+        run: |
+          set -euo pipefail
+          mkdir -p cycle-order
+          cp control/candidate.js cycle-order/control.js
+          node scripts/experiment_v6_5_cycle_order.cjs control/candidate.js classifier/candidate.js cycle-order/candidate.js | tee cycle-order/build.jsonl
+          node --check cycle-order/candidate.js
+          cp cycle-order/candidate.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5_pathscan.cjs cycle-order/control.js cycle-order/candidate.js | tee cycle-order/fixed-parity.jsonl
+          node benchmarks/v6_5_repetition_contract.cjs cycle-order/control.js cycle-order/candidate.js | tee cycle-order/contract.jsonl
+      - name: Compare disjoint historical cycle decisions
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_repetition_foresight_fixtures.cjs fresh-games cycle-order/fixtures.json 48793717407
+          node benchmarks/v6_5_cycle_order_replay.cjs cycle-order/control.js cycle-order/candidate.js cycle-order/fixtures.json | tee cycle-order/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./cycle-order-control.json | tee cycle-order/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./cycle-order-candidate.json | tee cycle-order/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cycle-order-diagnostics
+          path: cycle-order/
