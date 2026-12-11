@@ -1,0 +1,39 @@
+name: Stonefish v6.5 proof workload audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_proof_work_audit.yml','scripts/build_v6_5_proof_work_audit.cjs','benchmarks/v6_5_proof_work_audit.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48696890269
+          name: search-confidence-diagnostics
+          github-token: ${{ github.token }}
+          path: learned
+      - name: Measure actual proof work on recorded positions
+        run: |
+          set -euo pipefail
+          echo 'bc6b31b15ae8ae1d900c433c4dc69a6326d2d76b5c0dfac2979c706d4336ab81  learned/candidate.js' | sha256sum -c -
+          cp learned/candidate.js models/v6_5.js
+          node scripts/build_v6_5_proof_work_audit.cjs
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          mkdir -p proof-audit
+          node benchmarks/v6_5_proof_work_audit.cjs models/v6_5.js | tee proof-audit/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: proof-work-audit-diagnostics
+          path: proof-audit/
