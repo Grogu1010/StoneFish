@@ -1,0 +1,85 @@
+name: Stonefish v6.5 calibrated endgame natural screen
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_endgame_scale.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build the exact parent and calibrated candidate
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          mkdir screened
+          cp models/v6_5.js screened/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          echo '816377aecac4b88f71a5bd57a87ae80810602778630016a5a1b518af8d01b30e  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js screened/control.js
+          mv screened/original.js models/v6_5.js
+          node scripts/experiment_v6_5_endgame_scale.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js screened/candidate.js
+          node benchmarks/v6_5_endgame_scale_contract.cjs screened/control.js screened/candidate.js
+          node benchmarks/v6_5_repetition_contract.cjs screened/control.js screened/candidate.js
+          git diff --exit-code -- models/v6_4.js
+          cd screened
+          sha256sum control.js candidate.js > sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibrated-endgame-candidate
+          path: screened/
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+        opponent: ['PawnGeometry', 'v6.4']
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: calibrated-endgame-candidate
+          path: screened
+      - name: Play color-paired games under the normal engine policies
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_TRIAL_OPPONENT: ${{ matrix.opponent }}
+          STONEFISH_TRIAL_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          (cd screened && sha256sum -c sha256.txt)
+          cp screened/candidate.js models/v6_5.js
+          case "$STONEFISH_TRIAL_SHARD" in
+            0) ids=(3 4 53 54) ;;
+            1) ids=(17 18 67 68) ;;
+            2) ids=(33 34 83 84) ;;
+            3) ids=(45 46 97 98) ;;
+          esac
+          if [[ "$STONEFISH_TRIAL_OPPONENT" == PawnGeometry ]]; then
+            export STONEFISH_V65_CONTROL_NAME=PawnGeometry STONEFISH_V65_CONTROL=screened/control.js
+          fi
+          node benchmarks/v6_5.cjs --mode default "${ids[@]}" | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: endgame-scale-${{ matrix.opponent }}-${{ matrix.shard }}
+          path: results.jsonl
