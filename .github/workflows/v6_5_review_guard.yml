@@ -1,0 +1,50 @@
+name: Stonefish v6.5 learned review root TT guard
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_review_guard.yml','scripts/experiment_v6_5_review_guard.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48696890269
+          name: search-confidence-diagnostics
+          github-token: ${{ github.token }}
+          path: learned
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build native guard and retain exact learned wrapper
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          echo 'bc6b31b15ae8ae1d900c433c4dc69a6326d2d76b5c0dfac2979c706d4336ab81  learned/candidate.js' | sha256sum -c -
+          mkdir -p review-guard
+          cp learned/candidate.js review-guard/control.js
+          node scripts/experiment_v6_5_review_guard.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node -e "const fs=require('fs'),re=/(\\/\\* __WASM_B64_START__ \\*\\/\\s*')[^']*('\\s*\\/\\* __WASM_B64_END__ \\*\\/)/;const a=fs.readFileSync('models/v6_5.js','utf8'),b=fs.readFileSync('learned/candidate.js','utf8');if(!re.test(a)||!re.test(b))throw Error('kernel marker');fs.writeFileSync('models/v6_5.js',b.replace(re,()=>a.match(re)[0]));"
+          cp models/v6_5.js review-guard/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - name: Compare actual later-game decisions with original learned candidate
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_confidence_transfer.cjs review-guard/control.js review-guard/candidate.js | tee review-guard/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-control.json | tee review-guard/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-candidate.json | tee review-guard/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: review-guard-diagnostics
+          path: review-guard/
