@@ -8,6 +8,8 @@ if(![8,16,32].includes(H))throw Error('Unsupported neural probe width');
 const ROW_SHIFT=Math.log2(H*4);
 const enabled=process.env.STONEFISH_NEURAL_MODE==='probe';
 const lazy=process.env.STONEFISH_NEURAL_LAZY==='1';
+const simdHead=process.env.STONEFISH_NEURAL_SIMD_HEAD==='1';
+const simdSync=process.env.STONEFISH_NEURAL_SIMD_SYNC==='1';
 const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1';
 if(residual&&(!enabled||H!==16||!process.env.STONEFISH_NEURAL_NETWORK))throw Error('Residual requires gated trained 16-channel network');
 function weights(){
@@ -29,6 +31,10 @@ function addNeuralFuncs(b){
  if(residual)b.addDataSegment(M.neuralTanh,Buffer.from(Array.from({length:1201},(_,i)=>Math.round(150*Math.tanh(i/150)))));
  const zero=d.i32x4Const(0,0,0,0);
  const sub=(a,b)=>({op:'simd',kind:'i32x4.sub',opcode:0xb1,args:[[a,T_V128],[b,T_V128]],immediates:[],retType:T_V128});
+ const vecOp=(kind,opcode,a,b)=>({op:'simd',kind,opcode,args:[[a,T_V128],[b,T_V128]],immediates:[],retType:T_V128});
+ const mul4=(a,b)=>vecOp('i32x4.mul',0xb5,a,b),min4=(a,b)=>vecOp('i32x4.min_s',0xb6,a,b);
+ const clip4=a=>min4(d.i32x4Const(512,512,512,512),d.i32x4Max(zero,a));
+ const sum4=name=>[0,1,2,3].map(i=>d.i32x4Extract(d.get(name),i)).reduce((a,b)=>d.add(a,b));
  const store=(addr,val)=>({op:'simd',kind:'v128.store',opcode:11,args:[[addr,T_I32],[val,T_V128]],immediates:[4,0],retType:T_VOID});
  const ptr=(base,i)=>d.add(d.i32(base),d.i32(i*16));
  const at=(name,i)=>d.add(d.get(name),d.i32(i*16));
@@ -66,7 +72,24 @@ function addNeuralFuncs(b){
   d.for_('sq',d.i32(0),d.lt(d.get('sq'),d.i32(64)),d.add(d.get('sq'),d.i32(1)),d.call('neuralDelta',d.get('sq'),h.getBoard(d.get('sq')),d.i32(1))),
   ...(lazy?Array.from({length:8},(_,i)=>d.st64(d.i32(M.neuralSnapshot+i*8),d.ld64(d.i32(M.board+i*8)))):[])
  ));
- if(lazy)b.addFunc('neuralSync',[],T_VOID,[['old',T_I32],['next',T_I32]],()=>d.seq(
+ if(lazy&&simdSync)b.addFunc('neuralSync',[],T_VOID,[['old',T_I32],['next',T_I32],['mask',T_I32],['sq',T_I32]],()=>d.seq(
+  ...Array.from({length:4},(_,chunk)=>{
+   const offset=chunk*16, snapshot=d.i32(M.neuralSnapshot+offset),current=d.i32(M.board+offset);
+   return d.seq(d.set('mask',d.xor(d.i8x16Mask(d.i8x16Equal(d.v128Load(snapshot,0),d.v128Load(current,0))),d.i32(65535))),
+    d.if_(d.get('mask'),[
+     d.while_(d.get('mask'),
+      d.set('sq',d.add(d.i32(offset),d.ctz(d.get('mask')))),
+      d.set('old',d.ld8s(d.add(d.i32(M.neuralSnapshot),d.get('sq')))),
+      d.set('next',h.getBoard(d.get('sq'))),
+      d.call('neuralDelta',d.get('sq'),d.get('old'),d.i32(0)),
+      d.call('neuralDelta',d.get('sq'),d.get('next'),d.i32(1)),
+      d.set('mask',d.and(d.get('mask'),d.sub(d.get('mask'),d.i32(1))))
+     ),
+     store(snapshot,d.v128Load(current,0))
+    ]));
+  })
+ ));
+ if(lazy&&!simdSync)b.addFunc('neuralSync',[],T_VOID,[['old',T_I32],['next',T_I32]],()=>d.seq(
   ...Array.from({length:8},(_,rank)=>{
    const offset=rank*8;
    return d.if_(d.i64_ne(d.ld64(d.i32(M.neuralSnapshot+offset)),d.ld64(d.i32(M.board+offset))),[
@@ -81,15 +104,25 @@ function addNeuralFuncs(b){
  ));
  // Output kept scalar for transparent integer reference testing. The
  // accumulator update is SIMD; output can be vectorized independently.
- b.addFunc('neuralEvaluate',[],T_I32,[['i',T_I32],['phase',T_I32],['diff',T_I32],['mg',T_I32],['eg',T_I32],['mat',T_I32],['blend',T_I32]],()=>d.seq(
+ b.addFunc('neuralEvaluate',[],T_I32,[['i',T_I32],['phase',T_I32],['diff',T_I32],['mg',T_I32],['eg',T_I32],['mat',T_I32],['blend',T_I32],...(simdHead?[['mg4',T_V128],['eg4',T_V128],['diff4',T_V128]]:[])],()=>d.seq(
   ...(lazy?[d.call('neuralSync')]:[]),
   d.set('phase',d.min32(d.i32(24),d.gget('incPhase'))),
+  ...(simdHead?[
+   d.set('mg4',zero),d.set('eg4',zero),
+   ...Array.from({length:H/4},(_,i)=>[
+    d.set('diff4',sub(clip4(d.v128Load(ptr(M.neuralWhite,i),0)),clip4(d.v128Load(ptr(M.neuralBlack,i),0)))),
+    d.set('mg4',d.i32x4Add(d.get('mg4'),mul4(d.get('diff4'),d.v128Load(ptr(M.neuralWeights+O*4,i),0)))),
+    d.set('eg4',d.i32x4Add(d.get('eg4'),mul4(d.get('diff4'),d.v128Load(ptr(M.neuralWeights+E*4,i),0))))
+   ]).flat(),
+   d.set('mg',sum4('mg4')),d.set('eg',sum4('eg4'))
+  ]:[
   d.set('mg',d.i32(0)),d.set('eg',d.i32(0)),
   d.for_('i',d.i32(0),d.lt(d.get('i'),d.i32(H)),d.add(d.get('i'),d.i32(1)),
    d.set('diff',d.sub(d.min32(d.i32(512),d.max32(d.i32(0),h.ld32A(M.neuralWhite,d.get('i')))),d.min32(d.i32(512),d.max32(d.i32(0),h.ld32A(M.neuralBlack,d.get('i')))))),
    d.set('mg',d.add(d.get('mg'),d.mul(d.get('diff'),h.ld32A(M.neuralWeights+O*4,d.get('i'))))),
    d.set('eg',d.add(d.get('eg'),d.mul(d.get('diff'),h.ld32A(M.neuralWeights+E*4,d.get('i')))))
-  ),
+  )
+  ]),
   ...(!residual?[d.set('mat',d.i32(0)),
   ...[100,320,330,500,900].map((v,i)=>d.set('mat',d.add(d.get('mat'),d.mul(d.i32(v),d.sub(h.getPCnt(d.i32(i+1)),h.getPCnt(d.i32(i+8)))))))]:[]),
   d.set('blend',d.div(d.add(d.mul(d.get('phase'),d.get('mg')),d.mul(d.sub(d.i32(24),d.get('phase')),d.get('eg'))),d.i32(24))),
