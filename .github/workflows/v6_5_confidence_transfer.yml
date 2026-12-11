@@ -1,0 +1,56 @@
+name: Stonefish v6.5 learned confidence transfer replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_confidence_transfer.yml','benchmarks/v6_5_confidence_transfer.cjs','benchmarks/v6_5_confidence_transfer.cjs','benchmarks/v6_5_confidence_transfer_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: screened
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48696890269
+          name: search-confidence-diagnostics
+          github-token: ${{ github.token }}
+          path: learned
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Verify exact control and isolated wrapper
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          cp screened/models/v6_5.js models/v6_5.js
+          echo 'bc6b31b15ae8ae1d900c433c4dc69a6326d2d76b5c0dfac2979c706d4336ab81  learned/candidate.js' | sha256sum -c -
+          cp learned/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          mkdir -p confidence-transfer
+          cp screened/models/v6_5.js confidence-transfer/control.js
+          cp models/v6_5.js confidence-transfer/candidate.js
+          sha256sum models/v6_5.js
+      - name: Replay real high-cost development positions
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_confidence_transfer.cjs confidence-transfer/control.js confidence-transfer/candidate.js | tee confidence-transfer/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-control.json | tee confidence-transfer/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-candidate.json | tee confidence-transfer/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: confidence-transfer-diagnostics
+          path: confidence-transfer/
