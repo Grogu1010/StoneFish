@@ -1,0 +1,35 @@
+name: Stonefish v6.5 general mate proof extension
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_mate_proof.yml','scripts/v6_5_mate_proof.cjs','scripts/experiment_v6_5_mate_proof.cjs','tests/v6_5_mate_proof.test.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate proof rules and construct isolated candidate
+        run: |
+          set -euo pipefail
+          node --test tests/v6_5_mate_proof.test.js
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          mkdir -p mate-proof
+          cp models/v6_5.js mate-proof/control.js
+          node scripts/experiment_v6_5_mate_proof.cjs
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          cp models/v6_5.js mate-proof/candidate.js
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: general-mate-proof-candidate
+          path: mate-proof/
