@@ -2,7 +2,7 @@ name: Stonefish v6.5 bounded challenger proof replay
 on:
   push:
     branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_challenger_proof.yml','scripts/build_v6_5_challenger_proof.cjs','benchmarks/v6_5_confidence_transfer.cjs','benchmarks/v6_5_confidence_transfer_fixtures.json']
+    paths: ['.github/workflows/v6_5_challenger_proof.yml','scripts/build_v6_5_challenger_proof.cjs','benchmarks/v6_5_challenger_proof_replay.cjs','benchmarks/v6_5_confidence_transfer_fixtures.json']
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,9 +47,9 @@ jobs:
       - name: Replay real high-cost development positions
         run: |
           set -o pipefail
-          node benchmarks/v6_5_confidence_transfer.cjs challenger-proof/control.js challenger-proof/candidate.js | tee challenger-proof/results.jsonl
-          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-control.json | tee challenger-proof/reference-control.jsonl
-          node benchmarks/v6_5_oracle.cjs ./confidence-transfer-candidate.json | tee challenger-proof/reference-candidate.jsonl
+          node benchmarks/v6_5_challenger_proof_replay.cjs challenger-proof/control.js challenger-proof/candidate.js | tee challenger-proof/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./challenger-proof-control.json | tee challenger-proof/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./challenger-proof-candidate.json | tee challenger-proof/reference-candidate.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
