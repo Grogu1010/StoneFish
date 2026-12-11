@@ -1,0 +1,47 @@
+name: Stonefish v6.5 history-sensitive TT bound replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_history_bound.yml', 'scripts/experiment_v6_5_history_bound.cjs', 'benchmarks/v6_5_history_bound_replay.cjs','benchmarks/v6_5_early_repeat_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build matched native control and history-bound guard
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p history-bound
+          cp models/v6_5.js history-bound/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js history-bound/control.js
+          cp history-bound/original.js models/v6_5.js
+          node scripts/experiment_v6_5_history_bound.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js history-bound/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare natural earlier repetition decisions and independent reference estimates
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_history_bound_replay.cjs history-bound/control.js history-bound/candidate.js | tee history-bound/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./history-bound-control.json | tee history-bound/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./history-bound-candidate.json | tee history-bound/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: history-bound-diagnostics
+          path: history-bound/
