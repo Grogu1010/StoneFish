@@ -1,0 +1,53 @@
+name: Stonefish v6.5 NeuralRootGuide versus StaticContext
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_root_guide.yml','scripts/experiment_v6_5_neural_root_guide.cjs','benchmarks/v6_5_neural_root_guide.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Construct and validate root-only guide
+        run: |
+          set -euo pipefail
+          mkdir -p neural-root-guide
+          cp frozen/candidate.js neural-root-guide/control.js
+          node scripts/experiment_v6_5_neural_root_guide.cjs frozen/candidate.js trained/network.json neural-root-guide/candidate.js | tee neural-root-guide/build.jsonl
+          node --check neural-root-guide/candidate.js
+          cp neural-root-guide/candidate.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Fixed-work unchanged and paired adaptive decision replay
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_pathscan.cjs neural-root-guide/control.js neural-root-guide/candidate.js | tee neural-root-guide/fixed-parity.jsonl
+          node benchmarks/v6_5_neural_root_guide.cjs neural-root-guide/control.js neural-root-guide/candidate.js | tee neural-root-guide/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./phase-lazy-control.json | tee neural-root-guide/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./phase-lazy-candidate.json | tee neural-root-guide/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-root-guide-diagnostics
+          path: neural-root-guide/
