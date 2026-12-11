@@ -1,0 +1,82 @@
+name: Stonefish v6.5 native evaluation component calibration
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_component_calibration.yml','scripts/experiment_v6_5_component_calibration.cjs','benchmarks/v6_5_fit_components.cjs','benchmarks/v6_5_validate_components.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fresh-validation:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [8,9,10,11]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: screened
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Generate fresh offline validation trajectories
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          mkdir -p fresh
+          node benchmarks/v6_5_generate_teacher_pairs.cjs ${{ matrix.shard }} 16 screened/models/v6_5.js fresh/teacher-${{ matrix.shard }}.json | tee fresh/generation-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fresh-component-data-${{ matrix.shard }}
+          path: fresh/
+  fit:
+    needs: fresh-validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fresh-component-data-*
+          path: fresh
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48701922826
+          pattern: teacher-data-*
+          github-token: ${{ github.token }}
+          path: previous
+          merge-multiple: true
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Audit actual components, fit once, rebuild and validate
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          mkdir -p component-fit
+          node scripts/experiment_v6_5_component_calibration.cjs audit
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node benchmarks/v6_5_fit_components.cjs previous fresh models/v6_5.js component-fit | tee component-fit/fit.jsonl
+          git restore -- scripts/wasm_v64_eval.cjs scripts/wasm_v64_layout.cjs models/v6_5.js
+          node scripts/experiment_v6_5_component_calibration.cjs production component-fit/fit.json
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node benchmarks/v6_5_validate_components.cjs models/v6_5.js component-fit | tee component-fit/results.jsonl
+          node --test tests/v6_5_positional_calibration.test.js
+          git diff --exit-code -- models/v6_4.js
+          cp models/v6_5.js component-fit/candidate.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: component-fit-diagnostics
+          path: component-fit/
