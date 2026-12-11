@@ -30,12 +30,14 @@ jobs:
           export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
           export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
           mkdir -p pawn-geometry
+          cp models/v6_5.js pawn-geometry/original.js
           node scripts/experiment_v6_5_static_context.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
           echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  models/v6_5.js' | sha256sum -c -
           echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  frozen/candidate.js' | sha256sum -c -
           cp frozen/candidate.js pawn-geometry/control.js
           node --test tests/v6_5_native.test.js
+          cp pawn-geometry/original.js models/v6_5.js
           node scripts/experiment_v6_5_pawn_geometry.cjs
           node --check scripts/wasm_v64_eval.cjs
           STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
