@@ -2,7 +2,7 @@
 // same dependencies in one response, avoiding worker import network failures.
 if (!globalThis.__stonefishBundledWorker) {
   const suffix = self.location && self.location.search ? self.location.search : '';
-  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js","models/v6_4.js","models/v6_5.js"];
+  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js","models/v6_4.js","models/v6_5.js","models/dev/closeproof.js","models/dev/packed-v4.js"];
   for (const asset of assets) importScripts('./'+asset+suffix);
 }
 // END WORKER IMPORTS
@@ -23,7 +23,9 @@ const workerModels = {
   v62zero: getStonefishV62ZeroMove,
   v63: getStonefishV63Move,
   v64: getStonefishV64Move,
-  v65: getStonefishV65Move
+  v65: getStonefishV65Move,
+  devcloseproof: globalThis.StonefishDevCloseProof.getStonefishV65Move,
+  devpackedv4: globalThis.StonefishDevPackedV4.getStonefishV65Move
 };
 
 function seededRandom(seed) {
@@ -86,8 +88,13 @@ function cheapDrawReached(game) {
   return (game.positionCounts.get(game.fastPositionKey()) || 0) >= 3;
 }
 
-async function playTestGame(whiteModelKey, blackModelKey, maxPlies = 360, openingIndex = 0, onProgress = null) {
+async function playTestGame(whiteModelKey, blackModelKey, maxPlies = Infinity, openingIndex = 0, onProgress = null) {
   const game = new Chess();
+  // Each independent game starts with clean search state. The three v6.5
+  // binaries own separate instances and caches; no prior-game warmup.
+  if ([whiteModelKey,blackModelKey].includes('v65')) stonefishV65ResetSearch();
+  if ([whiteModelKey,blackModelKey].includes('devcloseproof')) globalThis.StonefishDevCloseProof.stonefishV65ResetSearch();
+  if ([whiteModelKey,blackModelKey].includes('devpackedv4')) globalThis.StonefishDevPackedV4.stonefishV65ResetSearch();
   applyVariedOpening(game, openingIndex);
   let plies = game.historyStack.length;
   const nativeKernelAvailable = typeof SF55C_KERNEL !== 'undefined' && !!SF55C_KERNEL;
@@ -154,7 +161,7 @@ async function runMatch(data) {
     const result = await playTestGame(
       whiteModelKey,
       blackModelKey,
-      maxPlies || 360,
+      maxPlies ?? Infinity,
       Number.isFinite(Number(openingIndex)) ? Number(openingIndex) : 0,
       liveProgress ? metrics => self.postMessage({ jobId, progress: metrics }) : null
     );

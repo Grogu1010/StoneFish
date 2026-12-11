@@ -329,3 +329,19 @@ button, select, input { font: inherit; }
   .eval-bar { width: 22px; border-radius: 6px; }
   .eval-bar-score { font-size: 0.58rem; padding: 2px 0; }
 }
+
+/* Dedicated Home / Settings / Dev pages */
+.nav-links { flex-wrap: wrap; justify-content: flex-end; }
+.settings-shell { max-width: 960px; }
+.settings-standalone .settings-panel { max-height: none; overflow: visible; border-top: 0; padding: 10px 24px 28px; }
+.dev-notice { margin: 28px 0 16px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 16px; padding: 20px; }
+.dev-notice strong { color: var(--accent); }
+.dev-notice p { color: var(--muted); line-height: 1.55; }
+.dev-notice a { color: var(--accent); }
+.dev-tournament { margin-bottom: 36px; padding: 24px; }
+.dev-tournament h2 { margin: 8px 0 18px; font-family: 'Space Grotesk', sans-serif; }
+.dev-tournament .developer-panel { display: grid; gap: 16px; padding: 0; border: 0; }
+.dev-tournament .model-checklist { grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); }
+.dev-tournament .test-controls { max-width: 440px; }
+.dev-tournament .model-select { padding: 10px; }
+@media(max-width:520px){.site-nav{gap:8px;flex-wrap:wrap}.nav-links{gap:3px;justify-content:flex-start}.nav-links a{padding:8px 9px}.settings-standalone .settings-panel,.dev-tournament{padding:16px}.dev-tournament .model-checklist{grid-template-columns:1fr}}

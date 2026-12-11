@@ -24,7 +24,9 @@ const manifest=Object.freeze({
   "models/v6_2_zero.js",
   "models/v6_3.js",
   "models/v6_4.js",
-  "models/v6_5.js"
+  "models/v6_5.js",
+  "models/dev/closeproof.js",
+  "models/dev/packed-v4.js"
 ]),
   'eval-worker.js':Object.freeze([
   "StonefishChess.js",

@@ -1,0 +1,76 @@
+name: Publish verified Dev Testunit and four-tab interface
+on:
+  push:
+    branches: ['feature/dev-testunit-tabs']
+    paths: ['.github/workflows/publish_dev_testunit_tabs.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: staticcontext
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: closeproof
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48771170766
+          name: trained-residual-packed-diagnostics
+          github-token: ${{ github.token }}
+          path: packed
+      - name: Install exact frozen development candidates
+        run: |
+          set -euo pipefail
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  staticcontext/candidate.js' | sha256sum -c -
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  closeproof/models/v6_5.js' | sha256sum -c -
+          echo 'eb2e1237f43c930f2125eb42ec2e22a1a3141c65d1532c4ba4793255af9c9ddc  packed/variant-1.js' | sha256sum -c -
+          cp staticcontext/candidate.js models/v6_5.js
+          mkdir -p models/dev
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          for(const [source,out,ns] of [['closeproof/models/v6_5.js','models/dev/closeproof.js','StonefishDevCloseProof'],['packed/variant-1.js','models/dev/packed-v4.js','StonefishDevPackedV4']]){
+            const s=fs.readFileSync(source,'utf8'),tail='})(globalThis);';
+            assert.equal(s.split(tail).length,2);
+            fs.writeFileSync(out,s.replace(tail,'})(globalThis.'+ns+' = Object.create(globalThis));'));
+          }
+          NODE
+          node -c models/v6_5.js
+          node -c models/dev/closeproof.js
+          node -c models/dev/packed-v4.js
+      - run: npm install --no-package-lock --ignore-scripts
+      - run: npm run lint
+      - run: node --test tests/worker-assets.test.js tests/eval-worker.test.js
+      - name: Browser navigation and interaction smoke test
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright
+          npx playwright install --with-deps chromium
+          node tests/dev-tabs-smoke.cjs
+      - name: Publish tested UI and models atomically to main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "6bbfe75338ba308ca6c7139959c5b88f639672e9"
+          git diff --exit-code origin/main -- models/v6_4.js eval-worker.js ARMX
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add models/v6_5.js models/dev/closeproof.js models/dev/packed-v4.js
+          git commit -m 'Install verified StaticContext Testunit and isolated alternate dev engines'
+          git push origin HEAD:refs/heads/main

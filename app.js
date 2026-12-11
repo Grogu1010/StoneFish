@@ -15,6 +15,8 @@ const watchButton = document.getElementById('watch-game');
 const testCountInput = document.getElementById('test-count');
 const runTestButton = document.getElementById('run-test');
 const testResults = document.getElementById('test-results');
+const testWorkers = document.getElementById('test-workers');
+const isDevPage = document.body.dataset.stonefishPage === 'dev';
 const testModelCheckboxes = [...document.querySelectorAll('input[name="test-model"]')];
 
 const pieceSymbols = {
@@ -63,7 +65,9 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
-  if (!models.v65) models.v65 = { name: "Stonefish_v6.5 CloseProof", trait: "Experimental preview", subtitle: "Screened CloseProof candidate: adaptive all-rival verification and two-way evaluation cache. Not yet final-validated.", logic: ["Live WebAssembly search", "Two-way evaluation cache", "Verify stable close positions against every legal rival"], getMove: resolveModelMove("getStonefishV65Move") };
+  if (isDevPage && !models.v65) models.v65 = { name: "Stonefish_v6.5 Dev Testunit", trait: "StaticContext · experimental", subtitle: "Current development Testunit with corrected same-ply static-evaluation context. Not final-validated.", logic: ["Live WebAssembly search", "Preserve static context during verification", "Verify stable close positions against every legal rival"], getMove: resolveModelMove("getStonefishV65Move") };
+  if (isDevPage && !models.devcloseproof) models.devcloseproof = {name:"Dev · CloseProof",trait:"Frozen classical candidate",subtitle:"Original screened CloseProof development reference.",logic:["Adaptive all-rival verification","Two-way evaluation cache"],getMove:(g,o)=>globalThis.StonefishDevCloseProof.getStonefishV65Move(g,o)};
+  if (isDevPage && !models.devpackedv4) models.devpackedv4 = {name:"Dev · Packed NeuralResidual V4",trait:"Trained neural candidate",subtitle:"16-channel learned residual with lossless packed SIMD inference.",logic:["Classical evaluation plus learned correction","Packed SIMD inference","Adaptive search"],getMove:(g,o)=>globalThis.StonefishDevPackedV4.getStonefishV65Move(g,o)};
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
@@ -120,7 +124,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v64';
+let selectedModel = isDevPage ? 'v65' : 'v64';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -386,6 +390,7 @@ function renderRoundRobin(stats, selectedKeys, completed, total, done = false) {
 
 function setTestControlsDisabled(disabled) {
   runTestButton.disabled = disabled; modelSelect.disabled = disabled; testCountInput.disabled = disabled; watchButton.disabled = disabled; newGameButton.disabled = disabled;
+  if (testWorkers) testWorkers.disabled = disabled;
   setWatchSelectsDisabled(disabled || watchMode);
   document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => { box.disabled = disabled; });
 }
@@ -449,7 +454,7 @@ if (watchWhiteSelect) watchWhiteSelect.addEventListener('change', updateWatchBut
 if (watchBlackSelect) watchBlackSelect.addEventListener('change', updateWatchButtonLabel);
 newGameButton.addEventListener('click', () => resetGame());
 watchButton.addEventListener('click', startWatching);
-runTestButton.addEventListener('click', runRoundRobinTest);
+runTestButton?.addEventListener('click', runRoundRobinTest);
 
 // Initial rendering is deferred until all model registrations and UI patches load.
 
@@ -794,7 +799,7 @@ function stonefishTimedRenderRoundRobin(stats, selectedKeys, completed, total, d
     const backend = (key === 'v55' || key === 'v55artemis')
       ? `<span>ARMX backend: ${s.nativeKernelNo ? 'JS fallback detected' : 'compiled WASM available'} · compiled-search moves ${s.compiledMoves} · fallback/base moves ${s.fallbackMoves}</span>`
       : '';
-    return `<div class="result-row"><strong>${modelDisplayName(key)}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span><span>${performance.text}</span>${backend}</div>`;
+    return `<div class="result-row"><strong>${modelDisplayName(key)}</strong><span>${s.wins}W · ${s.losses}L · ${s.draws}D · ${s.games} played</span><span>Score ${percent(s.wins + s.draws / 2, s.games)} · W ${percent(s.wins, s.games)} · L ${percent(s.losses, s.games)} · D ${percent(s.draws, s.games)}</span><span>${performance.text}</span>${backend}</div>`;
   }).join('');
 
   const matchupRows = Object.values(stats.matchups).map(m => {
@@ -853,7 +858,8 @@ async function stonefishParallelRoundRobinTest() {
 
   const stats = createStats(selectedKeys);
   const schedule = stonefishAssignMirroredOpenings(buildSchedule(selectedKeys, totalGames, stats));
-  const workerCount = stonefishParallelWorkerCount(schedule.length);
+  const requestedWorkers = Number(testWorkers?.value || 1);
+  const workerCount = Math.min(schedule.length, stonefishParallelWorkerCount(schedule.length), Math.max(1, Math.min(8, requestedWorkers)));
   stats.workerCount = workerCount;
   let nextJobIndex = 0;
   let completed = 0;
@@ -885,7 +891,6 @@ async function stonefishParallelRoundRobinTest() {
           jobId: scheduleIndex + 1,
           whiteModelKey: job.whiteModelKey,
           blackModelKey: job.blackModelKey,
-          maxPlies: 360,
           openingIndex: job.openingIndex
         }, metrics => {
           stats.liveGames.set(scheduleIndex, { job, metrics });
@@ -913,9 +918,9 @@ async function stonefishParallelRoundRobinTest() {
   }
 }
 
-runTestButton.removeEventListener('click', stonefishSequentialRoundRobinTest);
+runTestButton?.removeEventListener('click', stonefishSequentialRoundRobinTest);
 runRoundRobinTest = stonefishParallelRoundRobinTest;
-runTestButton.addEventListener('click', runRoundRobinTest);
+runTestButton?.addEventListener('click', runRoundRobinTest);
 
 
 // --- StoneFish core play UX ---
@@ -1675,8 +1680,8 @@ sfCancelPromotion.addEventListener('click', () => {
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v64';
-if (modelSelect) modelSelect.value = 'v64';
+selectedModel = isDevPage ? 'v65' : 'v64';
+if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();
 
