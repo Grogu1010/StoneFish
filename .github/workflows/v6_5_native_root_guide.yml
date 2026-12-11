@@ -1,0 +1,78 @@
+name: Stonefish v6.5 Native NeuralRootGuide exact ordering parity and transfer
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_native_root_guide.yml','scripts/experiment_v6_5_native_root_guide.cjs','benchmarks/v6_5_native_root_guide_parity.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48781870192
+          pattern: static-store-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48783832204
+          name: neural-root-guide-diagnostics
+          github-token: ${{ github.token }}
+          path: js-guide
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build exact StaticContext and native root-only neural guide
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p native-root-guide
+          cp models/v6_5.js native-root-guide/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js native-root-guide/control.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  native-root-guide/control.js' | sha256sum -c -
+          cp native-root-guide/original.js models/v6_5.js
+          node --check scripts/experiment_v6_5_native_root_guide.cjs
+          node scripts/experiment_v6_5_native_root_guide.cjs
+          node --check scripts/wasm_v64_search.cjs
+          echo '16fbe8e02de18b26fbaef888d6a6006605ff8e6f51ab99b1af1a138d6fedbcd3  js-guide/candidate.js' | sha256sum -c -
+          echo '94fae5b0be3caed34bf93d56656c5cd8e743e6b610afcb6062b40e75f6966546  trained/network.json' | sha256sum -c -
+          export STONEFISH_NEURAL_MODE=probe STONEFISH_NEURAL_WIDTH=16 STONEFISH_NEURAL_HOIST=1 STONEFISH_NEURAL_LAZY=1 STONEFISH_NEURAL_RESIDUAL=0 STONEFISH_NEURAL_ROOT_GUIDE=1 STONEFISH_NEURAL_NETWORK="$PWD/trained/network.json"
+          export STONEFISH_NEURAL_PACKED16=1 STONEFISH_NEURAL_SIMD_HEAD=1 STONEFISH_NEURAL_SIMD_SYNC=1
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_native_root_guide.cjs wrapper models/v6_5.js
+          node --check models/v6_5.js
+          cp models/v6_5.js native-root-guide/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare fresh ordinary and slow decision roots with full histories
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games native-root-guide/fixtures.json
+          node benchmarks/v6_5_native_root_guide_parity.cjs js-guide/candidate.js native-root-guide/candidate.js native-root-guide/fixtures.json | tee native-root-guide/order-parity.jsonl
+          node benchmarks/v6_5_pathscan.cjs native-root-guide/control.js native-root-guide/candidate.js | tee native-root-guide/fixed-parity.jsonl
+          node benchmarks/v6_5_log_root_effort_replay.cjs native-root-guide/control.js native-root-guide/candidate.js native-root-guide/fixtures.json | tee native-root-guide/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-control.json | tee native-root-guide/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-candidate.json | tee native-root-guide/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-root-guide-diagnostics
+          path: native-root-guide/
