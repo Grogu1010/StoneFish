@@ -1,0 +1,43 @@
+name: Stonefish v6.5 sparse stalemate diagnostic
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_sparse_stalemate.yml','scripts/experiment_v6_5_sparse_stalemate.cjs','benchmarks/v6_5_sparse_stalemate.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build and test isolated sparse stalemate candidate
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          mkdir -p sparse-audit
+          cp models/v6_5.js sparse-audit/original.js
+          cp scripts/wasm_v64_search.cjs sparse-audit/original-search.cjs
+          node scripts/experiment_v6_5_sparse_stalemate.cjs control
+          node --check scripts/wasm_v64_search.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js sparse-audit/control.js
+          cp sparse-audit/original.js models/v6_5.js
+          cp sparse-audit/original-search.cjs scripts/wasm_v64_search.cjs
+          node scripts/experiment_v6_5_sparse_stalemate.cjs candidate
+          node --check scripts/wasm_v64_search.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js sparse-audit/candidate.js
+          node benchmarks/v6_5_sparse_stalemate.cjs sparse-audit/control.js sparse-audit/candidate.js | tee sparse-audit/results.jsonl
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sparse-stalemate-audit
+          path: sparse-audit/
