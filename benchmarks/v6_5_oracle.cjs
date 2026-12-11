@@ -4,7 +4,7 @@
 const {spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
 const assert=require('node:assert/strict');
-const {fixtures,sourceRun}=require('./v6_5_oracle_fixtures.json');
+const {fixtures,sourceRun}=require(process.argv[2]||'./v6_5_oracle_fixtures.json');
 const binary=process.env.STONEFISH_REFERENCE_ENGINE||'/usr/games/stockfish';
 const budget=500000;
 const child=spawn(binary,[],{stdio:['pipe','pipe','inherit']});
