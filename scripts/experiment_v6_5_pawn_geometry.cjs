@@ -14,7 +14,7 @@ const helpers=`  const kpkDist=(a,b)=>d.max32(d.abs32(d.sub(d.and(a,d.i32(7)),d.
     d.set('sign',d.ifVal(d.i64_eqz(d.gget('wPawns')),T_I32,d.i32(-1),d.i32(1))),
     d.set('mirror',d.ifVal(d.lt(d.get('sign'),d.i32(0)),T_I32,d.i32(56),d.i32(0))),
     d.set('turn',d.eq(d.gget('side'),d.get('sign'))),
-    d.set('p',d.xor(d.wrap(d.ctz64(d.i64_or(d.gget('wPawns'),d.gget('bPawns')))),d.get('mirror'))),
+    d.set('p',d.xor(d.ctz64(d.i64_or(d.gget('wPawns'),d.gget('bPawns'))),d.get('mirror'))),
     d.set('ak',d.xor(d.ifVal(d.get('mirror'),T_I32,d.gget('bk'),d.gget('wk')),d.get('mirror'))),
     d.set('dk',d.xor(d.ifVal(d.get('mirror'),T_I32,d.gget('wk'),d.gget('bk')),d.get('mirror'))),
     d.set('f',d.and(d.get('p'),d.i32(7))),d.set('r',d.shru(d.get('p'),d.i32(3))),
