@@ -2,7 +2,7 @@ name: Stonefish FullWASM same-ply static context
 on:
   push:
     branches: ['experiment/v6.5-fullwasm']
-    paths: ['.github/workflows/v6_5_fullwasm_static_context.yml']
+    paths: ['.github/workflows/v6_5_fullwasm_static_context.yml','scripts/experiment_v6_5_fullwasm_static_context.cjs']
   workflow_dispatch:
 permissions:
   contents: read
