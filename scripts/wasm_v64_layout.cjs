@@ -13,9 +13,14 @@ const evalMiB = Number(process.env.STONEFISH_V64_EVAL_MIB || 1);
 if (![1,2,4,8].includes(evalMiB)) throw new Error('Unsupported v6.4 evaluation cache size: ' + evalMiB);
 const evalBytes = evalMiB * 1024 * 1024;
 const evalBase = evalMiB === 1 ? 0x120000 : Math.max(0x600000, ttBase + ttBytes);
-const MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
+const BASE_MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
+const neuralEnabled=process.env.STONEFISH_NEURAL_MODE==='probe';
+const MEM_PAGES=BASE_MEM_PAGES+(neuralEnabled?2:0);
 
 const M = {
+  neuralWeights: BASE_MEM_PAGES*65536,
+  neuralWhite: BASE_MEM_PAGES*65536+0x19000,
+  neuralBlack: BASE_MEM_PAGES*65536+0x19080,
   // IO & Root buffers
   board: 0x0000,         // i8[64]
   pieceCnt: 0x0040,      // i8[16]
@@ -179,7 +184,7 @@ const h = {
   ttBucketPtr: (bucket) => d.addNoWrap(d.i32(M.ttTable), d.shl(bucket, d.i32(5))),
 
   getBoard: (sq) => d.ld8s(d.addNoWrap(d.i32(M.board), sq), 0),
-  setBoard: (sq, v) => d.st8(d.addNoWrap(d.i32(M.board), sq), v, 0),
+  setBoard: (sq, v) => neuralEnabled ? d.call('neuralSetBoard',sq,v) : d.st8(d.addNoWrap(d.i32(M.board), sq), v, 0),
   getPCnt: (idx) => d.ld8s(d.addNoWrap(d.i32(M.pieceCnt), idx), 0),
   setPCnt: (idx, v) => d.st8(d.addNoWrap(d.i32(M.pieceCnt), idx), v, 0),
   incPCnt: (idx, delta) => d.st8(d.addNoWrap(d.i32(M.pieceCnt), idx), d.add(d.ld8s(d.addNoWrap(d.i32(M.pieceCnt), idx), 0), delta), 0),

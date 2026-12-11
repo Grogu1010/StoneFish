@@ -21,6 +21,7 @@ function buildV64WasmBytes(vectorPicker = true) {
   }
   const experiments = { correction: variant !== 'no-correction', singular: variant !== 'no-singular', space: variant !== 'no-space' };
   console.log('v6.4 build variant: ' + variant);
+  if(process.env.STONEFISH_NEURAL_MODE==='probe')require('./wasm_v65_neural.cjs').addNeuralFuncs(b);
   addMovegenFuncs(b);
   addEvalFuncs(b, experiments);
   addSearchFuncs(b, vectorPicker && variant !== 'scalar-picker', experiments);
@@ -255,6 +256,27 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     console.log('Picker differential parity: '+calls+' selections, exact move/score swaps including ties and signed extremes.');
   }
 
+  const neuralProbe=process.env.STONEFISH_NEURAL_MODE==='probe';
+  const nq=neuralProbe?require('./wasm_v65_neural.cjs').weights():null;
+  let neuralChecks=0;
+  function checkNeural(game,kernel){
+    if(!neuralProbe)return;
+    const aw=Int32Array.from(nq.slice(24576,24608)),ab=Int32Array.from(aw);
+    let mat=0,phase=0;
+    for(let sq=0;sq<64;sq++){
+      const p=game.boardState[sq];if(!p)continue;const kind=Math.abs(p)-1;
+      const w=((p>0?0:6)+kind)*64+sq,b=((p>0?6:0)+kind)*64+(sq^56);
+      for(let i=0;i<32;i++){aw[i]+=nq[w*32+i];ab[i]+=nq[b*32+i];}
+      mat+=Math.sign(p)*[100,320,330,500,900,0][kind];phase+=[0,1,1,2,4,0][kind];
+    }
+    const wa=new Int32Array(kernel.memory.buffer,M.neuralWhite,32),ba=new Int32Array(kernel.memory.buffer,M.neuralBlack,32);
+    for(let i=0;i<32;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
+    let mg=0,eg=0;phase=Math.min(24,phase);
+    for(let i=0;i<32;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[24608+i];eg+=d*nq[24640+i];}
+    const expected=game.side*(mat+Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536))+Math.trunc(nq[24672]*100/256);
+    if(kernel.neuralEvaluate()!==expected)throw Error('Neural output mismatch '+game.fen()+' '+kernel.neuralEvaluate()+' != '+expected);
+    neuralChecks++;
+  }
   let checkedMoves = 0;
   let checkedEvals = 0;
   const checkPositions = testFens.map(fen => new ctx.Chess(fen));
@@ -271,6 +293,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
   for (const game of checkPositions) {
     loadWasmPos(game, 1);
     const n = w.prepareSearch();
+    checkNeural(game,w);
     const rootMoves = new Int32Array(w.memory.buffer, M.rootMoveBuf, n);
     const legal = game.fastMoves();
     const checked = Number(game.in_check());
@@ -284,6 +307,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       if (!raw) throw new Error('Native root move missing from JS: ' + game.fen() + ' move=' + m);
       if (!w.makeMove(m, 0, checked)) throw new Error('Native root move rejected on replay');
       game._applyRaw(raw, false);
+      checkNeural(game,w);
       const expected = Number(game.in_check());
       const actual = w.givesCheckAfterMake(m);
       // Alternate which exact detector populates the child slot first.
@@ -312,6 +336,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       checkedEvals += 1;
       game._undoRaw();
       w.unmakeMove(m, 0);
+      checkNeural(game,w);
       if(w.cachedCheckState(0)!==checked)throw new Error('Cached parent check lost on unmake: '+game.fen());
       for(let i=0;i<rootState.length;i++) if(w.debugState(i)!==rootState[i]) throw new Error('Unmake state mismatch: '+game.fen()+' global='+i);
       const unmadeBoard = new Int8Array(w.memory.buffer,M.board,80);
@@ -319,6 +344,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       checkedMoves += 1;
     }
   }
+  if(neuralProbe)console.log('Native neural accumulator and output parity: '+neuralChecks+' independent board comparisons.');
   console.log('Check detector parity: ' + checkedMoves + ' legal moves, zero mismatches.');
   console.log('Incremental eval parity: ' + checkedEvals + ' legal child positions, zero mismatches.');
   if(comparison)console.log('Cross-kernel evaluation parity: '+checkedEvals+' positions, zero mismatches.');

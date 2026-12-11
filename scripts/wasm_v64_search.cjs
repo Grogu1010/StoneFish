@@ -1975,6 +1975,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
         ])
       )
     ]),
+    ...(process.env.STONEFISH_NEURAL_MODE==='probe'?[d.call('neuralRebuild')]:[]),
     d.get('totalPieces')
   ), true);
 
