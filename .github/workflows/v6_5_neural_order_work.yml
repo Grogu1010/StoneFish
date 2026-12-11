@@ -1,0 +1,59 @@
+name: Stonefish v6.5 neural ordering work labels
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_order_work.yml','benchmarks/v6_5_neural_order_work_labels.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  generate:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48785333744
+          name: neural-policy-data-${{ matrix.shard }}
+          github-token: ${{ github.token }}
+          path: teacher
+      - run: |
+          set -euo pipefail
+          node benchmarks/v6_5_neural_order_work_labels.cjs frozen/candidate.js trained/network.json teacher ${{ matrix.shard }} work/labels-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-order-work-${{ matrix.shard }}
+          path: work/
+  summarize:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: neural-order-work-*
+          path: work
+          merge-multiple: true
+      - run: |
+          node -e 'const fs=require("fs"),assert=require("assert/strict");const a=fs.readdirSync("work").filter(x=>/^labels-/.test(x)).map(x=>JSON.parse(fs.readFileSync("work/"+x)));assert.equal(a.length,8);for(const [name,shards] of [["train",a.filter(x=>x.shard<4)],["validation",a.filter(x=>x.shard>=4)]]){const rows=shards.flatMap(x=>x.rows),ok=rows.filter(x=>x.comparable);console.log(JSON.stringify({type:"summary",split:name,positions:rows.length,comparable:ok.length,guideWins:ok.filter(x=>x.logNodeRatio>0).length,guideLosses:ok.filter(x=>x.logNodeRatio<0).length,baselineNodes:ok.reduce((s,x)=>s+x.baseline.nodes,0),guideNodes:ok.reduce((s,x)=>s+x.guide.nodes,0),moveChanges:rows.filter(x=>x.baseline.move!==x.guide.move).length}));}'
