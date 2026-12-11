@@ -1,0 +1,64 @@
+name: Stonefish FullWASM same-ply static context
+on:
+  push:
+    branches: ['experiment/v6.5-fullwasm']
+    paths: ['.github/workflows/v6_5_fullwasm_static_context.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false acorn@8.15.0
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Preserve caller static evaluation context
+        run: node scripts/experiment_v6_5_fullwasm_static_context.cjs
+      - name: Native regression and FullWASM controller parity
+        run: |
+          set -o pipefail
+          WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm.cjs | tee static-context-positions.jsonl
+          cp fullwasm-artifacts/fullwasm.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fullwasm-static-context
+          path: |
+            fullwasm-artifacts/
+            static-context-positions.jsonl
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: fullwasm-static-context
+          path: fullwasm-download
+      - name: Natural play against released v6.4
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          cp fullwasm-download/fullwasm-artifacts/fullwasm.js models/v6_5.js
+          node benchmarks/v6_5.cjs --mode default --count 8 --shard ${{ matrix.shard }}/2 | tee static-context-games.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-static-context-games-${{ matrix.shard }}
+          path: static-context-games.jsonl
