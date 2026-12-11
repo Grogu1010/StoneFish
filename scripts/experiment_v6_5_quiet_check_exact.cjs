@@ -45,7 +45,7 @@ b=patch(b,"  for (const game of checkPositions) {",`  const devFixtures=require(
     if(!g.game_over())checkPositions.push(g);
   }
   for (const game of checkPositions) {`);
-b=patch(b,"      if (!w.makeMove(m, 0, checked))", "      const quiet=!(m&0x1f8000)&&!((m>>>21)&14);\n      const beforeFen=quiet?game.fen():null;\n      const quietHint=quiet?w.debugQuietCheck(m):null;\n      if (!w.makeMove(m, 0, checked))");
+b=patch(b,"      if (!w.makeMove(m, 0, checked))", "      const quiet=!(m&0x1f8000)&&!((m>>>21)&14)&&!game._isAttacked(game.kingSq[-game.side],game.side);\n      const beforeFen=quiet?game.fen():null;\n      const quietHint=quiet?w.debugQuietCheck(m):null;\n      if (!w.makeMove(m, 0, checked))");
 b=patch(b,"      const expected = Number(game.in_check());",`      const expected = Number(game.in_check());
       if(quiet){
         quietTotal++;
