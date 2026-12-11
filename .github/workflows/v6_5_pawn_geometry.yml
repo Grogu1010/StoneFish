@@ -1,0 +1,55 @@
+name: Stonefish v6.5 PawnGeometry false-advantage diagnostic
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_geometry.yml','scripts/experiment_v6_5_pawn_geometry.cjs','benchmarks/v6_5_pawn_geometry.cjs','tests/v6_5_pawn_geometry.test.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Reconstruct exact control and build pawn geometry
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p pawn-geometry
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  models/v6_5.js' | sha256sum -c -
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js pawn-geometry/control.js
+          node --test tests/v6_5_native.test.js
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node --check scripts/wasm_v64_eval.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node --test tests/v6_5_pawn_geometry.test.js
+          git diff --exit-code -- models/v6_4.js
+          cp models/v6_5.js pawn-geometry/candidate.js
+          sha256sum pawn-geometry/candidate.js | tee pawn-geometry/hash.txt
+      - name: Compare false confidence, winning-line preservation and draw moves
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_pawn_geometry.cjs pawn-geometry/control.js pawn-geometry/candidate.js | tee pawn-geometry/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-geometry-diagnostics
+          path: pawn-geometry/
