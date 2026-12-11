@@ -2,7 +2,7 @@
 // Select historical roots before a cycle completes, including disadvantaged
 // and balanced positions. Do not use the new model to choose fixtures.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
-const [dir,out]=process.argv.slice(2);const c=vm.createContext({});
+const [dir,out,run='48789780990']=process.argv.slice(2);const c=vm.createContext({});
 vm.runInContext(fs.readFileSync('StonefishChess.js','utf8')+'\n;globalThis.Chess=Chess;',c);
 const games=fs.readdirSync(dir).sort().flatMap(sub=>fs.readFileSync(path.join(dir,sub,'results.jsonl'),'utf8').split('\n').filter(l=>l.startsWith('{"type":"game"')).map(JSON.parse));assert.equal(games.length,16);
 const fixtures=[];
@@ -23,5 +23,5 @@ for(const g of games){
  }
 }
 assert.ok(fixtures.length>=12);
-fs.writeFileSync(out,JSON.stringify({sourceRun:48789780990,fixtures},null,2));
+fs.writeFileSync(out,JSON.stringify({sourceRun:Number(run),fixtures},null,2));
 console.log(JSON.stringify({type:'fixtures',count:fixtures.length,ahead:fixtures.filter(f=>f.kind==='ahead').length,behind:fixtures.filter(f=>f.kind==='behind').length,balanced:fixtures.filter(f=>f.kind==='balanced').length}));
