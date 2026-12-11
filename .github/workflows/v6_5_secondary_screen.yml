@@ -1,0 +1,70 @@
+name: Stonefish v6.5 disjoint secondary natural screen
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_secondary_screen.yml']
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: 'Screened artifact run ID'
+        required: true
+        default: '48645841482'
+      artifact_name:
+        description: 'Screened artifact name'
+        required: true
+        default: '2way-close-proof-age-2way-close-proof'
+      candidate_sha256:
+        description: 'Screened model SHA256'
+        required: true
+        default: '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.source_run || '48645841482' }}
+          name: ${{ inputs.artifact_name || '2way-close-proof-age-2way-close-proof' }}
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify exact candidate
+        env:
+          EXPECTED: ${{ inputs.candidate_sha256 || '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4' }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          if [[ -f screened/models/v6_5.js && ! -f screened/v6_5.js ]]; then
+            cp screened/models/v6_5.js models/v6_5.js
+          elif [[ -f screened/v6_5.js && ! -f screened/models/v6_5.js ]]; then
+            cp screened/v6_5.js models/v6_5.js
+          else
+            exit 1
+          fi
+          echo "$EXPECTED  models/v6_5.js" | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+      - name: Play two new development opening pairs
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -euo pipefail
+          read -r -a IDS <<< "$(node benchmarks/v6_5_secondary_ids.cjs ${{ matrix.shard }})"
+          test "${#IDS[@]}" -eq 4
+          node benchmarks/v6_5.cjs --mode default "${IDS[@]}" | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: secondary-games-${{ matrix.shard }}
+          path: results.jsonl
