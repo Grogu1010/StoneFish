@@ -109,9 +109,7 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v65" selected>Stonefish_v6.5 Dev Testunit (StaticContext)</option>
-                <option value="devcloseproof">Dev · CloseProof</option>
-                <option value="devpackedv4">Dev · Packed NeuralResidual V4</option>
+                <option value="v65" selected>Stonefish_v6.5 Dev Testunit</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -169,9 +167,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v65" selected>Stonefish_v6.5 Dev Testunit (StaticContext)</option>
-                <option value="devcloseproof">Dev · CloseProof</option>
-                <option value="devpackedv4">Dev · Packed NeuralResidual V4</option>
+                <option value="v65" selected>Stonefish_v6.5 Dev Testunit</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -192,10 +188,8 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
-                <option value="v65">Stonefish_v6.5 Dev Testunit (StaticContext)</option>
-                <option value="devcloseproof">Dev · CloseProof</option>
-                <option value="devpackedv4" selected>Dev · Packed NeuralResidual V4</option>
-                <option value="v64">Stonefish_v6.4</option>
+                <option value="v65">Stonefish_v6.5 Dev Testunit</option>
+                <option value="v64" selected>Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62">Stonefish_v6.2</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -213,7 +207,7 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.5 Dev Testunit vs Dev · Packed NeuralResidual V4</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.5 Dev Testunit vs Stonefish_v6.4</button>
           <p class="helper-text">Pick any two models to watch an automated exhibition match at 3 seconds per move.</p>
         </div>
 
@@ -227,7 +221,7 @@
     <section class="dev-notice" aria-label="Development status">
       <div class="dev-notice-copy">
         <strong>Current Dev Testunit: StaticContext</strong>
-        <p>Experimental, not the final v6.5 release. Choose any candidate in the board selectors; v6.4 remains the released flagship. Local tournament results are not the official release gate.</p>
+        <p>Experimental, not the final v6.5 release. The selectors expose only the current v6.5 Testunit alongside released engines; v6.4 remains the released flagship. Local tournament results are not the official release gate.</p>
       </div>
       <a href="https://github.com/Grogu1010/StoneFish/actions/runs/48772058004">Compare development benchmark results</a>
     </section>
@@ -262,10 +256,8 @@
           <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
           <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
           <label><input type="checkbox" name="test-model" value="v63" /> Stonefish_v6.3</label>
-          <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5 Dev Testunit (StaticContext)</label>
-          <label><input type="checkbox" name="test-model" value="devcloseproof" /> Dev · CloseProof</label>
-          <label><input type="checkbox" name="test-model" value="devpackedv4" checked /> Dev · Packed NeuralResidual V4</label>
-          <label><input type="checkbox" name="test-model" value="v64" /> Stonefish_v6.4</label>
+          <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5 Dev Testunit</label>
+          <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
         </div>
 
         <div class="test-controls">
@@ -330,8 +322,6 @@
   <script src="models/v6_3.js"></script>
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js"></script>
-  <script src="models/dev/closeproof.js"></script>
-  <script src="models/dev/packed-v4.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
