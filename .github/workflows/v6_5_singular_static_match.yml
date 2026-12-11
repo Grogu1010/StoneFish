@@ -1,0 +1,55 @@
+name: Stonefish v6.5 SingularStatic versus current StaticContext
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_singular_static_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48787898333
+          name: singular-ablation-static
+          github-token: ${{ github.token }}
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Natural default pairs against exact frozen development control
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_V65_CONTROL_NAME: StaticContext
+          STONEFISH_V65_CONTROL: control.js
+        run: |
+          set -euo pipefail
+          echo 'a130c223777e02859f8b99eefb9f78098cd4a998ed89d0756fdcb6f38c6a764c  candidate/candidate.js' | sha256sum -c -
+          cp candidate/candidate.js models/v6_5.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js control.js
+          node --check benchmarks/v6_5.cjs
+          node --check models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: singular-static-${{ matrix.shard }}
+          path: results.jsonl
