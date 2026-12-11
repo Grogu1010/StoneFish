@@ -33,7 +33,9 @@ const historic=[...oldRows,...oldRows2,...oldRows3,...oldRows4,...oldRows5,...ol
 const oldKeys=new Set(historic.flatMap(r=>[key(r),...(r.alternatives||[]).map(key)])),rows=[],seen=new Set();
 const previousKeys=new Set(oldRows7.flatMap(r=>[key(r),...(r.alternatives||[]).map(key)]));
 const previousGroups=new Set(oldRows7.map(r=>r.group));
-const previousValidationGroups=new Set(previous.filter(d=>d.shard>=4).flatMap(d=>d.rows.map(r=>r.group)));
+const previousValidationRows=previous.filter(d=>d.shard>=4).flatMap(d=>d.rows);
+const previousValidationGroups=new Set(previousValidationRows.map(r=>r.group));
+const previousValidationKeys=new Set(previousValidationRows.flatMap(r=>[key(r),...(r.alternatives||[]).map(key)]));
 const held=(prefix,r)=>createHash('sha256').update(prefix+'|'+r.group).digest()[0]%5===0;
 function add(r,split){
  const k=key(r);if(seen.has(k))return;seen.add(k);
@@ -50,10 +52,10 @@ const trainPairs=[],valPairs=[],trainChildren=[],childSeen=new Set();
 function collect(d,split,isPrevious=false){
  for(const r of d.rows){
   const k=key(r);
-  if(oldGroups.has(r.group)||oldKeys.has(k)||seen.has(k)||(!isPrevious&&(previousGroups.has(r.group)||previousKeys.has(k)))||(isPrevious&&previousValidationGroups.has(r.group))||(split==='validation'&&(trainingGroups.has(r.group)||trainingKeys.has(k))))continue;
+  if(oldGroups.has(r.group)||oldKeys.has(k)||seen.has(k)||(!isPrevious&&(previousGroups.has(r.group)||previousKeys.has(k)))||(isPrevious&&(previousValidationGroups.has(r.group)||previousValidationKeys.has(k)))||(split==='validation'&&(trainingGroups.has(r.group)||trainingKeys.has(k))))continue;
   add(r,split);
   if(split==='train'){trainingGroups.add(r.group);trainingKeys.add(k);}
-  const alternatives=(r.alternatives||[]).filter(a=>!oldKeys.has(key(a))&&(isPrevious||!previousKeys.has(key(a)))&&(split==='train'||!trainingKeys.has(key(a)))).map(a=>({...a,...features(a.fen),group:r.group}));
+  const alternatives=(r.alternatives||[]).filter(a=>!oldKeys.has(key(a))&&(isPrevious?!previousValidationKeys.has(key(a)):!previousKeys.has(key(a)))&&(split==='train'||!trainingKeys.has(key(a)))).map(a=>({...a,...features(a.fen),group:r.group}));
   if(split==='train')for(const a of alternatives){const k=key(a);trainingKeys.add(k);if(a.eligible&&!childSeen.has(k)){childSeen.add(k);trainChildren.push(a);}}
   for(let i=0;i<alternatives.length;i++)for(let j=i+1;j<alternatives.length;j++){
    const x=alternatives[i],y=alternatives[j];
