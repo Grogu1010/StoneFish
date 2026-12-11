@@ -3,6 +3,19 @@
 // available at root ordering, but leaf evaluation and lazy margins stay classical.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 function edit(file,fn){const p=path.join(__dirname,file);let s=fs.readFileSync(p,'utf8');const once=(a,b)=>{assert.equal(s.split(a).length,2,'anchor '+file+' '+a);s=s.replace(a,b);};fn(once);fs.writeFileSync(p,s);}
+if(process.argv[2]==='wrapper'){
+  const file=process.argv[3];assert.ok(file);let s=fs.readFileSync(file,'utf8');
+  function once(a,b){assert.equal(s.split(a).length,2,'wrapper anchor '+a);s=s.replace(a,b);}
+  once('      W.orderRootMoves(phase);',`      W.orderRootMoves(phase);
+      let rootGuideMs=0,rootGuideCount=0,rootGuideChanged=false;
+      if (adaptive && !rootInCheck && phase>6 && Math.abs(staticScore)<=1000) {
+        const t=performance.now(), guide=W.neuralOrderQuietRoot();
+        rootGuideCount=guide&65535;rootGuideChanged=!!(guide>>>16);rootGuideMs=performance.now()-t;
+      }`);
+  once('      const startTime = performance.now();','      const startTime = performance.now() - rootGuideMs;');
+  once('        sharpContext: sharp,','        sharpContext: sharp, rootGuideCount, rootGuideChanged, rootGuideMs,');
+  fs.writeFileSync(file,s);process.exit(0);
+}
 edit('wasm_v65_neural.cjs',once=>once("const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1';","const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1'||process.env.STONEFISH_NEURAL_ROOT_GUIDE==='1';"));
 edit('build_v6_4.cjs',once=>once("const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1';","const residual=process.env.STONEFISH_NEURAL_RESIDUAL==='1'||process.env.STONEFISH_NEURAL_ROOT_GUIDE==='1';"));
 edit('wasm_v64_search.cjs',once=>once("  // Return only a depth hint from a previous exact TT result whose move",`  // Reuse native legal root moves; only quiet slots can change order.
