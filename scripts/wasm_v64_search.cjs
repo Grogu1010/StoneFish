@@ -553,7 +553,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
   // 7. scoreQuietMoves(ply, count, contBase) -> posEnd | (anyNeg << 16)
   b.addFunc('scoreQuietMoves', [['ply', T_I32], ['count', T_I32], ['contBase', T_I32]], T_I32, [
     ['base', T_I32], ['sideIdx', T_I32], ['i', T_I32], ['j', T_I32], ['m', T_I32],
-    ['from', T_I32], ['to', T_I32], ['hv', T_I32], ['posEnd', T_I32], ['anyNeg', T_I32]
+    ['from', T_I32], ['to', T_I32], ['hv', T_I32], ['posEnd', T_I32], ['anyNeg', T_I32], ['lo', T_I32], ['hi', T_I32], ['mid', T_I32]
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('sideIdx', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(4096))),
@@ -576,6 +576,29 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           h.st32A(M.scoreBuf, d.add(d.get('base'), d.get('i')), h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('posEnd'))))
         ]),
         d.set('j', d.sub(d.get('posEnd'), d.i32(1))),
+        ...(process.env.STONEFISH_FULLWASM_BINARY_INSERT==='1' ? [
+          d.if_(andThen(d.ge(d.get('posEnd'),d.i32(12)),d.lt(h.ld32A(M.scoreBuf,d.add(d.get('base'),d.get('j'))),d.get('hv'))),[
+        // Binary search the upper insertion bound; equal scores retain their
+        // original order. Move exactly the same suffix in descending order.
+        d.set('lo',d.i32(0)),
+        d.set('hi',d.get('posEnd')),
+        d.while_(d.lt(d.get('lo'),d.get('hi')),
+          d.set('mid',d.shru(d.add(d.get('lo'),d.get('hi')),d.i32(1))),
+          d.if_(d.ge(h.ld32A(M.scoreBuf,d.add(d.get('base'),d.get('mid'))),d.get('hv')),
+            [d.set('lo',d.add(d.get('mid'),d.i32(1)))],
+            [d.set('hi',d.get('mid'))])
+        ),
+        d.while_(d.gt(d.get('j'),d.get('lo')),
+          d.st64(h.addr4(M.moveBuf,d.add(d.get('base'),d.get('j'))),d.ld64(h.addr4(M.moveBuf,d.add(d.get('base'),d.sub(d.get('j'),d.i32(1)))))),
+          d.st64(h.addr4(M.scoreBuf,d.add(d.get('base'),d.get('j'))),d.ld64(h.addr4(M.scoreBuf,d.add(d.get('base'),d.sub(d.get('j'),d.i32(1)))))),
+          d.set('j',d.sub(d.get('j'),d.i32(2)))
+        ),
+        d.if_(d.ge(d.get('j'),d.get('lo')),[
+          h.st32A(M.moveBuf,d.add(d.add(d.get('base'),d.get('j')),d.i32(1)),h.ld32A(M.moveBuf,d.add(d.get('base'),d.get('j')))),
+          h.st32A(M.scoreBuf,d.add(d.add(d.get('base'),d.get('j')),d.i32(1)),h.ld32A(M.scoreBuf,d.add(d.get('base'),d.get('j')))),
+          d.set('j',d.sub(d.get('j'),d.i32(1)))
+        ])
+          ],[
         d.while_(andThen(d.ge(d.get('j'), d.i32(1)), d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))), d.get('hv'))),
           d.st64(h.addr4(M.moveBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.moveBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
           d.st64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
@@ -585,7 +608,20 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('j')))),
           h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('j')))),
           d.set('j', d.sub(d.get('j'), d.i32(1)))
+        )
+          ])
+        ] : [
+        d.while_(andThen(d.ge(d.get('j'), d.i32(1)), d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))), d.get('hv'))),
+          d.st64(h.addr4(M.moveBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.moveBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
+          d.st64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.ld64(h.addr4(M.scoreBuf, d.add(d.get('base'), d.sub(d.get('j'), d.i32(1)))))),
+          d.set('j', d.sub(d.get('j'), d.i32(2)))
         ),
+        d.while_(d.ifVal(d.ge(d.get('j'), d.i32(0)), T_I32, d.lt(h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('j'))), d.get('hv')), d.i32(0)),
+          h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('j')))),
+          h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), h.ld32A(M.scoreBuf, d.add(d.get('base'), d.get('j')))),
+          d.set('j', d.sub(d.get('j'), d.i32(1)))
+        )
+        ]),
         h.st32A(M.moveBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), d.get('m')),
         h.st32A(M.scoreBuf, d.add(d.add(d.get('base'), d.get('j')), d.i32(1)), d.get('hv')),
         d.set('posEnd', d.add(d.get('posEnd'), d.i32(1)))

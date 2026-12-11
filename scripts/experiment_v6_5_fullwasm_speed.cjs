@@ -10,7 +10,7 @@ const {T_F64}=require('./wasm_dsl.cjs');
 const {addFullController,wrapModel}=require('./wasm_v65_full_controller.cjs');
 const source=read('models/v6_5.js');
 const variant=process.argv[2]||'fused-cache';
-if(!['fused-cache','packed-tables','both','packed-undo','branchless-eval'].includes(variant))throw Error('Unknown speed variant');
+if(!['fused-cache','packed-tables','both','packed-undo','branchless-eval','binary-insert'].includes(variant))throw Error('Unknown speed variant');
 function build(candidate){
  const full=true;
  Object.assign(process.env,{
@@ -18,7 +18,8 @@ function build(candidate){
   STONEFISH_V64_PACKED_PST:candidate&&['packed-tables','both'].includes(variant)?'1':'0',
   STONEFISH_V64_PACKED_PAWN:candidate&&['packed-tables','both'].includes(variant)?'1':'0',
   STONEFISH_FULLWASM_PACKED_UNDO:candidate&&variant==='packed-undo'?'1':'0',
-  STONEFISH_FULLWASM_BRANCHLESS_EVAL:candidate&&variant==='branchless-eval'?'1':'0'
+  STONEFISH_FULLWASM_BRANCHLESS_EVAL:candidate&&variant==='branchless-eval'?'1':'0',
+  STONEFISH_FULLWASM_BINARY_INSERT:candidate&&variant==='binary-insert'?'1':'0'
  });
  const b=new WasmModuleBuilder(MEM_PAGES);
  if(full)b.addImport('hostNow','env','now',[],T_F64);
