@@ -34,6 +34,6 @@ for(const warm of [false,true])for(let i=0;i<fixtures.length;i++){
  const row={type:'log-root-effort-replay',i,warm,gameId:f.gameId,recorded:f.played,control:out[0],candidate:out[1]};rows.push(row);console.log(JSON.stringify(row));
  for(let j=0;j<2;j++)refs[j].push({...f,kind:(warm?'warm':'cold')+'-'+(j?'candidate':'control'),played:out[j].move,selfScore:out[j].score,ms:out[j].ms,depth:out[j].depth});
 }
-for(let j=0;j<2;j++)fs.writeFileSync('benchmarks/phase-lazy-'+(j?'candidate':'control')+'.json',JSON.stringify({sourceRun,fixtures:refs[j]}));
+for(let j=0;j<2;j++)fs.writeFileSync('benchmarks/log-root-effort-'+(j?'candidate':'control')+'.json',JSON.stringify({sourceRun,fixtures:refs[j]}));
 const sum=(key)=>rows.reduce((s,r)=>s+r[key].ms,0);
 console.log(JSON.stringify({type:'summary',positions:rows.length,controlMs:sum('control'),candidateMs:sum('candidate'),speedup:sum('control')/sum('candidate'),moveAgreement:rows.filter(r=>r.control.move===r.candidate.move).length,note:'Selected natural-position replay, not a game or independent opening sample.'}));
