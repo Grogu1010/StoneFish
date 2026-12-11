@@ -12,18 +12,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 8482dd94c33c157731ab7702e3071023ae024081
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm install --no-save --package-lock=false acorn@8.15.0
       - run: sudo apt-get update -q && sudo apt-get install -y binaryen
-      - name: Restore exact original FullWASM source snapshot
-        run: git checkout 8482dd94c33c157731ab7702e3071023ae024081 -- scripts models
       - name: Identical kernel, controller parity and real default positions
         run: |
           set -o pipefail
           WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm.cjs | tee fullwasm-results.jsonl
           git diff --exit-code -- models/v6_4.js models/v6_5.js
+          echo 'f468d3bb3ba7c578761795bee2ffb4180b798c00708a32e0feea8f82475579d4  fullwasm-artifacts/fullwasm.js' | sha256sum -c -
+          echo '9a9814092ac5832f82e867768bac78b00ef1542e44c4ab4ecc0bc3cb72464833  models/v6_4.js' | sha256sum -c -
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -41,6 +43,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 8482dd94c33c157731ab7702e3071023ae024081
       - uses: actions/setup-node@v4
         with:
           node-version: 22
