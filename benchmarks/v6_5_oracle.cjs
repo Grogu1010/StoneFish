@@ -36,7 +36,8 @@ function parse(lines){
  const scores=lines.flatMap(line=>{
   const s=line.match(/\bscore (cp|mate) (-?\d+)(?: (lowerbound|upperbound))?/);
   const depth=line.match(/\bdepth (\d+)/),nodes=line.match(/\bnodes (\d+)/);
-  return s&&depth&&nodes?[{kind:s[1],value:Number(s[2]),bound:s[3]||null,depth:Number(depth[1]),nodes:Number(nodes[1])}]:[];
+  const pv=line.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+  return s&&depth&&nodes?[{kind:s[1],value:Number(s[2]),bound:s[3]||null,depth:Number(depth[1]),nodes:Number(nodes[1]),pvMove:pv?.[1]}]:[];
  });
  assert.ok(scores.length,'No reference score');
  const last=scores[scores.length-1];
@@ -45,7 +46,10 @@ function parse(lines){
  // Use the deepest completed exact estimate, not the last partial bound.
  // Report both depth and last bound so uncertainty remains visible.
  const selected=exact||last;
- return {move:best,...selected,lastDepth:last.depth,lastBound:last.bound,usedEarlierExact:!!exact&&exact!==last};
+ // The UCI bestmove can come from a newer unfinished iteration. Pair
+ // the completed score with the first move of that iteration's PV.
+ const {pvMove,...score}=selected;
+ return {move:pvMove||best,reportedMove:best,...score,lastDepth:last.depth,lastBound:last.bound,usedEarlierExact:!!exact&&exact!==last};
 }
 async function search(f,restricted){
  send('ucinewgame');send('setoption name Clear Hash');await ready();
