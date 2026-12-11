@@ -1,0 +1,61 @@
+name: Stonefish v6.5 PawnGuard secondary versus current StaticContext
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_guard_secondary.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          name: pawn-guard-transfer-models
+          github-token: ${{ github.token }}
+          path: candidate
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Natural default pairs against exact frozen development control
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_V65_CONTROL_NAME: StaticContext
+          STONEFISH_V65_CONTROL: control.js
+        run: |
+          set -euo pipefail
+          echo '0860d7d407648cb8ded86e0abe3254e15005fa4cb460ed8eceecee500d465875  candidate/candidate.js' | sha256sum -c -
+          cp candidate/candidate.js models/v6_5.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js control.js
+          node --check benchmarks/v6_5.cjs
+          node --check models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          case "${{ matrix.shard }}" in
+            0) IDS="3 4 53 54" ;;
+            1) IDS="17 18 67 68" ;;
+            2) IDS="33 34 83 84" ;;
+            3) IDS="45 46 97 98" ;;
+          esac
+          node benchmarks/v6_5.cjs --mode default $IDS | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-guard-secondary-${{ matrix.shard }}
+          path: results.jsonl
