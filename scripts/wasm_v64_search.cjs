@@ -851,7 +851,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
     ['ttHit', T_I32], ['w2', T_I32], ['fl2', T_I32],
     ['ttWord2', T_I32], ['ttStaticEval', T_I32], ['ttBestQ', T_I32], ['ttVal', T_I32], ['flag', T_I32],
     ['rawStandPat', T_I32], ['standPat', T_I32], ['corr', T_I32], ['lazyStandPatOnly', T_I32], ['usedLazy', T_I32], ['ownPieces', T_I64], ['evalHit', T_I32],
-    ['eIdx', T_I32], ['ePtr', T_I32], ['isNotMopup', T_I32], ['lazy', T_I32], ['lazyMargin', T_I32],
+    ['eIdx', T_I32], ['ePtr', T_I32], ['isNotMopup', T_I32], ['lazy', T_I32], ['lazyMargin', T_I32], ...(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?[['lazyLower',T_I32],['lazyUpper',T_I32],['residualCP',T_I32]]:[]),
     ['count', T_I32], ['base', T_I32], ['mPtr', T_I32], ['mEnd', T_I32], ['wPtr', T_I32], ['filtered', T_I32], ['deltaBase', T_I32],
     ['i', T_I32], ['m', T_I32], ['promo', T_I32], ['sc', T_I32],
     ['legalCount', T_I32], ['bestQScore', T_I32], ['bestQMove', T_I32], ['score', T_I32]
@@ -935,12 +935,28 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
           d.if_(d.ne(d.get('lazy'), d.i32(32767)), [
             d.set('lazy', d.add(d.get('lazy'), d.get('corr'))),
             d.set('lazyMargin', d.ifVal(d.le(d.gget('incPhase'), d.i32(6)), T_I32, d.i32(180), d.i32(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?400:250))),
-            d.if_(d.ge(d.sub(d.get('lazy'), d.get('lazyMargin')), d.get('beta')), [
-              d.ret(d.sub(d.get('lazy'), d.get('lazyMargin')))
+            ...(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?[
+              d.set('lazyLower',d.sub(d.get('lazy'),d.get('lazyMargin'))),
+              d.set('lazyUpper',d.add(d.get('lazy'),d.get('lazyMargin'))),
+              // Only infer when the ordinary margin could prune but the
+              // widened margin cannot. Correction may be zero if the full
+              // evaluation is outside the residual applicability region.
+              d.if_(d.and(d.gt(d.gget('incPhase'),d.i32(6)),
+                d.and(d.lt(d.get('lazyLower'),d.get('beta')),
+                  d.and(d.gt(d.get('lazyUpper'),d.get('alpha')),
+                    d.or(d.ge(d.sub(d.get('lazy'),d.i32(250)),d.get('beta')),
+                      d.and(d.lt(d.abs32(d.get('alpha')),d.i32(MATE_BOUND)),d.le(d.add(d.get('lazy'),d.i32(250)),d.get('alpha'))))))),[
+                d.set('residualCP',d.call('neuralEvaluate')),
+                d.set('lazyLower',d.add(d.sub(d.get('lazy'),d.i32(250)),d.min32(d.i32(0),d.get('residualCP')))),
+                d.set('lazyUpper',d.add(d.add(d.get('lazy'),d.i32(250)),d.max32(d.i32(0),d.get('residualCP'))))
+              ])
+            ]:[]),
+            d.if_(d.ge(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?d.get('lazyLower'):d.sub(d.get('lazy'), d.get('lazyMargin')), d.get('beta')), [
+              d.ret(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?d.get('lazyLower'):d.sub(d.get('lazy'), d.get('lazyMargin')))
             ]),
-            d.if_(d.and(d.le(d.add(d.get('lazy'), d.get('lazyMargin')), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))), [
-              d.if_(d.le(d.get('qDepth'), d.i32(0)), [d.ret(d.add(d.get('lazy'), d.get('lazyMargin')))]),
-              d.set('standPat', d.add(d.get('lazy'), d.get('lazyMargin'))),
+            d.if_(d.and(d.le(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?d.get('lazyUpper'):d.add(d.get('lazy'), d.get('lazyMargin')), d.get('alpha')), d.lt(d.abs32(d.get('alpha')), d.i32(MATE_BOUND))), [
+              d.if_(d.le(d.get('qDepth'), d.i32(0)), [d.ret(process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?d.get('lazyUpper'):d.add(d.get('lazy'), d.get('lazyMargin')))]),
+              d.set('standPat', process.env.STONEFISH_NEURAL_Q_INTERVAL==='1'?d.get('lazyUpper'):d.add(d.get('lazy'), d.get('lazyMargin'))),
               d.set('usedLazy', d.i32(1)),
               d.set('lazyStandPatOnly', d.i32(1))
             ])
