@@ -1,0 +1,40 @@
+name: Stonefish v6.5 Repetition contract direct draw choices
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_repetition_contract.yml','benchmarks/v6_5_repetition_contract.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: control
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48796634397
+          name: repetition-foresight-diagnostics
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: |
+          set -euo pipefail
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  control/candidate.js' | sha256sum -c -
+          echo 'c27cf1c99a7b5d85d38563316c183768caa3b548e621ec1b5716eecda89e7f01  candidate/candidate.js' | sha256sum -c -
+          node benchmarks/v6_5_repetition_contract.cjs control/candidate.js candidate/candidate.js | tee contract.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repetition-contract
+          path: contract.jsonl
