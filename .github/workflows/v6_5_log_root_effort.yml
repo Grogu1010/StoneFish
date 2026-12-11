@@ -1,0 +1,58 @@
+name: Stonefish v6.5 LogRootEffort on fresh StaticContext game positions
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_log_root_effort.yml','scripts/experiment_v6_5_log_root_effort.cjs','benchmarks/v6_5_log_root_effort_replay.cjs','benchmarks/v6_5_fresh_static_roots.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48781870192
+          pattern: static-store-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build exact StaticContext and logarithmic root rank
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p log-root-effort
+          cp models/v6_5.js log-root-effort/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js log-root-effort/control.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  log-root-effort/control.js' | sha256sum -c -
+          cp log-root-effort/original.js models/v6_5.js
+          node --check scripts/experiment_v6_5_log_root_effort.cjs
+          node scripts/experiment_v6_5_log_root_effort.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js log-root-effort/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare fresh ordinary and slow decision roots with full histories
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games log-root-effort/fixtures.json
+          node benchmarks/v6_5_log_root_effort_replay.cjs log-root-effort/control.js log-root-effort/candidate.js log-root-effort/fixtures.json | tee log-root-effort/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-control.json | tee log-root-effort/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-candidate.json | tee log-root-effort/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-root-effort-diagnostics
+          path: log-root-effort/
