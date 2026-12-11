@@ -1236,7 +1236,9 @@ function addEvalFuncs(b, experiments = {}) {
   ));
 
   // 11. evaluateMiss(entryPtr) -> i32 (returns pure static eval without corrHist)
-  b.addFunc('evaluateMiss', [['entryPtr', T_I32]], T_I32, [
+  const classicalPlan=process.env.STONEFISH_NEURAL_CLASSICAL_PLAN==='1';
+  if(classicalPlan&&process.env.STONEFISH_NEURAL_RESIDUAL!=='1')throw Error('Classical plan requires residual');
+  b.addFunc('evaluateMiss', [['entryPtr', T_I32],...(classicalPlan?[['classicalOnly',T_I32]]:[])], T_I32, [
     ['val', T_I32],
     ['mg', T_I32], ['eg', T_I32], ['phase', T_I32], ['wPhase', T_I32], ['bPhase', T_I32],
     ['wRaw', T_I32], ['bRaw', T_I32], ['wpc', T_I32], ['bpc', T_I32],
@@ -1445,7 +1447,7 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('tapered', d.add(d.mul(d.get('tapered'), d.gget('side')), d.i32(12))),
     d.set('val', d.add(d.get('tempo'), d.div(
       d.sub(d.get('tapered'), d.and(d.shr(d.get('tapered'), d.i32(31)), d.i32(23))), d.i32(24)))),
-    ...(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?[d.if_(d.and(d.gt(d.get('clampedPhase'),d.i32(6)),d.le(d.abs32(d.get('val')),d.i32(1200))),[d.set('val',d.add(d.get('val'),d.call('neuralEvaluate')))])]:[]),
+    ...(process.env.STONEFISH_NEURAL_RESIDUAL==='1'?[d.if_(classicalPlan?d.and(d.eqz(d.get('classicalOnly')),d.and(d.gt(d.get('clampedPhase'),d.i32(6)),d.le(d.abs32(d.get('val')),d.i32(1200)))):d.and(d.gt(d.get('clampedPhase'),d.i32(6)),d.le(d.abs32(d.get('val')),d.i32(1200))),[d.set('val',d.add(d.get('val'),d.call('neuralEvaluate')))])]:[]),
     d.if_(d.gget('evalCacheEnabled'), [
       d.st64(d.get('entryPtr'), d.gget('hash'), 0),
       d.st32(d.get('entryPtr'), d.get('val'), 8),
@@ -1481,8 +1483,10 @@ function addEvalFuncs(b, experiments = {}) {
         d.ret(d.ld32(d.get('entryPtr'), 8))
       ])
     ]),
-    d.call('evaluateMiss', d.get('entryPtr'))
+    d.call('evaluateMiss', d.get('entryPtr'),...(classicalPlan?[d.i32(0)]:[]))
   ), true);
+  // Root-only classical planning score: isolate its cache write from the real cache.
+  if(classicalPlan)b.addFunc('evaluateClassicalRoot',[],T_I32,[],()=>d.call('evaluateMiss',d.i32(M.neuralProbeSink+16),d.i32(1)),true);
 
   // 12. computeLazyEval() -> i32 (32767 means bail out to full evaluate())
   b.addFunc('computeLazyEval', [], T_I32, [

@@ -962,7 +962,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             ])
           ])
         ]),
-        d.if_(d.eqz(d.get('usedLazy')), [d.set('rawStandPat', d.call('evaluateMiss', d.get('ePtr')))])
+        d.if_(d.eqz(d.get('usedLazy')), [d.set('rawStandPat', d.call('evaluateMiss', d.get('ePtr'),...(process.env.STONEFISH_NEURAL_CLASSICAL_PLAN==='1'?[d.i32(0)]:[])))])
       ]),
       d.if_(d.eqz(d.get('usedLazy')), [
         d.set('standPat', rule50Value(d.ifVal(d.lt(d.abs32(d.get('rawStandPat')), d.i32(25000)),
@@ -1273,7 +1273,7 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
             ])
           ])
         ]),
-        d.if_(d.eqz(d.get('lazyFutility')), [d.set('rawStaticEval', d.call('evaluateMiss', d.get('ePtr')))])
+        d.if_(d.eqz(d.get('lazyFutility')), [d.set('rawStaticEval', d.call('evaluateMiss', d.get('ePtr'),...(process.env.STONEFISH_NEURAL_CLASSICAL_PLAN==='1'?[d.i32(0)]:[])))])
       ]),
 
       d.if_(d.eqz(d.get('lazyFutility')), [

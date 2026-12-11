@@ -149,6 +149,7 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
     w.clearEvalCache();
     loadWasmPos(game, 0);
     const ev = w.evaluate();
+    if(w.evaluateClassicalRoot){w.evaluateClassicalRoot();if(w.evaluate()!==ev)throw Error('Classical root probe polluted neural cache');}
     if (!Number.isFinite(ev) || Math.abs(ev) > 25000) {
       throw new Error(`Invalid eval ${ev} on ${fen}`);
     }
