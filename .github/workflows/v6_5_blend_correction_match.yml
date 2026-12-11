@@ -1,0 +1,74 @@
+name: Stonefish v6.5 BlendCorrection natural trial
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_blend_correction_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-blend-correction]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: blend-correction-diagnostics
+          run-id: 48699462717
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify exact tested BlendCorrection artifact
+        run: |
+          set -euo pipefail
+          echo '1f2582431f863307329999270a13210bf06940c65a02c4d0ddf7ca5fa2e9a960  screened/candidate.js' | sha256sum -c -
+          cp screened/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blend-correction-${{ matrix.variant }}
+          path: models/v6_5.js
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-blend-correction]
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: blend-correction-${{ matrix.variant }}
+          path: model-artifact
+      - run: |
+          cp model-artifact/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Natural default games without external search limits
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blend-correction-match-${{ matrix.variant }}-${{ matrix.shard }}
+          path: results.jsonl
