@@ -9,7 +9,7 @@ try{
   if(name==='Home'){assert.equal(await page.locator('#model-select').inputValue(),'v64');assert.equal(await page.locator('#model-select option[value=v65]').count(),0);assert.equal(await page.locator('#run-test').count(),0);assert.equal(await page.locator('#board button').count(),64);}
   if(name==='Settings'){assert.equal(await page.locator('.settings-standalone').count(),1);assert.equal(await page.locator('#board').count(),0);}
   if(name==='Dev'){assert.equal(await page.locator('#model-select').inputValue(),'v65');assert.equal(await page.locator('#board button').count(),64);for(const id of ['v65','devcloseproof','devpackedv4']){await page.locator('#model-select').selectOption(id);assert.equal(await page.locator('#model-select').inputValue(),id);}
-   await page.locator('#test-models input:checked').uncheck().catch(async()=>{for(const box of await page.locator('#test-models input:checked').all())await box.uncheck();});
+   for(const box of await page.locator('#test-models input').all())await box.setChecked(false);
    for(const id of ['v1','v2'])await page.locator('#test-models input[value='+id+']').check();
    await page.locator('#test-count').fill('2');await page.locator('#run-test').click();await page.locator('#test-results').getByText('Final — 2 / 2 total games').waitFor({timeout:120000});
   }

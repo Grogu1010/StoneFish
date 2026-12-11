@@ -2,7 +2,7 @@ name: Publish verified Dev Testunit and four-tab interface
 on:
   push:
     branches: ['feature/dev-testunit-tabs']
-    paths: ['.github/workflows/publish_dev_testunit_tabs.yml']
+    paths: ['.github/workflows/publish_dev_testunit_tabs.yml', 'tests/dev-tabs-smoke.cjs']
   workflow_dispatch:
 permissions:
   actions: read
