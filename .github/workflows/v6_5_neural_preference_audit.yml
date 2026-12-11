@@ -1,0 +1,59 @@
+name: Stonefish v6.5 neural move preference audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_preference_audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          github-token: ${{ github.token }}
+          pattern: neural-v4-data-*
+          path: fresh
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          github-token: ${{ github.token }}
+          name: 2way-close-proof-age-2way-close-proof
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          github-token: ${{ github.token }}
+          name: static-context-diagnostics
+          path: staticcontext
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48771170766
+          github-token: ${{ github.token }}
+          name: trained-residual-packed-diagnostics
+          path: packed
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Audit quiet-child preference accuracy
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  frozen/models/v6_5.js' | sha256sum -c -
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  staticcontext/candidate.js' | sha256sum -c -
+          echo 'eb2e1237f43c930f2125eb42ec2e22a1a3141c65d1532c4ba4793255af9c9ddc  packed/variant-1.js' | sha256sum -c -
+          node benchmarks/v6_5_neural_preference_audit.cjs fresh frozen/models/v6_5.js staticcontext/candidate.js packed/variant-1.js preferences.json | tee audit.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-preference-audit
+          path: |
+            audit.jsonl
+            preferences.json
