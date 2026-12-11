@@ -1,0 +1,71 @@
+name: Stonefish v6.5 HistoryContext near-draw TT bounds
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_history_context.yml','scripts/experiment_v6_5_history_context.cjs','benchmarks/v6_5_history_context_parity.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          pattern: pawn-guard-transfer-games-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Verify exact control and history-dependent TT bounds
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p history-context
+          cp models/v6_5.js history-context/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  models/v6_5.js' | sha256sum -c -
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js history-context/control.js
+          cp history-context/original.js models/v6_5.js
+          node scripts/experiment_v6_5_history_context.cjs
+          node --check scripts/wasm_v64_search.cjs
+          node --check scripts/wasm_v64_movegen.cjs
+          node --check scripts/wasm_v64_layout.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_history_context.cjs wrapper models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          cp models/v6_5.js history-context/candidate.js
+          sha256sum history-context/candidate.js | tee history-context/hash.txt
+          node benchmarks/v6_5_history_context_parity.cjs history-context/candidate.js | tee history-context/parity.jsonl
+          node benchmarks/v6_5_repetition_contract.cjs history-context/control.js history-context/candidate.js | tee history-context/contract.jsonl
+      - name: Compare historical cycle-risk decisions while ahead and behind
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_repetition_foresight_fixtures.cjs fresh-games history-context/fixtures.json
+          node benchmarks/v6_5_repetition_foresight_replay.cjs history-context/control.js history-context/candidate.js history-context/fixtures.json | tee history-context/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./repetition-foresight-control.json | tee history-context/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./repetition-foresight-candidate.json | tee history-context/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: history-context-diagnostics
+          path: history-context/
