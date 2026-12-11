@@ -1,0 +1,47 @@
+name: Stonefish v6.5 pawn-only guard replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_guard.yml', 'scripts/experiment_v6_5_pawn_guard.cjs', 'benchmarks/v6_5_pawn_guard_replay.cjs','benchmarks/v6_5_pawn_guard_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build matched native control and guarded pawn search
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p pawn-guard
+          cp models/v6_5.js pawn-guard/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js pawn-guard/control.js
+          cp pawn-guard/original.js models/v6_5.js
+          node scripts/experiment_v6_5_pawn_guard.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js pawn-guard/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare natural pawn-ending decisions and independent reference estimates
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_pawn_guard_replay.cjs pawn-guard/control.js pawn-guard/candidate.js | tee pawn-guard/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./pawn-guard-control.json | tee pawn-guard/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./pawn-guard-candidate.json | tee pawn-guard/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-guard-diagnostics
+          path: pawn-guard/
