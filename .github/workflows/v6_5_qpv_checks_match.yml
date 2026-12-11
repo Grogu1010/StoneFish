@@ -1,0 +1,74 @@
+name: Stonefish v6.5 QPVChecks natural trial
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_qpv_checks_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-qpv-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: qpv-checks-diagnostics
+          run-id: 48694510537
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify exact tested QPVChecks artifact
+        run: |
+          set -euo pipefail
+          echo '0c1ff39d2e986231c5740bb65e70d59b48a3c61d14d740c6e3c5943ea9fa3c8f  screened/candidate.js' | sha256sum -c -
+          cp screened/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qpv-checks-${{ matrix.variant }}
+          path: models/v6_5.js
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-qpv-checks]
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: qpv-checks-${{ matrix.variant }}
+          path: model-artifact
+      - run: |
+          cp model-artifact/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Natural default games without external search limits
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qpv-checks-match-${{ matrix.variant }}-${{ matrix.shard }}
+          path: results.jsonl
