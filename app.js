@@ -66,8 +66,6 @@ const models = {
 
 function ensureLatestModelsRegistered() {
   if (isDevPage && !models.v65) models.v65 = { name: "Stonefish_v6.5 Dev Testunit", trait: "StaticContext · experimental", subtitle: "Current development Testunit with corrected same-ply static-evaluation context. Not final-validated.", logic: ["Live WebAssembly search", "Preserve static context during verification", "Verify stable close positions against every legal rival"], getMove: resolveModelMove("getStonefishV65Move") };
-  if (isDevPage && !models.devcloseproof) models.devcloseproof = {name:"Dev · CloseProof",trait:"Frozen classical candidate",subtitle:"Original screened CloseProof development reference.",logic:["Adaptive all-rival verification","Two-way evaluation cache"],getMove:(g,o)=>globalThis.StonefishDevCloseProof.getStonefishV65Move(g,o)};
-  if (isDevPage && !models.devpackedv4) models.devpackedv4 = {name:"Dev · Packed NeuralResidual V4",trait:"Trained neural candidate",subtitle:"16-channel learned residual with lossless packed SIMD inference.",logic:["Classical evaluation plus learned correction","Packed SIMD inference","Adaptive search"],getMove:(g,o)=>globalThis.StonefishDevPackedV4.getStonefishV65Move(g,o)};
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
@@ -1828,7 +1826,7 @@ if (sfSelectFlagships) {
   sfSelectFlagships.addEventListener('click', () => {
     if (testing) return;
     document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => {
-      box.checked = ['v63', 'v64', 'v65', 'devcloseproof', 'devpackedv4'].includes(box.value);
+      box.checked = ['v63', 'v64', 'v65'].includes(box.value);
     });
   });
 }
