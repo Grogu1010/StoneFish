@@ -24,8 +24,8 @@ const commonFiles = [
   'models/v6_5.js'
 ];
 
-function readBundle() {
-  return commonFiles.map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n\n');
+function readBundle(candidateFile = path.join(root,'models/v6_5.js')) {
+  return commonFiles.map(file => fs.readFileSync(file==='models/v6_5.js'?candidateFile:path.join(root,file), 'utf8')).join('\n\n');
 }
 
 function loadContext(source) {
@@ -58,8 +58,8 @@ function measure(game, getMove, stats) {
   return { move, ms: elapsed, depth: s.depth || 0, fullRootDepth: s.fullRootDepth ?? s.depth ?? 0, nodes: s.nodes || 0, evalHits: s.evalCacheHits || 0, evalMisses: s.evalCacheMisses || 0, ttEvalHits:s.ttEvalHits || 0, stats:s };
 }
 
-function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, handicap, nodes }, source) {
-  const v64Ctx = loadContext(source);
+function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, handicap, nodes }, source, controlSource = null) {
+  const v64Ctx = loadContext(controlSource || source);
   const v65Ctx = loadContext(source);
   const game = opening(v64Ctx, line);
 
@@ -78,7 +78,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
     const isV65 = game.side === v65Side;
     const res = isV65
       ? measure(game, g => v65Ctx.getStonefishV65Move(g), () => v65Ctx.SF65_LAST_SEARCH)
-      : measure(game, g => v64Ctx.getStonefishV64Move(g), () => v64Ctx.SF64_LAST_SEARCH);
+      : controlSource ? measure(game, g => v64Ctx.getStonefishV65Move(g), () => v64Ctx.SF65_LAST_SEARCH) : measure(game, g => v64Ctx.getStonefishV64Move(g), () => v64Ctx.SF64_LAST_SEARCH);
 
     if (isV65) {
       times.v65.push(res.ms);
@@ -101,6 +101,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   const termination=outcome!=='draw'?'checkmate':game.halfmove>=100?'fifty-move':game._insufficientMaterial()?'insufficient-material':(game.positionCounts.get(game.fastPositionKey())||0)>=3?'repetition':'stalemate';
   return {
     type: 'game',
+    baseline:controlSource?'CloseProof':'v6.4',
     termination,finalFen:game.fen(),trace,
     id,
     opening: line,
@@ -216,7 +217,10 @@ async function run() {
     else if (!Number.isNaN(Number(args[i]))) ids.push(Number(args[i]));
   }
 
+  const controlFile = process.env.STONEFISH_CLOSEPROOF_CONTROL || null;
   const source = readBundle();
+  const controlSource = controlFile ? readBundle(path.resolve(controlFile)) : null;
+  if(controlSource)assert.ok(mode==='default'&&process.env.STONEFISH_OPENING_SPLIT==='development','CloseProof comparisons are development-only natural games');
   assert.ok(['default','fixed-depth-speed'].includes(mode), 'v6.5 matches must use natural default play; artificial clocks and node/depth handicaps are retired');
   if(mode==='default') assert.ok(!args.some(arg=>['--time','--depth','--nodes','--handicap'].includes(arg)), 'Default matches cannot override engine search budgets');
   assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
@@ -257,9 +261,10 @@ async function run() {
   assert.ok(suite.length > 0, 'No games selected');
   const sha256 = x=>createHash('sha256').update(x).digest('hex');
   const candidateHash=sha256(fs.readFileSync(path.join(root,'models/v6_5.js')));
-  const baselineHash=sha256(fs.readFileSync(path.join(root,'models/v6_4.js')));
+  const baselineHash=sha256(fs.readFileSync(controlFile?path.resolve(controlFile):path.join(root,'models/v6_4.js')));
+  if(controlFile){assert.equal(baselineHash,'9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4','Wrong frozen CloseProof control');assert.notEqual(candidateHash,baselineHash,'Candidate and control identical');}
   const bundleHash=sha256(source);
-  console.log(JSON.stringify({type:'suite', candidateHash, baselineHash, bundleHash, bookHash:split==='holdout'?holdoutBookHash:null, split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
+  console.log(JSON.stringify({type:'suite', baseline:controlFile?'CloseProof':'v6.4', candidateHash, baselineHash, bundleHash, controlBundleHash:controlSource?sha256(controlSource):null, bookHash:split==='holdout'?holdoutBookHash:null, split, mode, timeMs:mode==='equal-time'||mode==='handicap'?timeMs:null, handicap:mode==='handicap'?handicap:null, nodes:mode==='equal-nodes'?nodes:null, games:suite.length, ids:suite.map(g=>g.id), distinctOpenings:new Set(suite.map(g=>g.opening)).size}));
 
   const workers = Math.min(suite.length, Number(process.env.STONEFISH_WORKERS ?? 1));
   assert.ok(Number.isInteger(workers) && workers > 0, 'Invalid worker count');
@@ -267,7 +272,7 @@ async function run() {
   let next = 0;
 
   await Promise.all(Array.from({ length: workers }, () => new Promise((resolve, reject) => {
-    const worker = new Worker(__filename, { workerData: { source, mode, timeMs, depth, handicap, nodes } });
+    const worker = new Worker(__filename, { workerData: { source, controlSource, mode, timeMs, depth, handicap, nodes } });
     function startNext() {
       if (next < suite.length) worker.postMessage(suite[next++]);
       else worker.terminate().then(resolve, reject);
@@ -283,7 +288,7 @@ async function run() {
     startNext();
   })));
 
-  console.log(JSON.stringify(summarize(results, mode, handicap, nodes)));
+  console.log(JSON.stringify({...summarize(results, mode, handicap, nodes),baseline:controlFile?'CloseProof':'v6.4',candidateHash,baselineHash,metricNote:controlFile?'Legacy v64-prefixed fields refer to CloseProof control, not release v6.4.':undefined}));
 }
 
 function summarize(results, mode = 'default', handicap = null, nodes = null) {
@@ -359,6 +364,6 @@ if (isMainThread && require.main === module) {
   });
 } else if (!isMainThread) {
   parentPort.on('message', game => {
-    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap, nodes: workerData.nodes }, workerData.source));
+    parentPort.postMessage(playMatch({ ...game, mode: workerData.mode, timeMs: workerData.timeMs, depth: workerData.depth, handicap: workerData.handicap, nodes: workerData.nodes }, workerData.source, workerData.controlSource));
   });
 }
