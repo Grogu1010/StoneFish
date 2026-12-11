@@ -2,7 +2,7 @@
 // Select roots from newly completed natural games. Never select by new
 // candidate scores or Stockfish results. Both colors and both engines.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const [dir,out]=process.argv.slice(2);assert.ok(dir&&out);
+const [dir,out,run='48781870192']=process.argv.slice(2);assert.ok(dir&&out);
 const games=fs.readdirSync(dir).sort().flatMap(sub=>fs.readFileSync(path.join(dir,sub,'results.jsonl'),'utf8').split('\n').filter(l=>l.startsWith('{"type":"game"')).map(JSON.parse));
 assert.equal(games.length,16);assert.equal(new Set(games.map(g=>g.id)).size,16);
 const fixtures=[];
@@ -17,5 +17,5 @@ for(const g of games.sort((a,b)=>a.id-b.id)){
   fixtures.push({gameId:g.id,outcome:g.outcome,kind,opening:g.opening,moves:g.trace.slice(0,i).map(x=>x.move).join(' '),played:t.move,selfScore:t.score,ms:t.ms,depth:t.fullRootDepth});
  }
 }
-assert.ok(fixtures.length>=20);fs.writeFileSync(out,JSON.stringify({sourceRun:48781870192,fixtures},null,2));
+assert.ok(fixtures.length>=20);fs.writeFileSync(out,JSON.stringify({sourceRun:Number(run),fixtures},null,2));
 console.log(JSON.stringify({type:'fixtures',count:fixtures.length,ordinary:fixtures.filter(f=>f.kind==='ordinary').length,slow:fixtures.filter(f=>f.kind==='slow').length}));
