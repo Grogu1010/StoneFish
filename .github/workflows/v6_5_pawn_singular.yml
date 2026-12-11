@@ -1,0 +1,92 @@
+name: Stonefish v6.5 PawnSingular paired transfer and draw conversion
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_singular.yml','scripts/experiment_v6_5_pawn_singular.cjs','benchmarks/v6_5_pawn_guard_conversion.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  conversion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          pattern: pawn-guard-transfer-games-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - run: |
+          set -euo pipefail
+          mkdir -p conversion
+          node benchmarks/v6_5_pawn_guard_conversion.cjs fresh-games benchmarks/pawn-guard-conversion.json
+          cp benchmarks/pawn-guard-conversion.json conversion/fixtures.json
+          node benchmarks/v6_5_oracle.cjs ./pawn-guard-conversion.json | tee conversion/reference.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-guard-conversion
+          path: conversion/
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          name: pawn-guard-transfer-models
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          pattern: pawn-guard-transfer-games-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Reproduce exact PawnGuard then compose SingularStatic
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p pawn-singular
+          cp models/v6_5.js pawn-singular/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_guard.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          echo '0860d7d407648cb8ded86e0abe3254e15005fa4cb460ed8eceecee500d465875  models/v6_5.js' | sha256sum -c -
+          echo '0860d7d407648cb8ded86e0abe3254e15005fa4cb460ed8eceecee500d465875  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js pawn-singular/control.js
+          cp pawn-singular/original.js models/v6_5.js
+          node scripts/experiment_v6_5_pawn_singular.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          cp models/v6_5.js pawn-singular/candidate.js
+          sha256sum pawn-singular/candidate.js | tee pawn-singular/hash.txt
+      - name: Compare cold and warmed actual development decisions
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games pawn-singular/fixtures.json 48789780990
+          node benchmarks/v6_5_log_root_effort_replay.cjs pawn-singular/control.js pawn-singular/candidate.js pawn-singular/fixtures.json | tee pawn-singular/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-control.json | tee pawn-singular/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./log-root-effort-candidate.json | tee pawn-singular/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-singular-diagnostics
+          path: pawn-singular/
