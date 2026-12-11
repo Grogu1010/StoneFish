@@ -36,6 +36,7 @@ function longCyclePressure(board,side,from,to,targets){
  }
  return pressure;
 }
+if(require.main!==module){module.exports={longCycleTargets,longCyclePressure};}else{
 if(process.argv[2]==='test'){
  const vm=require('node:vm'),c=vm.createContext({});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'../StonefishChess.js'),'utf8')+'\n;globalThis.Chess=Chess;',c);
@@ -65,3 +66,5 @@ once('cycleRiskCount=risk.count;','cycleLongThreats=risk.longerThreats;cycleRisk
 once('cycleRiskMax, cycleRiskMs,','cycleRiskMax, cycleRiskMs, cycleLongThreats,');
 fs.writeFileSync(file,s);
 console.log('Long-cycle prior attached to existing advantage-only native root utility.');
+
+}
