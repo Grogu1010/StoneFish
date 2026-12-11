@@ -5,12 +5,12 @@
 const fs=require('node:fs'),path=require('node:path');
 function repetitionRisk(game,raw){
  if(!raw)return true;
- // A pawn move or capture cannot return to the current reversible epoch.
- if(raw.piece===1||raw.captured||raw.promotion)return false;
  game._applyRaw(raw,true);
  try{
   if((game.positionCounts.get(game.fastPositionKey())||0)>=3&&!game.in_checkmate())return true;
   if(game.game_over())return !game.in_checkmate();
+  // Irreversible moves cannot recreate a position from the prior epoch.
+  if(raw.piece===1||raw.captured||raw.promotion)return false;
   for(const reply of game.fastMoves()){
    if(reply.piece===1||reply.captured||reply.promotion)continue;
    game._applyRaw(reply,true);
