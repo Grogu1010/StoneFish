@@ -12,6 +12,7 @@ permissions:
   actions: read
 jobs:
   match:
+    if: ${{ false }}
     strategy:
       fail-fast: false
       matrix:
