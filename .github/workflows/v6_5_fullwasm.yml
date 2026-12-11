@@ -1,0 +1,57 @@
+name: Stonefish 6.5 FullWASM architecture experiment
+on:
+  push:
+    branches: ['experiment/v6.5-fullwasm']
+    paths: ['scripts/wasm_v65_full_controller.cjs','scripts/wasm_dsl.cjs','scripts/experiment_v6_5_fullwasm.cjs','.github/workflows/v6_5_fullwasm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false acorn@8.15.0
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Identical kernel, controller parity and real default positions
+        run: |
+          set -o pipefail
+          WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm.cjs | tee fullwasm-results.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-architecture
+          path: |
+            fullwasm-artifacts/
+            fullwasm-results.jsonl
+  match:
+    needs: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: fullwasm-architecture
+          path: fullwasm-download
+      - name: Genuine default play against unchanged v6.4
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          cp fullwasm-download/fullwasm-artifacts/fullwasm.js models/v6_5.js
+          node benchmarks/v6_5.cjs --mode default --count 4 | tee fullwasm-games.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-games
+          path: fullwasm-games.jsonl

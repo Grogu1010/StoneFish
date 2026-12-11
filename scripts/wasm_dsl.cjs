@@ -73,6 +73,7 @@ class WasmModuleBuilder {
     this.memPages = memPages;
     this.globals = []; // { name, type, mutable, init }
     this.globalMap = new Map();
+    this.imports = [];
     this.funcs = []; // { name, params: [[name, type]], locals: [[name, type]], retType, bodyFn, exported, inline }
     this.funcMap = new Map();
     this.startFuncName = null;
@@ -86,9 +87,15 @@ class WasmModuleBuilder {
     this.globalMap.set(name, { idx, type, mutable });
   }
 
+  addImport(name, module, field, params, retType) {
+    if (this.funcs.length || this.funcMap.has(name)) throw Error('Imports must precede functions');
+    const f = {name, module, field, params, retType, idx: this.imports.length, inline:false};
+    this.imports.push(f); this.funcMap.set(name,f);
+  }
+
   addFunc(name, params, retType, locals, bodyFn, exported = false, opts = null) {
     if (this.funcMap.has(name)) throw new Error(`Duplicate func ${name}`);
-    const idx = this.funcs.length;
+    const idx = this.imports.length + this.funcs.length;
     const inline = !!(opts && opts.inline);
     const f = { name, idx, params, locals, retType, bodyFn, exported, inline, _cachedAst: null };
     this.funcs.push(f);
@@ -107,7 +114,7 @@ class WasmModuleBuilder {
     // Build type signatures (deduplicated)
     const types = [];
     const typeKeyMap = new Map();
-    for (const f of this.funcs) {
+    for (const f of [...this.imports,...this.funcs]) {
       const pTypes = f.params.map(p => p[1]);
       const rTypes = f.retType === T_VOID ? [] : [f.retType];
       const key = `${pTypes.join(',')}=>${rTypes.join(',')}`;
@@ -123,6 +130,7 @@ class WasmModuleBuilder {
       typePayload.push(0x60, ...lebU(t.pTypes.length), ...t.pTypes, ...lebU(t.rTypes.length), ...t.rTypes);
     }
 
+    const importPayload = [...lebU(this.imports.length), ...this.imports.flatMap(f => [...strBytes(f.module),...strBytes(f.field),0,...lebU(f.typeIdx)])];
     const funcPayload = [...lebU(this.funcs.length), ...this.funcs.flatMap(f => lebU(f.typeIdx))];
     const memPayload = [1, 0x00, ...lebU(this.memPages)];
 
@@ -173,6 +181,7 @@ class WasmModuleBuilder {
       0x00, 0x61, 0x73, 0x6d,
       0x01, 0x00, 0x00, 0x00,
       ...section(1, typePayload),
+      ...(this.imports.length ? section(2, importPayload) : []),
       ...section(3, funcPayload),
       ...section(5, memPayload),
       ...section(6, globalPayload),
