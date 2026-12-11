@@ -1,0 +1,34 @@
+name: Stonefish v6.5 root decision trajectory diagnostics
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_root_trajectory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: 2way-close-proof-age-2way-close-proof
+          run-id: 48645841482
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Replay actual slow positions with proof diagnostics
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          node benchmarks/v6_5_root_trajectory.cjs screened/models/v6_5.js | tee root-trajectory.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: root-trajectory
+          path: root-trajectory.jsonl
