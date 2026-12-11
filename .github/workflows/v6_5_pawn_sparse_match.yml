@@ -1,0 +1,67 @@
+name: Stonefish v6.5 PawnGuard plus sparse stalemate secondary trial
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_sparse_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Build isolated guard without diagnostic exports
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/experiment_v6_5_pawn_guard.cjs
+          node scripts/experiment_v6_5_sparse_stalemate.cjs production
+          node --check scripts/wasm_v64_search.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawn-sparse-production
+          path: models/v6_5.js
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawn-sparse-production
+          path: candidate
+      - run: |
+          cp candidate/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Natural games without external search limits
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -euo pipefail
+          read -r -a IDS <<< "$(node benchmarks/v6_5_secondary_ids.cjs ${{ matrix.shard }})"
+          test "${#IDS[@]}" -eq 4
+          node benchmarks/v6_5.cjs --mode default "${IDS[@]}" | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-sparse-match-${{ matrix.shard }}
+          path: results.jsonl
