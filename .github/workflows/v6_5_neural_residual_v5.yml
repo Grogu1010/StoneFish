@@ -1,0 +1,107 @@
+name: Stonefish v6.5 NeuralResidual v5 deployment-aware training
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_residual_v5.yml','benchmarks/v6_5_generate_neural_v5.cjs','benchmarks/v6_5_train_neural_v5.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  generate:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: screened
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Generate independent absolute-score trajectories
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          mkdir -p teacher
+          node benchmarks/v6_5_generate_neural_v5.cjs ${{ matrix.shard }} 32 screened/models/v6_5.js teacher/teacher-${{ matrix.shard }}.json | tee teacher/generation-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-v5-data-${{ matrix.shard }}
+          path: teacher/
+  train:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: neural-v5-data-*
+          path: teacher
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48763629961
+          github-token: ${{ github.token }}
+          pattern: neural-data-*
+          path: prior
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48765068970
+          github-token: ${{ github.token }}
+          pattern: neural-v2-data-*
+          path: prior2
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48768169005
+          github-token: ${{ github.token }}
+          pattern: neural-v3-data-*
+          path: prior3
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          github-token: ${{ github.token }}
+          pattern: neural-v4-data-*
+          path: prior4
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48773212328
+          github-token: ${{ github.token }}
+          pattern: selective-fresh-data-*
+          path: prior5
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          github-token: ${{ github.token }}
+          name: neural-v4-diagnostics
+          path: parent
+      - name: Train residual once and validate on fresh opening groups
+        run: |
+          set -euo pipefail
+          node --check benchmarks/v6_5_train_neural_v5.cjs
+          mkdir -p trained
+          echo '94fae5b0be3caed34bf93d56656c5cd8e743e6b610afcb6062b40e75f6966546  parent/network.json' | sha256sum -c -
+          node benchmarks/v6_5_train_neural_v5.cjs teacher trained prior prior2 prior3 prior4 prior5 parent/network.json | tee trained/results.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-v5-diagnostics
+          path: trained/
