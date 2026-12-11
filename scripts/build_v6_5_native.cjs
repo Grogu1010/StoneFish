@@ -76,4 +76,6 @@ const encoded=Buffer.from(bytes).toString('base64');
 fs.writeFileSync(model,original.replace(marker,(_,a,b)=>a+encoded+b));
 const policyVariant={'age-2way-proof':'early-proof','age-2way-close-proof':'close-proof','age-2way-close-qdraw':'close-proof','age-2way-close-pv-reuse':'close-proof','age-2way-close-qfailsoft':'close-proof'}[variant];
 if(policyVariant)require('node:child_process').execFileSync(process.execPath,[path.join(__dirname,'build_v6_5_policy.cjs'),policyVariant],{stdio:'inherit'});
-console.log(JSON.stringify({variant,bytes:bytes.length}));
+const crypto=require('node:crypto');
+const effectiveFlags=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^STONEFISH_V6[45]_/.test(k)).sort(([a],[b])=>a.localeCompare(b)));
+console.log(JSON.stringify({variant,bytes:bytes.length,kernelSha256:crypto.createHash('sha256').update(bytes).digest('hex'),modelSha256:crypto.createHash('sha256').update(fs.readFileSync(model)).digest('hex'),effectiveFlags}));
