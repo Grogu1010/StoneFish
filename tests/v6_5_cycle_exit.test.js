@@ -37,7 +37,7 @@ test('a strong score alone cannot justify repeating or accepting a weaker altern
   assert.equal(review(250,()=>250).risk,3);
   assert.equal(review(12,()=>250),null);
 });
-test('a guaranteed draw reply caps even an optimistic score, with two independent depth checks', () => {
+test('a guaranteed draw reply caps even an optimistic score, with checks at two consecutive depths', () => {
   for (const n of [6,7]) {
     const {review} = setup(n);
     const depths = [];
