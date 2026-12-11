@@ -1235,6 +1235,9 @@ function addEvalFuncs(b, experiments = {}) {
     )))
   ));
 
+  const pawnEndgameEnabled = process.env.STONEFISH_V65_PAWN_ENDGAME === '1';
+  if (pawnEndgameEnabled) require('./wasm_v65_pawn_endgame.cjs').addPawnEndgameEvaluator(b, M.pawnEndgame);
+
   // 11. evaluateMiss(entryPtr) -> i32 (returns pure static eval without corrHist)
   const classicalPlan=process.env.STONEFISH_NEURAL_CLASSICAL_PLAN==='1';
   if(classicalPlan&&process.env.STONEFISH_NEURAL_RESIDUAL!=='1')throw Error('Classical plan requires residual');
@@ -1279,6 +1282,18 @@ function addEvalFuncs(b, experiments = {}) {
 
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
     d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
+
+    ...(pawnEndgameEnabled ? [
+      d.if_(d.and(d.eqz(d.get('phase')), d.eq(d.add(d.get('wpc'), d.get('bpc')), d.i32(1))), [
+        d.set('val', d.call('evaluateSolvedPawnEnding')),
+        d.if_(d.gget('evalCacheEnabled'), [
+          d.st64(d.get('entryPtr'), d.gget('hash'), 0),
+          d.st32(d.get('entryPtr'), d.get('val'), 8),
+          d.st32(d.get('entryPtr'), d.gget('evalCacheEpochCount'), 12)
+        ]),
+        d.ret(d.get('val'))
+      ])
+    ] : []),
 
     // Mopup branch
     d.if_(d.or(

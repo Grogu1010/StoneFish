@@ -15,9 +15,12 @@ const evalBytes = evalMiB * 1024 * 1024;
 const evalBase = evalMiB === 1 ? 0x120000 : Math.max(0x600000, ttBase + ttBytes);
 const BASE_MEM_PAGES = Math.max(96, (ttBase + ttBytes) / 65536, (evalBase + evalBytes) / 65536);
 const neuralEnabled=process.env.STONEFISH_NEURAL_MODE==='probe';
-const MEM_PAGES=BASE_MEM_PAGES+(neuralEnabled?2:0);
+const pawnEndgameEnabled = process.env.STONEFISH_V65_PAWN_ENDGAME === '1';
+const pawnEndgameOffset = (BASE_MEM_PAGES + (neuralEnabled ? 2 : 0)) * 65536;
+const MEM_PAGES = (pawnEndgameOffset + (pawnEndgameEnabled ? require('./wasm_v65_pawn_endgame.cjs').TABLE_SIZE : 0)) / 65536;
 
 const M = {
+  pawnEndgame: pawnEndgameOffset,
   neuralWeights: BASE_MEM_PAGES*65536,
   neuralWhite: BASE_MEM_PAGES*65536+0x19000,
   neuralBlack: BASE_MEM_PAGES*65536+0x19080,
