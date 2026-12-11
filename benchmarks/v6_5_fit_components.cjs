@@ -12,7 +12,7 @@ function data(dir){const files=fs.readdirSync(dir).filter(f=>/^teacher-\d+\.json
 function features(fen,raw){
  if(cache.has(fen)){const a=cache.get(fen);assert.equal(a.raw,raw);return a;}
  const g=new c.Chess(fen),phase=Math.min(24,Array.from(g.boardState).slice(0,64).reduce((s,p)=>s+phaseWeight[Math.abs(p)],0));
- const score=-c.stonefishV65EvaluateRaw(g);
+ const score=-c.stonefishV65EvaluateRaw(g)||0;
  assert.equal(score,raw,'Instrumented evaluation must match original label at '+fen);
  const parts=Array.from(c.__evalComponents);assert.equal(parts.length,6);assert.ok(parts.every(Number.isFinite));
  const x=parts.map((v,i)=>v*(-g.side)*([2,4].includes(i)?24-phase:phase)/24);
