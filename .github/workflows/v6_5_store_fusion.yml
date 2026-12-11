@@ -1,0 +1,61 @@
+name: Stonefish v6.5 StaticContext store-fusion exact throughput
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_store_fusion.yml','scripts/experiment_v6_5_tt_store_match.cjs','benchmarks/v6_5_store_fusion.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48781398047
+          name: static-store-throughput
+          github-token: ${{ github.token }}
+          path: prior
+      - name: Build exact control and isolated/fused store variants
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p store-fusion
+          cp models/v6_5.js store-fusion/original.js
+          echo 'd1b38392b719ed975df536b58a945990a32b47a030529919c3c6e61c514816aa  prior/candidate.js' | sha256sum -c -
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js store-fusion/control.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  store-fusion/control.js' | sha256sum -c -
+          cp store-fusion/original.js models/v6_5.js
+          node scripts/experiment_v6_5_tt_store_match.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js store-fusion/tt-store.js
+          node --test tests/v6_5_native.test.js
+          cp store-fusion/original.js models/v6_5.js
+          node scripts/experiment_v6_5_static_store.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js store-fusion/combined.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Rotating exact four-way throughput diagnostic
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_store_fusion.cjs store-fusion/control.js prior/candidate.js store-fusion/tt-store.js store-fusion/combined.js | tee store-fusion/results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-fusion-throughput
+          path: store-fusion/
