@@ -1,0 +1,28 @@
+name: Stonefish v6.5 independent early-repeat diagnostics
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_early_repeat_oracle.yml','benchmarks/v6_5_early_repeat_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install reference analysis engine
+        run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Analyze recorded development positions only
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_oracle.cjs ./v6_5_early_repeat_fixtures.json | tee early-repeat-oracle.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: early-repeat-reference-diagnostic
+          path: early-repeat-oracle.jsonl
