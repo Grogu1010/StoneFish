@@ -5,7 +5,8 @@ const fs=require('node:fs'),path=require('node:path');
 const p=path.join(__dirname,'wasm_v64_search.cjs');
 let s=fs.readFileSync(p,'utf8');
 function replace(a,b){if(s.split(a).length!==2)throw Error('Stalemate anchor mismatch '+a);s=s.replace(a,b);}
-if(process.argv[2]==='candidate'){
+const mode=process.argv[2];
+if(mode==='candidate'||mode==='production'){
   const a="  // 5. isPseudoLegal(m) -> i32";
   replace(a,`  // Exact legal-move existence for a suspected sparse stalemate.
   b.addFunc('hasAnyLegalSparseMove',[['ply',T_I32]],T_I32,[
@@ -28,7 +29,8 @@ if(process.argv[2]==='candidate'){
           d.if_(d.eqz(d.call('hasAnyLegalSparseMove',d.get('ply'))),[d.ret(d.i32(0))])
         ])
       ]),`);
-}else if(process.argv[2]!=='control')throw Error('Expected control or candidate');
+}else if(mode!=='control')throw Error('Expected control, candidate or production');
+if(mode==='production'){fs.writeFileSync(p,s);process.exit(0);}
 const anchor="  b.addFunc('getNodeCount'";
 replace(anchor,`  b.addFunc('debugSparseQ',[['alpha',T_I32],['beta',T_I32]],T_I32,[],()=>d.call('qsearch',d.get('alpha'),d.get('beta'),d.i32(0),d.i32(0)),true);
 `+anchor);
