@@ -19,7 +19,7 @@ const key=r=>r.fen.split(' ').slice(0,4).join(' '),keys=r=>[key(r),...(r.alterna
 const history=prior.map(load),newData=load(fresh);
 assert.equal(newData.length,8);assert.equal(history[6].length,8);assert.equal(history[7].length,8);
 const old=history.flatMap(d=>d.flatMap(s=>s.rows)),oldGroups=new Set(old.map(r=>r.group)),oldKeys=new Set(old.flatMap(keys));
-const held=history.slice(6).flatMap(d=>d.filter(s=>s.shard>=4).flatMap(s=>s.rows)),heldGroups=new Set(held.map(r=>r.group)),heldKeys=new Set(held.flatMap(keys));
+const held=[...history.slice(0,6).flatMap(d=>d.flatMap(s=>s.rows)),...history.slice(6).flatMap(d=>d.filter(s=>s.shard>=4).flatMap(s=>s.rows))],heldGroups=new Set(held.map(r=>r.group)),heldKeys=new Set(held.flatMap(keys));
 const H=16,F=768,B=F*H,O=B+H,E=O+H,T=E+H,N=T+1,S=256,clip=(x,a,b)=>Math.max(a,Math.min(b,x));
 function features(fen){
  const [board,turn]=fen.split(' '),own=[],opp=[];let sq=56;
