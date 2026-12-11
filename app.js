@@ -219,8 +219,8 @@ function updateModelUI() {
   const model = models[selectedModel];
   heroModel.textContent = model.name;
   heroSubtitle.textContent = model.subtitle;
-  botTrait.innerHTML = `<span class="status-dot"></span> ${model.trait}`;
-  logicLines.innerHTML = model.logic.map((line, index) => `<div class="logic-line"><span>${index + 1}</span><p>${line}</p></div>`).join('');
+  botTrait.textContent = model.trait;
+  logicLines.innerHTML = model.logic.map((line, index) => `<div class="logic-line"><span>${String(index + 1).padStart(2, '0')}.</span><p>${line}</p></div>`).join('');
 }
 
 function getWatchMatchup() {
@@ -331,6 +331,7 @@ async function playWatchMove() {
   if (playedMove) {
     lastMoveSquares = [playedMove.from, playedMove.to];
     if (typeof sfRecordMove === 'function') sfRecordMove(playedMove, color, moveNumber);
+    if (typeof sfPlayMoveSound === 'function') sfPlayMoveSound(playedMove);
     const moverLabel = sameModel ? `${model.name} (${color === 'w' ? 'White' : 'Black'})` : model.name;
     lastMoveElement.textContent = `${moverLabel} played ${playedMove.san}.`;
   }
@@ -965,14 +966,88 @@ function sfCanHumanMove() {
   return !watchMode && !testing && !botThinking && !sfResigned && !stonefishUiGameEnded && game.turn() === sfPlayerColor;
 }
 
+const sfPieceVectorBody = {
+  p: c => `<path d="M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z" fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round"/>`,
+  r: c => `<g fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5"/><path d="M34 14l-3 3H14l-3-3"/><path d="M31 17v12.5H14V17"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5"/><path d="M11 14h23" fill="none"/><path d="M14 17h17M14 29.5h17M12 32h21" fill="none" stroke="${c.detail}" stroke-width="1.2"/></g>`,
+  n: c => `<g fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/><circle cx="15" cy="15.5" r="1.2" fill="${c.detail}" stroke="none"/><path d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0z" fill="${c.detail}" stroke="none"/></g>`,
+  b: c => `<g fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.354.49-2.323.47-3-.5 1.354-1.94 3-2 3-2z"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z"/><circle cx="22.5" cy="8" r="2.5"/><path d="M17.5 26h10M15 30h15M22.5 15.5v5M20 18h5" fill="none" stroke="${c.detail}" stroke-width="1.4"/></g>`,
+  q: c => `<g fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="14" cy="9" r="2.5"/><circle cx="22.5" cy="8" r="2.5"/><circle cx="31" cy="9" r="2.5"/><circle cx="39" cy="12" r="2.5"/><path d="M9 26c8.5-1.5 21-1.5 27 0l2.5-12.5L31 25l-.3-14.1-5.2 13.6-3-14.5-3 14.5-5.2-13.6L14 25 6.5 13.5 9 26z"/><path d="M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z"/><path d="M11.5 30c3.5-1 18.5-1 22 0M12 33.5c6-1 15-1 21 0" fill="none" stroke="${c.detail}" stroke-width="1.3"/></g>`,
+  k: c => `<g fill="${c.fill}" stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" fill="none" stroke="${c.stroke}" stroke-width="1.8"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0M11.5 37c5.5-3 15.5-3 21 0" fill="none" stroke="${c.detail}" stroke-width="1.3"/></g>`
+};
+
+function sfPieceSvg(color, type) {
+  const palette = color === 'w'
+    ? { fill: '#FAF6EE', stroke: '#231E19', detail: '#4D443B' }
+    : { fill: '#23201E', stroke: '#100E0C', detail: '#C9C1B4' };
+  const renderer = sfPieceVectorBody[type];
+  if (!renderer) return '';
+  return `<svg viewBox="0 0 45 45" aria-hidden="true">${renderer(palette)}</svg>`;
+}
+
+let sfSoundEnabled = true;
+try {
+  sfSoundEnabled = window.localStorage.getItem('stonefish-sound') !== 'off';
+} catch (_err) {
+  sfSoundEnabled = true;
+}
+let sfAudioCtx = null;
+
+function sfPlayTone(freq, duration, type = 'triangle', gainPeak = 0.08, delay = 0) {
+  if (!sfSoundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sfAudioCtx) sfAudioCtx = new AudioCtx();
+    if (sfAudioCtx.state === 'suspended') sfAudioCtx.resume().catch(() => {});
+    const now = sfAudioCtx.currentTime + delay;
+    const osc = sfAudioCtx.createOscillator();
+    const gain = sfAudioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.62), now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(sfAudioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.01);
+  } catch (_err) {
+    // Ignore audio context restriction errors
+  }
+}
+
+function sfPlayMoveSound(playedMove) {
+  if (!sfSoundEnabled || !playedMove) return;
+  if (typeof game.in_checkmate === 'function' && game.in_checkmate()) {
+    sfPlayTone(392, 0.14, 'triangle', 0.07, 0);
+    sfPlayTone(523.25, 0.22, 'triangle', 0.08, 0.09);
+    return;
+  }
+  if (typeof game.in_check === 'function' && game.in_check()) {
+    sfPlayTone(540, 0.09, 'sine', 0.07, 0);
+    sfPlayTone(410, 0.11, 'triangle', 0.06, 0.06);
+    return;
+  }
+  const san = playedMove.san || '';
+  if (playedMove.captured || san.includes('x')) {
+    sfPlayTone(220, 0.06, 'triangle', 0.09, 0);
+    sfPlayTone(150, 0.08, 'sine', 0.07, 0.025);
+  } else {
+    sfPlayTone(195, 0.055, 'sine', 0.075, 0);
+  }
+}
+
 function sfRenderCapturedSet(missing, capturedColor) {
   const order = ['q', 'r', 'b', 'n', 'p'];
-  const text = [];
+  const icons = [];
   for (const type of order) {
     const count = missing[type] || 0;
-    for (let i = 0; i < count; i += 1) text.push(pieceSymbols[`${capturedColor}${type}`]);
+    for (let i = 0; i < count; i += 1) {
+      icons.push(`<span class="captured-piece-icon">${sfPieceSvg(capturedColor, type)}</span>`);
+    }
   }
-  return text.length ? text.join(' ') : '—';
+  return icons.length ? icons.join('') : '—';
 }
 
 function sfMaterialSnapshot() {
@@ -1017,8 +1092,8 @@ function sfMaterialSnapshot() {
 
 function sfRenderMaterial() {
   const material = sfMaterialSnapshot();
-  sfWhiteCaptured.textContent = sfRenderCapturedSet(material.whiteCaptured, 'b');
-  sfBlackCaptured.textContent = sfRenderCapturedSet(material.blackCaptured, 'w');
+  sfWhiteCaptured.innerHTML = sfRenderCapturedSet(material.whiteCaptured, 'b');
+  sfBlackCaptured.innerHTML = sfRenderCapturedSet(material.blackCaptured, 'w');
   const difference = material.whitePoints - material.blackPoints;
   sfWhiteAdvantage.textContent = difference > 0 ? `+${difference}` : '';
   sfBlackAdvantage.textContent = difference < 0 ? `+${Math.abs(difference)}` : '';
@@ -1048,6 +1123,7 @@ const evalBarFill = document.getElementById('eval-bar-fill');
 const evalBarTopLabel = document.getElementById('eval-bar-top-label');
 const evalBarBottomLabel = document.getElementById('eval-bar-bottom-label');
 const evalBarLabel = document.getElementById('eval-bar-label');
+const evalReadout = document.getElementById('eval-readout');
 
 let sfEvalWorker = null;
 let sfEvalWorkerFailed = false;
@@ -1255,6 +1331,7 @@ function updateEvalBar() {
     }
 
     if (evalBarLabel) evalBarLabel.textContent = displayLabel;
+    if (evalReadout) evalReadout.textContent = `Eval ${displayLabel}`;
 
     const winProb = 1 / (1 + Math.pow(10, -cp / 400));
     const whitePercent = Math.max(4, Math.min(96, winProb * 100));
@@ -1292,6 +1369,7 @@ function updateEvalBar() {
   } catch (_error) {
     evalBarFill.style.height = '50%';
     if (evalBarLabel) evalBarLabel.textContent = '0.0';
+    if (evalReadout) evalReadout.textContent = 'Eval 0.0';
     if (evalBarTopLabel) evalBarTopLabel.textContent = '';
     if (evalBarBottomLabel) evalBarBottomLabel.textContent = '0.0';
   }
@@ -1327,6 +1405,8 @@ renderBoard = function() {
   const ranks = sfBoardRanks();
   const bottomRank = sfBoardOrientation === 'w' ? 1 : 8;
   const leftFile = sfBoardOrientation === 'w' ? 'a' : 'h';
+  const inCheck = typeof game.in_check === 'function' && game.in_check();
+  const checkedColor = inCheck ? game.turn() : null;
 
   for (const rank of ranks) {
     for (const file of files) {
@@ -1343,6 +1423,9 @@ renderBoard = function() {
       if (selectedSquare === square) squareButton.classList.add('selected');
       if (legalTargets.includes(square)) squareButton.classList.add('legal-target');
       if (lastMoveSquares.includes(square)) squareButton.classList.add('last-move-square');
+      if (checkedColor && piece && piece.type === 'k' && piece.color === checkedColor) {
+        squareButton.classList.add('king-in-check');
+      }
 
       if (rank === bottomRank) {
         const fileLabel = document.createElement('span');
@@ -1360,7 +1443,7 @@ renderBoard = function() {
       if (piece) {
         const pieceSpan = document.createElement('span');
         pieceSpan.className = `piece ${piece.color === 'w' ? 'white-piece' : 'black-piece'}`;
-        pieceSpan.textContent = pieceSymbols[`${piece.color}${piece.type}`];
+        pieceSpan.innerHTML = sfPieceSvg(piece.color, piece.type);
         pieceSpan.draggable = piece.color === sfPlayerColor;
         pieceSpan.addEventListener('dragstart', event => {
           if (!sfCanHumanMove() || piece.color !== sfPlayerColor) {
@@ -1414,6 +1497,10 @@ selectSquare = function(square) {
 
 function sfOpenPromotion(from, to, candidates) {
   sfPendingPromotion = { from, to, candidates };
+  sfPromotionButtons.forEach(btn => {
+    const iconEl = btn.querySelector('.promo-icon');
+    if (iconEl) iconEl.innerHTML = sfPieceSvg(sfPlayerColor, btn.dataset.promotion);
+  });
   if (typeof sfPromotionDialog.showModal === 'function') sfPromotionDialog.showModal();
   else {
     const queen = candidates.find(move => move.promotion === 5) || candidates[0];
@@ -1450,6 +1537,7 @@ function sfCommitHumanRaw(raw) {
   const playedMove = stonefishUiCommitKnownRaw(game, raw);
   lastMoveSquares = [playedMove.from, playedMove.to];
   sfRecordMove(playedMove, sfPlayerColor, moveNumber);
+  sfPlayMoveSound(playedMove);
   clearSelection();
   lastMoveElement.textContent = `You played ${playedMove.san}.`;
   const ended = updateStatus();
@@ -1487,6 +1575,8 @@ function sfScheduleBotMove() {
   if (sfResigned || stonefishUiGameEnded || watchMode || testing || game.turn() === sfPlayerColor) return;
   botThinking = true;
   statusElement.textContent = `${models[selectedModel].name} is thinking…`;
+  statusElement.classList.add('is-thinking');
+  statusElement.classList.remove('is-check');
   sfBotTimer = window.setTimeout(() => {
     sfBotTimer = null;
     makeSelectedBotMove();
@@ -1510,6 +1600,7 @@ makeSelectedBotMove = async function() {
     const playedMove = playMoveOnGame(game, move);
     lastMoveSquares = [playedMove.from, playedMove.to];
     sfRecordMove(playedMove, color, moveNumber);
+    sfPlayMoveSound(playedMove);
     lastMoveElement.textContent = `${model.name} played ${playedMove.san}.`;
   }
   botThinking = false;
@@ -1519,6 +1610,7 @@ makeSelectedBotMove = async function() {
 };
 
 updateStatus = function() {
+  statusElement.classList.remove('is-thinking', 'is-check');
   if (watchMode) return updateWatchStatus();
   if (sfResigned) {
     stonefishUiGameEnded = true;
@@ -1531,6 +1623,7 @@ updateStatus = function() {
   if (!hasLegalMove) {
     stonefishUiGameEnded = true;
     if (inCheck) {
+      statusElement.classList.add('is-check');
       const winner = game.turn() === sfPlayerColor ? models[selectedModel].name : 'You';
       statusElement.textContent = `Checkmate. ${winner} won.`;
     } else {
@@ -1556,6 +1649,7 @@ updateStatus = function() {
   }
 
   stonefishUiGameEnded = false;
+  if (inCheck) statusElement.classList.add('is-check');
   const checkText = inCheck ? ' Check!' : '';
   statusElement.textContent = game.turn() === sfPlayerColor
     ? `Your move. You are ${sfHumanName()}.${checkText}`
@@ -1679,11 +1773,98 @@ sfCancelPromotion.addEventListener('click', () => {
 });
 sfPromotionDialog.addEventListener('cancel', () => { sfPendingPromotion = null; });
 
+const sfBoardThemeSelect = document.getElementById('board-theme');
+const sfSoundToggle = document.getElementById('sound-toggle');
+const sfNavNewGame = document.getElementById('nav-new-game');
+const sfSelectFlagships = document.getElementById('select-flagships');
+const sfClearTestModels = document.getElementById('clear-test-models');
+
+const SF_THEMES = ['pine', 'walnut', 'slate', 'cobalt', 'mahogany', 'obsidian', 'sandstone', 'amethyst', 'ocean', 'ivory'];
+
+function sfApplyBoardTheme(theme) {
+  const valid = SF_THEMES.includes(theme) ? theme : 'pine';
+  document.documentElement.dataset.boardTheme = valid;
+  if (sfBoardThemeSelect) sfBoardThemeSelect.value = valid;
+  try { window.localStorage.setItem('stonefish-board-theme', valid); } catch (_err) {}
+}
+
+function sfSyncSoundToggle() {
+  if (!sfSoundToggle) return;
+  sfSoundToggle.setAttribute('aria-pressed', String(sfSoundEnabled));
+  sfSoundToggle.textContent = sfSoundEnabled ? 'Sound On' : 'Sound Off';
+}
+
+try {
+  const savedTheme = window.localStorage.getItem('stonefish-board-theme');
+  sfApplyBoardTheme(savedTheme || 'pine');
+} catch (_err) {
+  sfApplyBoardTheme('pine');
+}
+sfSyncSoundToggle();
+
+window.addEventListener('storage', event => {
+  if (event.key === 'stonefish-board-theme' && event.newValue) {
+    sfApplyBoardTheme(event.newValue);
+  }
+});
+
+if (sfBoardThemeSelect) {
+  sfBoardThemeSelect.addEventListener('change', () => sfApplyBoardTheme(sfBoardThemeSelect.value));
+}
+if (sfSoundToggle) {
+  sfSoundToggle.addEventListener('click', () => {
+    sfSoundEnabled = !sfSoundEnabled;
+    try { window.localStorage.setItem('stonefish-sound', sfSoundEnabled ? 'on' : 'off'); } catch (_err) {}
+    sfSyncSoundToggle();
+    if (sfSoundEnabled) sfPlayTone(320, 0.05, 'sine', 0.05, 0);
+  });
+}
+if (sfNavNewGame) {
+  sfNavNewGame.addEventListener('click', () => {
+    if (!testing) resetGame();
+  });
+}
+if (sfSelectFlagships) {
+  sfSelectFlagships.addEventListener('click', () => {
+    if (testing) return;
+    document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => {
+      box.checked = ['v63', 'v64', 'v65', 'devcloseproof', 'devpackedv4'].includes(box.value);
+    });
+  });
+}
+if (sfClearTestModels) {
+  sfClearTestModels.addEventListener('click', () => {
+    if (testing) return;
+    document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => { box.checked = false; });
+  });
+}
+
 // Keep the initial playable opponent aligned with the latest released model.
 selectedModel = isDevPage ? 'v65' : 'v64';
 if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();
+
+const sfConsoleTabs = [...document.querySelectorAll('.console-tab')];
+const sfConsolePanels = [...document.querySelectorAll('.console-tab-panel')];
+
+function sfSetConsoleTab(tabKey) {
+  if (!sfConsoleTabs.length) return;
+  sfConsoleTabs.forEach(tab => {
+    const active = tab.dataset.consoleTab === tabKey;
+    tab.setAttribute('aria-selected', String(active));
+  });
+  sfConsolePanels.forEach(panel => {
+    const targetId = `panel-${tabKey}`;
+    panel.hidden = panel.id !== targetId;
+  });
+}
+
+sfConsoleTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    sfSetConsoleTab(tab.dataset.consoleTab);
+  });
+});
 
 // Re-render once after the feature layer replaces the original board functions.
 renderBoard();

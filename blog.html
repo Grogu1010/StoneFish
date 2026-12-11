@@ -1,77 +1,100 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-board-theme="pine">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Stonefish model release notes and launch stories." />
   <title>StoneFish — Blog</title>
+  <script>
+    try {
+      var savedTheme = localStorage.getItem('stonefish-board-theme') || 'pine';
+      document.documentElement.dataset.boardTheme = savedTheme;
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <main class="page-shell blog-shell">
-    <nav class="site-nav" aria-label="Primary navigation">
-      <a class="brand-link" href="index.html">StoneFish</a>
-      <div class="nav-links">
-        <a href="index.html">Home</a>
-        <a class="active" aria-current="page" href="blog.html">Blog</a>
-        <a href="settings.html">Settings</a>
-        <a href="dev.html">Dev</a>
-      </div>
-    </nav>
+    <header class="site-header">
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a class="brand-link" href="index.html">StoneFish</a>
+        <div class="nav-links">
+          <a href="index.html">Home</a>
+          <a class="active" aria-current="page" href="blog.html">Blog</a>
+          <a href="settings.html">Settings</a>
+          <a href="dev.html">Dev</a>
+        </div>
+        <a class="nav-action" href="index.html">Play Engine</a>
+      </nav>
+    </header>
 
-    <header class="blog-hero">
-      <p class="eyebrow">STONEFISH BLOG</p>
+    <header id="blog-top" class="blog-hero">
+      <p class="eyebrow">StoneFish Monograph</p>
       <h1>Building a different kind of chess engine.</h1>
-      <p class="subtitle">Launch notes, ideas, and the thinking behind each major Stonefish model.</p>
+      <p class="subtitle">Launch notes, architectural shifts, and benchmark findings across the Stonefish lineage.</p>
     </header>
 
     <section class="blog-index" aria-label="Blog posts">
       <a class="blog-card" href="#stonefish-v5-pro">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v5 Pro</h2>
-        <p>Adaptive evaluation, threat geometry, selective five-ply search — and one of the strangest matchup triangles Stonefish has produced.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v5 Pro</span>
+          <h2>Introducing Stonefish v5 Pro</h2>
+          <p>Adaptive evaluation, threat geometry, selective five-ply search — and one of the strangest matchup triangles Stonefish has produced.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v5">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v5</h2>
-        <p>A unified points system, opening theory that Stonefish can overrule, and a perfect 2,000–0 benchmark against v4 and v4.5.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v5</span>
+          <h2>Introducing Stonefish v5</h2>
+          <p>A unified points system, opening theory that Stonefish can overrule, and a perfect 2,000–0 benchmark against v4 and v4.5.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v45">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v4.5</h2>
-        <p>A 50-line weighted opening repertoire, adaptive book fallback, mating-pattern knowledge, opponent restriction — and a 760–0 record against v4.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v4.5</span>
+          <h2>Introducing Stonefish v4.5</h2>
+          <p>A 50-line weighted opening repertoire, adaptive book fallback, mating-pattern knowledge, opponent restriction — and a 760–0 record against v4.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v4">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v4</h2>
-        <p>Stonefish learns positional intelligence: development, king safety, mobility, structure, repetition control, and a 610–170 win record against v3.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v4</span>
+          <h2>Introducing Stonefish v4</h2>
+          <p>Stonefish learns positional intelligence: development, king safety, mobility, structure, repetition control, and a 610–170 win record against v3.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v3">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v3</h2>
-        <p>Three-ply calculation, worst-case material intelligence, and a 97.0% win rate across 2,000 direct games against v1 and v2.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v3</span>
+          <h2>Introducing Stonefish v3</h2>
+          <p>Three-ply calculation, worst-case material intelligence, and a 97.0% win rate across 2,000 direct games against v1 and v2.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v2">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v2</h2>
-        <p>The Stonefish revolution takes its next step with mate awareness, defensive foresight, and an undefeated 1,000-game test against v1.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v2</span>
+          <h2>Introducing Stonefish v2</h2>
+          <p>The Stonefish revolution takes its next step with mate awareness, defensive foresight, and an undefeated 1,000-game test against v1.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
       <a class="blog-card" href="#stonefish-v1">
-        <span class="blog-card-kicker">MODEL RELEASE</span>
-        <h2>Introducing Stonefish v1</h2>
-        <p>A chess engine built around a radical idea: keep every legal possibility alive until the move is made.</p>
-        <span class="blog-card-link">Read the launch story →</span>
+        <div>
+          <span class="blog-card-kicker">Model Release · v1</span>
+          <h2>Introducing Stonefish v1</h2>
+          <p>A chess engine built around a radical idea: keep every legal possibility alive until the move is made.</p>
+        </div>
+        <span class="blog-card-link">Read launch story →</span>
       </a>
     </section>
 
     <article id="stonefish-v5-pro" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V5 PRO</p>
+      <p class="eyebrow">Model Release · Stonefish v5 Pro</p>
       <h1>Introducing Stonefish v5 Pro</h1>
       <p class="blog-lead">Stonefish v5 Pro takes the unified points architecture and adds context, threat awareness, and deeper verification before committing.</p>
 
@@ -148,10 +171,11 @@
       <p>Stonefish v1 was unpredictable. Stonefish v2 became aware. Stonefish v3 learned to calculate. Stonefish v4 learned to build. Stonefish v4.5 arrived prepared. Stonefish v5 learned to judge.</p>
       <p><strong>Stonefish v5 Pro learns to adapt — and then looks deeper before it commits.</strong></p>
       <blockquote>Strength is not one number. Pro proves it can dominate one matchup while another opponent exposes an entirely different game.</blockquote>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v5" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V5</p>
+      <p class="eyebrow">Model Release · Stonefish v5</p>
       <h1>Introducing Stonefish v5</h1>
       <p class="blog-lead">Stonefish v5 rewrites the decision system around one idea: every legal move gets a complete score before Stonefish decides.</p>
 
@@ -176,10 +200,11 @@
         <div class="blog-stat"><span>100.0%</span><p>Win rate</p></div>
       </div>
       <p><strong>Stonefish v5 learns to judge.</strong></p>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v45" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V4.5</p>
+      <p class="eyebrow">Model Release · Stonefish v4.5</p>
       <h1>Introducing Stonefish v4.5</h1>
       <p class="blog-lead">Stonefish v4.5 adds knowledge before calculation: opening preparation, mating-pattern recognition, and opponent restriction.</p>
 
@@ -195,10 +220,11 @@
         <div class="blog-stat"><span>66.6%</span><p>Win rate</p></div>
       </div>
       <p><strong>Stonefish v4.5 arrives prepared.</strong></p>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v4" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V4</p>
+      <p class="eyebrow">Model Release · Stonefish v4</p>
       <h1>Introducing Stonefish v4</h1>
       <p class="blog-lead">Stonefish v4 pairs the tactical calculation of v3 with a full positional decision layer.</p>
       <p>Only moves tied by v3's tactical engine reach v4's positional tie-break system.</p>
@@ -210,10 +236,11 @@
         <div class="blog-stat"><span>79.3%</span><p>Win rate</p></div>
       </div>
       <p><strong>Stonefish v4 learns to build.</strong></p>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v3" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V3</p>
+      <p class="eyebrow">Model Release · Stonefish v3</p>
       <h1>Introducing Stonefish v3</h1>
       <p class="blog-lead">Stonefish v3 marks the leap from immediate tactical awareness to genuine multi-step calculation.</p>
       <p>It evaluates a three-ply sequence: our move, the opponent's reply, and our response, then optimizes the worst-case material result.</p>
@@ -225,10 +252,11 @@
         <div class="blog-stat"><span>97.0%</span><p>Win rate</p></div>
       </div>
       <p><strong>Stonefish v3 calculates.</strong></p>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v2" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V2</p>
+      <p class="eyebrow">Model Release · Stonefish v2</p>
       <h1>Introducing Stonefish v2</h1>
       <p class="blog-lead">Stonefish v2 introduces mate awareness, mate avoidance, and immediate material-risk judgment.</p>
       <h2>The test: 1,000 games</h2>
@@ -239,15 +267,26 @@
         <div class="blog-stat"><span>94.6%</span><p>Win rate</p></div>
       </div>
       <p><strong>Stonefish v2 became aware.</strong></p>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
 
     <article id="stonefish-v1" class="blog-article">
-      <p class="eyebrow">MODEL RELEASE · STONEFISH V1</p>
+      <p class="eyebrow">Model Release · Stonefish v1</p>
       <h1>Introducing Stonefish v1</h1>
       <p class="blog-lead">Stonefish v1 is a new kind of chess engine built around a simple idea: stop being predictable.</p>
       <p>It generates every legal move and selects from the complete legal move space.</p>
       <blockquote>What happens when every legal move gets a chance?</blockquote>
+      <a class="article-back-link" href="#blog-top">↑ Back to release index</a>
     </article>
+
+    <footer class="site-footer">
+      <span>StoneFish Chess Lab · Release Monograph</span>
+      <div class="footer-links">
+        <a href="index.html">Play Arena</a>
+        <a href="settings.html">Browser API</a>
+        <a href="dev.html">Dev Workbench</a>
+      </div>
+    </footer>
   </main>
 </body>
 </html>

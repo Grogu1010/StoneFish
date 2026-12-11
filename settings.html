@@ -1,95 +1,256 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>StoneFish — Settings</title><link rel="stylesheet" href="styles.css"></head>
-<body><main class="page-shell settings-shell">
-    <nav class="site-nav" aria-label="Primary navigation">
-      <a class="brand-link" href="index.html">StoneFish</a>
-      <div class="nav-links">
-        <a href="index.html">Home</a>
-        <a href="blog.html">Blog</a>
-        <a class="active" aria-current="page" href="settings.html">Settings</a>
-        <a href="dev.html">Dev</a>
+<html lang="en" data-board-theme="pine">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="StoneFish appearance themes, browser API access, model IDs, and integration documentation." />
+  <title>StoneFish — Settings</title>
+  <script>
+    try {
+      var savedTheme = localStorage.getItem('stonefish-board-theme') || 'pine';
+      document.documentElement.dataset.boardTheme = savedTheme;
+    } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="page-shell settings-shell">
+    <header class="site-header">
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a class="brand-link" href="index.html">StoneFish</a>
+        <div class="nav-links">
+          <a href="index.html">Home</a>
+          <a href="blog.html">Blog</a>
+          <a class="active" aria-current="page" href="settings.html">Settings</a>
+          <a href="dev.html">Dev</a>
+        </div>
+        <a class="nav-action" href="index.html">Play Engine</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="hero-main">
+        <h1>Settings &amp; <span>Studio Themes</span></h1>
+        <p class="subtitle">Style the entire workspace and chessboard across every page, or embed Stonefish directly in your own site.</p>
       </div>
-    </nav>
-<section class="hero"><p class="eyebrow">STONEFISH SETTINGS</p><h1>Settings</h1><p class="subtitle">API access and integration documentation.</p></section>
-<section class="settings-card settings-standalone" aria-label="API access"><div class="settings-panel">
-              <div>
-                <h2>Use StoneFish on another website</h2>
-                <p>StoneFish has a browser API for external sites. It runs the engine locally in the visitor’s browser, so there is no API key and no board data has to be sent to a StoneFish server.</p>
-              </div>
+      <div class="hero-meta" aria-label="Settings overview">
+        <span>10 Studio Themes</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>Zero API Keys</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <span>Client-Side API</span>
+      </div>
+    </section>
 
-              <div class="api-callout">
-                <strong>Released engines and preview compatibility</strong>
-                <p>The public API supports released engines through v6.4. The existing v65 preview ID remains available for compatibility and points to the current Dev Testunit; individual experimental candidates and tournament controls are Dev-only.</p>
-              </div>
+    <section id="appearance" class="settings-section" aria-label="Appearance and studio themes">
+      <div class="settings-section-head">
+        <div>
+          <h2>Studio Theme</h2>
+          <p>Select a palette to re-theme surfaces, accents, typography highlights, and chessboard squares across StoneFish.</p>
+        </div>
+        <span id="active-theme-label" class="theme-active-status">Active: Tournament Pine</span>
+      </div>
 
-              <div>
-                <h3>1. Add the loader</h3>
-                <p>Put this script on the page that will use StoneFish. The loader fetches the released engine files from the same CDN base automatically.</p>
-                <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Grogu1010/StoneFish@main/stonefish-api.js"&gt;&lt;/script&gt;</code></pre>
-                <p class="api-note">For a production site, pin the URL to a release tag or commit instead of <code>@main</code> so your integration does not change unexpectedly.</p>
-              </div>
+      <div id="theme-grid" class="theme-grid" role="group" aria-label="Studio color themes">
+        <button class="theme-card" type="button" data-theme-choice="pine" aria-pressed="true">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#eeeed2"></span>
+              <span style="background:#587e61"></span>
+              <span style="background:#587e61"></span>
+              <span style="background:#eeeed2"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#73c68c"></span>
+          </div>
+          <div>
+            <span class="theme-name">Tournament Pine</span>
+            <span class="theme-tag">Default</span>
+          </div>
+        </button>
 
-              <div>
-                <h3>2. Wait until StoneFish is ready</h3>
-                <pre><code>await StonefishAPI.ready;
+        <button class="theme-card" type="button" data-theme-choice="walnut" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#efe0c8"></span>
+              <span style="background:#a67b5b"></span>
+              <span style="background:#a67b5b"></span>
+              <span style="background:#efe0c8"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#d6a24e"></span>
+          </div>
+          <div>
+            <span class="theme-name">Classic Walnut</span>
+            <span class="theme-tag">Warm Wood</span>
+          </div>
+        </button>
 
-console.log(StonefishAPI.listModels());</code></pre>
-                <p><code>listModels()</code> is the supported source for model pickers. It returns supported model IDs, including the existing opt-in v65 preview.</p>
-              </div>
+        <button class="theme-card" type="button" data-theme-choice="slate" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#dde2e8"></span>
+              <span style="background:#637282"></span>
+              <span style="background:#637282"></span>
+              <span style="background:#dde2e8"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#78a9db"></span>
+          </div>
+          <div>
+            <span class="theme-name">Atelier Slate</span>
+            <span class="theme-tag">Cool Steel</span>
+          </div>
+        </button>
 
-              <div>
-                <h3>3. Create a game</h3>
-                <p>You can start from the normal initial position or replay a move history. Move strings use UCI notation such as <code>e2e4</code>, <code>g1f3</code>, or <code>e7e8q</code>.</p>
-                <pre><code>const game = await StonefishAPI.createGame([
-  'e2e4',
-  'e7e5',
-  'g1f3'
-]);</code></pre>
-              </div>
+        <button class="theme-card" type="button" data-theme-choice="cobalt" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#e4ebf5"></span>
+              <span style="background:#4c6796"></span>
+              <span style="background:#4c6796"></span>
+              <span style="background:#e4ebf5"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#6ea8ff"></span>
+          </div>
+          <div>
+            <span class="theme-name">Midnight Cobalt</span>
+            <span class="theme-tag">Deep Navy</span>
+          </div>
+        </button>
 
-              <div>
-                <h3>4. Ask a model for a move</h3>
-                <pre><code>const answer = await StonefishAPI.getMove('v55', game);
+        <button class="theme-card" type="button" data-theme-choice="mahogany" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#f2e5df"></span>
+              <span style="background:#8f4b48"></span>
+              <span style="background:#8f4b48"></span>
+              <span style="background:#f2e5df"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#e08275"></span>
+          </div>
+          <div>
+            <span class="theme-name">Mahogany</span>
+            <span class="theme-tag">Rosewood</span>
+          </div>
+        </button>
 
-console.log(answer.move.uci);
-// example: "b8c6"</code></pre>
-                <p><code>getMove()</code> does not apply the selected move. The result includes the model id/name, move details, current FEN, and side to move.</p>
-              </div>
+        <button class="theme-card" type="button" data-theme-choice="obsidian" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#e5e5e5"></span>
+              <span style="background:#54565c"></span>
+              <span style="background:#54565c"></span>
+              <span style="background:#e5e5e5"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#d4cfc4"></span>
+          </div>
+          <div>
+            <span class="theme-name">Obsidian Onyx</span>
+            <span class="theme-tag">Monochrome</span>
+          </div>
+        </button>
 
-              <div>
-                <h3>5. Apply moves</h3>
-                <p>Apply a user move with <code>playMove()</code>, or choose and apply the engine move in one call with <code>playBestMove()</code>.</p>
-                <pre><code>await StonefishAPI.playMove(game, 'f1b5');
+        <button class="theme-card" type="button" data-theme-choice="sandstone" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#f2e4ce"></span>
+              <span style="background:#b07d52"></span>
+              <span style="background:#b07d52"></span>
+              <span style="background:#f2e4ce"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#e2a556"></span>
+          </div>
+          <div>
+            <span class="theme-name">Sandstone</span>
+            <span class="theme-tag">Amber</span>
+          </div>
+        </button>
 
-const reply = await StonefishAPI.playBestMove('v55', game);
+        <button class="theme-card" type="button" data-theme-choice="amethyst" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#ece7f2"></span>
+              <span style="background:#6d548a"></span>
+              <span style="background:#6d548a"></span>
+              <span style="background:#ece7f2"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#bc96e8"></span>
+          </div>
+          <div>
+            <span class="theme-name">Royal Amethyst</span>
+            <span class="theme-tag">Violet</span>
+          </div>
+        </button>
+
+        <button class="theme-card" type="button" data-theme-choice="ocean" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#e2efef"></span>
+              <span style="background:#467d80"></span>
+              <span style="background:#467d80"></span>
+              <span style="background:#e2efef"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#5bc5be"></span>
+          </div>
+          <div>
+            <span class="theme-name">Pacific Teal</span>
+            <span class="theme-tag">Coastal</span>
+          </div>
+        </button>
+
+        <button class="theme-card" type="button" data-theme-choice="ivory" aria-pressed="false">
+          <div class="theme-preview-row" aria-hidden="true">
+            <div class="theme-board-mini">
+              <span style="background:#f4efe3"></span>
+              <span style="background:#788f69"></span>
+              <span style="background:#788f69"></span>
+              <span style="background:#f4efe3"></span>
+            </div>
+            <span class="theme-accent-dot" style="background:#316c49"></span>
+          </div>
+          <div>
+            <span class="theme-name">Daylight Study</span>
+            <span class="theme-tag">Light Mode</span>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <section class="settings-section settings-standalone" aria-label="Browser API access">
+      <div class="settings-section-head">
+        <div>
+          <h2>Browser API</h2>
+          <p>Run released StoneFish engines directly in the visitor’s browser—no API keys and no server round-trips.</p>
+        </div>
+        <a class="article-back-link" href="API.md">Read API.md</a>
+      </div>
+
+      <div class="api-quickstart-grid">
+        <div class="api-step-card">
+          <h3>1. Add the loader</h3>
+          <p>Include <code>stonefish-api.js</code> on any page. Pin to a release tag in production instead of <code>@main</code>.</p>
+          <div class="code-block-wrap">
+            <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Grogu1010/StoneFish@main/stonefish-api.js"&gt;&lt;/script&gt;</code></pre>
+            <button class="copy-code-btn" type="button">Copy</button>
+          </div>
+        </div>
+
+        <div class="api-step-card">
+          <h3>2. Create a game &amp; ask for a move</h3>
+          <p>Wait for <code>StonefishAPI.ready</code>, create a game from UCI moves or FEN, and compute or apply replies.</p>
+          <div class="code-block-wrap">
+            <pre><code>await StonefishAPI.ready;
+const game = await StonefishAPI.createGame(['e2e4', 'e7e5', 'g1f3']);
+const reply = await StonefishAPI.playBestMove('v64', game);
 console.log(reply.move.uci);</code></pre>
-              </div>
+            <button class="copy-code-btn" type="button">Copy</button>
+          </div>
+        </div>
+      </div>
 
-              <div>
-                <h3>Available model IDs</h3>
-                <div class="api-model-grid">
-                  <span><code>v1</code> Stonefish_v1</span>
-                  <span><code>v2</code> Stonefish_v2</span>
-                  <span><code>v3</code> Stonefish_v3</span>
-                  <span><code>v4</code> Stonefish_v4</span>
-                  <span><code>v45</code> Stonefish_v4.5</span>
-                  <span><code>v5</code> Stonefish_v5</span>
-                  <span><code>v5pro</code> Stonefish_v5 Pro</span>
-                  <span><code>v55</code> Stonefish_v5.5</span>
-                  <span><code>v55artemis</code> Stonefish_v5.5 Artemis</span>
-                  <span><code>v6</code> Stonefish_v6</span>
-                  <span><code>v61</code> Stonefish_v6.1</span>
-                  <span><code>v62</code> Stonefish_v6.2</span>
-                  <span><code>v62zero</code> Stonefish_v6.2 Zero</span>
-                  <span><code>v63</code> Stonefish_v6.3</span>
-                  <span><code>v64</code> Stonefish_v6.4</span>
-                  <span><code>v65</code> Dev Testunit (preview)</span>
-                </div>
-              </div>
-
-              <div>
-                <h3>Complete example</h3>
-                <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Grogu1010/StoneFish@main/stonefish-api.js"&gt;&lt;/script&gt;
+      <details class="api-accordion">
+        <summary>Complete Integration Example &amp; API Reference</summary>
+        <div class="api-accordion-body">
+          <div class="code-block-wrap">
+            <pre><code>&lt;script src="https://cdn.jsdelivr.net/gh/Grogu1010/StoneFish@main/stonefish-api.js"&gt;&lt;/script&gt;
 &lt;script&gt;
 (async () =&gt; {
   await StonefishAPI.ready;
@@ -101,22 +262,109 @@ console.log(reply.move.uci);</code></pre>
     result.move ? result.move.uci : 'Game over';
 })();
 &lt;/script&gt;</code></pre>
-              </div>
+            <button class="copy-code-btn" type="button">Copy</button>
+          </div>
 
-              <div class="api-reference">
-                <h3>API reference</h3>
-                <p><code>StonefishAPI.ready</code> — Promise that resolves after all supported engine dependencies are loaded.</p>
-                <p><code>StonefishAPI.listModels()</code> — returns the released model ids and display names.</p>
-                <p><code>StonefishAPI.createGame(input?)</code> — creates a game from the starting position, a FEN string, a move array, or <code>{ fen, moves }</code>.</p>
-                <p><code>StonefishAPI.getMove(modelId, state?)</code> — calculates a model move without applying it. State can be a StoneFish game, FEN string, move array, or <code>{ fen, moves }</code>.</p>
-                <p><code>StonefishAPI.playMove(game, move)</code> — applies a legal UCI move or <code>{ from, to, promotion }</code> object.</p>
-                <p><code>StonefishAPI.playBestMove(modelId, game)</code> — calculates and applies the model’s move.</p>
-              </div>
+          <div class="api-reference">
+            <p><code>StonefishAPI.ready</code> — Resolves once all supported engine dependencies finish loading.</p>
+            <p><code>StonefishAPI.listModels()</code> — Returns supported model IDs and display names (including opt-in <code>v65</code> preview).</p>
+            <p><code>StonefishAPI.createGame(input?)</code> — Creates a game from start position, FEN, UCI array, or <code>{ fen, moves }</code>.</p>
+            <p><code>StonefishAPI.getMove(modelId, state?)</code> — Calculates a move without mutating the game state.</p>
+            <p><code>StonefishAPI.playMove(game, move)</code> — Applies a legal UCI string or <code>{ from, to, promotion }</code> object.</p>
+            <p><code>StonefishAPI.playBestMove(modelId, game)</code> — Searches and applies the model’s selected move.</p>
+          </div>
+          <p class="api-note">Stronger engines perform real browser search and use noticeable CPU; debounce user clicks or offload multi-game batches to Web Workers.</p>
+        </div>
+      </details>
 
-              <div class="api-callout">
-                <strong>Performance note</strong>
-                <p>The stronger engines do real search in the browser and can use noticeable CPU time. Disable repeated UI clicks while awaiting a move. Sites running many games at once should use workers or their own queue.</p>
-              </div>
+      <details class="api-accordion">
+        <summary>Available Model IDs (16)</summary>
+        <div class="api-accordion-body">
+          <div class="api-model-grid">
+            <span><code>v1</code> Stonefish_v1</span>
+            <span><code>v2</code> Stonefish_v2</span>
+            <span><code>v3</code> Stonefish_v3</span>
+            <span><code>v4</code> Stonefish_v4</span>
+            <span><code>v45</code> Stonefish_v4.5</span>
+            <span><code>v5</code> Stonefish_v5</span>
+            <span><code>v5pro</code> Stonefish_v5 Pro</span>
+            <span><code>v55</code> Stonefish_v5.5</span>
+            <span><code>v55artemis</code> Stonefish_v5.5 Artemis</span>
+            <span><code>v6</code> Stonefish_v6</span>
+            <span><code>v61</code> Stonefish_v6.1</span>
+            <span><code>v62</code> Stonefish_v6.2</span>
+            <span><code>v62zero</code> Stonefish_v6.2 Zero</span>
+            <span><code>v63</code> Stonefish_v6.3</span>
+            <span><code>v64</code> Stonefish_v6.4</span>
+            <span><code>v65</code> Dev Testunit</span>
+          </div>
+        </div>
+      </details>
+    </section>
 
-              <p class="api-note">The full integration guide also lives in <a href="API.md">API.md</a> in the repository.</p>
-</div></section></main></body></html>
+    <footer class="site-footer">
+      <span>StoneFish Chess Lab · Themes &amp; Browser API</span>
+      <div class="footer-links">
+        <a href="index.html">Play Arena</a>
+        <a href="blog.html">Release Notes</a>
+        <a href="dev.html">Dev Workbench</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const THEME_NAMES = {
+        pine: 'Tournament Pine',
+        walnut: 'Classic Walnut',
+        slate: 'Atelier Slate',
+        cobalt: 'Midnight Cobalt',
+        mahogany: 'Mahogany',
+        obsidian: 'Obsidian Onyx',
+        sandstone: 'Sandstone',
+        amethyst: 'Royal Amethyst',
+        ocean: 'Pacific Teal',
+        ivory: 'Daylight Study'
+      };
+      const cards = [...document.querySelectorAll('[data-theme-choice]')];
+      const activeLabel = document.getElementById('active-theme-label');
+
+      function applyTheme(id) {
+        const valid = Object.prototype.hasOwnProperty.call(THEME_NAMES, id) ? id : 'pine';
+        document.documentElement.dataset.boardTheme = valid;
+        try { localStorage.setItem('stonefish-board-theme', valid); } catch (_err) {}
+        cards.forEach(card => {
+          const isCurrent = card.dataset.themeChoice === valid;
+          card.setAttribute('aria-pressed', String(isCurrent));
+          const tag = card.querySelector('.theme-tag');
+          if (tag && !tag.dataset.baseTag) tag.dataset.baseTag = tag.textContent;
+          if (tag) tag.textContent = isCurrent ? 'Active' : tag.dataset.baseTag;
+        });
+        if (activeLabel) activeLabel.textContent = 'Active: ' + THEME_NAMES[valid];
+      }
+
+      let initial = 'pine';
+      try { initial = localStorage.getItem('stonefish-board-theme') || 'pine'; } catch (_err) {}
+      applyTheme(initial);
+
+      cards.forEach(card => {
+        card.addEventListener('click', () => applyTheme(card.dataset.themeChoice));
+      });
+    })();
+
+    document.querySelectorAll('.copy-code-btn').forEach(button => {
+      button.addEventListener('click', async () => {
+        const code = button.previousElementSibling?.querySelector('code')?.textContent || '';
+        if (!code) return;
+        try {
+          await navigator.clipboard.writeText(code);
+          button.textContent = 'Copied';
+          window.setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+        } catch (_err) {
+          button.textContent = 'Error';
+        }
+      });
+    });
+  </script>
+</body>
+</html>
