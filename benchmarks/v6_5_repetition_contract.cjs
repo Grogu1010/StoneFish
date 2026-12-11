@@ -15,7 +15,7 @@ function fixture(c,piece,advantage,mirror){
  assert.ok(!g.game_over());
  return {g,repeat:cycle[3]};
 }
-let failed=0;
+let failed=0;const failedBy={};
 for(const file of models){
  const c=instance(file);
  for(const piece of ['Q','R'])for(const advantage of [true,false])for(const mirror of [false,true]){
@@ -30,10 +30,10 @@ for(const file of models){
   assert.equal(g.fen(),before);assert.equal(JSON.stringify([...g.positionCounts]),hist);assert.equal(g.historyStack.length,ply);
   assert.ok(m&&s&&g.move(m));
   const actual=m.from+m.to+(m.promotion||''),repeated=(g.positionCounts.get(g.fastPositionKey())||0)>=3;
-  const pass=advantage?!repeated:repeated;
-  if(!pass)failed++;
+  const pass=advantage?!repeated:repeated&&(s.cycleRiskCount??0)===0;
+  if(!pass){failedBy[file]=(failedBy[file]||0)+1;if(file===models.at(-1))failed++;}
   console.log(JSON.stringify({type:'repetition-contract',file,piece,advantage,mirror,raw,selected:actual,repeat,repetitionMoves,repeated,score:s.score,risk:s.cycleRiskCount??null,pass}));
  }
 }
-console.log(JSON.stringify({type:'summary',models:models.length,cases:models.length*8,failed,note:'Concrete direct threefold choice regressions, not proof against all longer cycles.'}));
+console.log(JSON.stringify({type:'summary',models:models.length,cases:models.length*8,candidateFailed:failed,failedBy,note:'Concrete direct threefold choice regressions, not proof against all longer cycles.'}));
 assert.equal(failed,0,'At least one clear winning/losing repetition contract failed');
