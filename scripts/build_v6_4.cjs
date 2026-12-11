@@ -257,23 +257,24 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
   }
 
   const neuralProbe=process.env.STONEFISH_NEURAL_MODE==='probe';
-  const nq=neuralProbe?require('./wasm_v65_neural.cjs').weights():null;
+  const neural=neuralProbe?require('./wasm_v65_neural.cjs'):null;
+  const nq=neural?neural.weights():null, H=neural?neural.H:32, B=768*H,O=B+H,E=O+H,T=E+H;
   let neuralChecks=0;
   function checkNeural(game,kernel){
     if(!neuralProbe)return;
-    const aw=Int32Array.from(nq.slice(24576,24608)),ab=Int32Array.from(aw);
+    const aw=Int32Array.from(nq.slice(B,O)),ab=Int32Array.from(aw);
     let mat=0,phase=0;
     for(let sq=0;sq<64;sq++){
       const p=game.boardState[sq];if(!p)continue;const kind=Math.abs(p)-1;
       const w=((p>0?0:6)+kind)*64+sq,b=((p>0?6:0)+kind)*64+(sq^56);
-      for(let i=0;i<32;i++){aw[i]+=nq[w*32+i];ab[i]+=nq[b*32+i];}
+      for(let i=0;i<H;i++){aw[i]+=nq[w*H+i];ab[i]+=nq[b*H+i];}
       mat+=Math.sign(p)*[100,320,330,500,900,0][kind];phase+=[0,1,1,2,4,0][kind];
     }
-    const wa=new Int32Array(kernel.memory.buffer,M.neuralWhite,32),ba=new Int32Array(kernel.memory.buffer,M.neuralBlack,32);
-    for(let i=0;i<32;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
+    const wa=new Int32Array(kernel.memory.buffer,M.neuralWhite,H),ba=new Int32Array(kernel.memory.buffer,M.neuralBlack,H);
+    for(let i=0;i<H;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
     let mg=0,eg=0;phase=Math.min(24,phase);
-    for(let i=0;i<32;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[24608+i];eg+=d*nq[24640+i];}
-    const expected=game.side*(mat+Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536))+Math.trunc(nq[24672]*100/256);
+    for(let i=0;i<H;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[O+i];eg+=d*nq[E+i];}
+    const expected=game.side*(mat+Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536))+Math.trunc(nq[T]*100/256);
     if(kernel.neuralEvaluate()!==expected)throw Error('Neural output mismatch '+game.fen()+' '+kernel.neuralEvaluate()+' != '+expected);
     neuralChecks++;
   }
