@@ -21,6 +21,6 @@ patch(anchor,helper+anchor);
 patch("d.and(d.and(d.eqz(d.get('bPhase')), d.eqz(d.get('bpc'))), d.or(d.ge(d.get('wPhase'), d.i32(2)), d.gt(d.get('wpc'), d.i32(0)))),",
       "d.and(d.and(d.eqz(d.get('bPhase')), d.eqz(d.get('bpc'))), hasBareKingMatingMaterial('w')),");
 patch("d.and(d.and(d.eqz(d.get('wPhase')), d.eqz(d.get('wpc'))), d.or(d.ge(d.get('bPhase'), d.i32(2)), d.gt(d.get('bpc'), d.i32(0))))",
-      "d.and(d.and(d.eqz(d.get('wPhase')), d.eqz(d.get('wpc'))), hasBareKingMatingMaterial('b')))");
+      "d.and(d.and(d.eqz(d.get('wPhase')), d.eqz(d.get('wpc'))), hasBareKingMatingMaterial('b'))");
 fs.writeFileSync(p,s);
 console.log('Mopup gated on existing mating material.');
