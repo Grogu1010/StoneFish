@@ -2,7 +2,7 @@ name: Stonefish v6.5 piece-aware continuation history replay
 on:
   push:
     branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_piece_cont.yml', ''benchmarks/v6_5_phase_lazy_replay.cjs','benchmarks/v6_5_early_loss_fixtures.json']
+    paths: ['.github/workflows/v6_5_piece_cont.yml', 'benchmarks/v6_5_phase_lazy_replay.cjs','benchmarks/v6_5_early_loss_fixtures.json']
   workflow_dispatch:
 permissions:
   contents: read
