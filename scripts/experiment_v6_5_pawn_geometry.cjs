@@ -43,7 +43,7 @@ const helpers=`  const kpkDist=(a,b)=>d.max32(d.abs32(d.sub(d.and(a,d.i32(7)),d.
     d.set('keyDist',d.max32(d.get('fileDist'),d.abs32(d.sub(d.get('keyRank'),d.get('ar'))))),
     d.set('score',d.add(d.add(d.i32(45),d.mul(d.get('r'),d.i32(18))),
       d.add(d.mul(d.max32(d.i32(0),d.sub(d.get('ar'),d.get('r'))),d.i32(22)),
-        d.add(d.mul(d.get('keyDist'),d.i32(-28)),d.mul(d.sub(kpkDist(d.get('dk'),d.get('promo')),kpkDist(d.get('ak'),d.get('promo'))),d.i32(12))))),
+        d.add(d.mul(d.get('keyDist'),d.i32(-28)),d.mul(d.sub(kpkDist(d.get('dk'),d.get('promo')),kpkDist(d.get('ak'),d.get('promo'))),d.i32(12)))))),
     d.if_(d.and(d.eq(d.get('df'),d.get('f')),d.and(d.gt(d.get('dr'),d.get('r')),d.le(d.get('ar'),d.get('r')))),[
       d.set('score',d.min32(d.get('score'),d.i32(45)))
     ]),
