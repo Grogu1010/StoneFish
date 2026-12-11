@@ -1,0 +1,74 @@
+name: Stonefish v6.5 PawnHorizon natural trial
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_pawn_horizon_match.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-pawn-horizon]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawn-horizon-diagnostics
+          run-id: 48695973919
+          github-token: ${{ github.token }}
+          path: screened
+      - name: Verify exact tested PawnHorizon artifact
+        run: |
+          set -euo pipefail
+          echo '22f8bb2ace3100743e32f4bd8d86867d090352fbb03e5d2c963d1aeed8c72833  screened/candidate.js' | sha256sum -c -
+          cp screened/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_pawn_race.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawn-horizon-${{ matrix.variant }}
+          path: models/v6_5.js
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [closeproof-pawn-horizon]
+        shard: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawn-horizon-${{ matrix.variant }}
+          path: model-artifact
+      - run: |
+          cp model-artifact/v6_5.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Natural default games without external search limits
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pawn-horizon-match-${{ matrix.variant }}-${{ matrix.shard }}
+          path: results.jsonl
