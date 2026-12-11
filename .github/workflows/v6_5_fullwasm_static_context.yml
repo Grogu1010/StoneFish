@@ -18,7 +18,10 @@ jobs:
       - run: npm install --no-save --package-lock=false acorn@8.15.0
       - run: sudo apt-get update -q && sudo apt-get install -y binaryen
       - name: Preserve caller static evaluation context
-        run: node scripts/experiment_v6_5_fullwasm_static_context.cjs
+        run: |
+          node --check scripts/experiment_v6_5_fullwasm_static_context.cjs
+          node scripts/experiment_v6_5_fullwasm_static_context.cjs
+          node --check scripts/wasm_v64_search.cjs
       - name: Native regression and FullWASM controller parity
         run: |
           set -o pipefail

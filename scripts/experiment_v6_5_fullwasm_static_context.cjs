@@ -1,6 +1,5 @@
 'use strict';
-// Preserve the caller's static-evaluation stack entry across same-ply
-// verification recursion; recursive calls may overwrite this shared slot.
+// Preserve caller static-evaluation context across same-ply verification.
 const fs=require('node:fs'),path=require('node:path');
 const p=path.resolve(__dirname,'wasm_v64_search.cjs');
 let s=fs.readFileSync(p,'utf8');
@@ -9,9 +8,9 @@ if(a<0||z<0)throw Error('alphaBeta bounds');
 let q=s.slice(a,z);
 const anchor="['singularBeta', T_I32], ['singularDepth', T_I32], ['vScore', T_I32],";
 if(q.split(anchor).length!==2)throw Error('missing local anchor');
-q=q.replace(/^([ \t]*)d\.set\('(vScore|sc)', d\.call\('alphaBeta', ([^\n]+),\n([^\n]+)\),$/gm,(line,indent,local,depth,args)=>{
+q=q.replace(anchor,anchor+" ['callerStatic', T_I32],");
 let n=0;
-q=q.replace(/^(\s*)d\.set\('(vScore|sc)', d\.call\('alphaBeta', (d\.sub\(d\.sub\(d\.get\('depth'\), d\.i32\(1\)\), d\.get\('R'\)\)|d\.get\('singularDepth'\)),\n([^\n]+)\),$/gm,(line,indent,local,depth,args)=>{
+q=q.replace(/^([ \t]*)d\.set\('(vScore|sc)', d\.call\('alphaBeta', ([^\n]+),\n([^\n]+)\),$/gm,(line,indent,local,depth,args)=>{
  if(!depth.startsWith("d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('R'))")&&!depth.startsWith("d.get('singularDepth')"))throw Error('unexpected verification depth');
  if(!args.includes("d.get('ply'), d.i32(0), d.get('prevMove')"))throw Error('not same ply');
  n++;
