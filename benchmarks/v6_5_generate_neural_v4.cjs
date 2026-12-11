@@ -6,6 +6,20 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {spawn}=require('node:child_process'),{createInterface}=require('node:readline');
 const shard=Number(process.argv[2]),count=Number(process.argv[3]),model=process.argv[4],out=process.argv[5];
 assert.ok(Number.isInteger(shard)&&shard>=0&&Number.isInteger(count)&&count>0&&count<=64&&model&&out);
+const endgames = process.env.STONEFISH_TEACHER_ENDGAME === '1';
+const labelNodes = endgames ? 180000 : 100000;
+const maxPlies = endgames ? 160 : 96;
+const seed = endgames ? 0x3cfca4ef : 0x2a8357cd;
+function eligibleEndgame(board) {
+ const counts = [0, 0], values = [0, 0, 1, 1, 2, 4, 0];
+ let phase = 0;
+ for (const piece of board) {
+  const type = Math.abs(piece);
+  phase += values[type];
+  if (type && type !== 6) counts[Number(piece < 0)]++;
+ }
+ return phase <= 6 && counts[0] > 0 && counts[1] > 0;
+}
 const common=['StonefishChess.js','ARMX/ARMX-preview.js','ARMX/ARMX.js','ARMX/ARMX_1_1.js','ARMX/ARMX_1_5.js','ARMX/ARMX_1_5_Ultra.js','models/v6_2.js','models/v6_2_zero.js','models/v6_4.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n;\n');
 const c=vm.createContext({console,performance,atob,btoa,TextEncoder,TextDecoder,setTimeout,clearTimeout});
 vm.runInContext(common+'\n;\n'+fs.readFileSync(model,'utf8')+'\n;globalThis.Chess=Chess;',c);
@@ -37,16 +51,17 @@ async function analyze(moves,legal,budget){
 const seen=new Set(),rows=[],games=[];
 async function main(){
  const uci=await req('uci',l=>l==='uciok');send('setoption name Threads value 1');send('setoption name Hash value 32');send('setoption name MultiPV value 3');await ready();
- console.log(JSON.stringify({type:'reference',shard,name:uci.find(l=>l.startsWith('id name ')),ordinaryNodes:12000,labelNodes:100000,count}));
+ console.log(JSON.stringify({type:'reference',shard,name:uci.find(l=>l.startsWith('id name ')),ordinaryNodes:12000,labelNodes,count}));
  for(let i=0;i<count;i++){
-  const id=shard*count+i,rand=chooseSeed(0x2a8357cd^Math.imul(id+1,0x9e3779b9)),g=new c.Chess(),moves=[];
+  const id=shard*count+i,rand=chooseSeed(seed^Math.imul(id+1,0x9e3779b9)),g=new c.Chess(),moves=[];
   send('ucinewgame');send('setoption name Clear Hash');await ready();
   const before=rows.length;
-  for(let ply=0;ply<96&&!g.game_over();ply++){
+  for(let ply=0;ply<maxPlies&&!g.game_over();ply++){
    const legal=new Map(g.fastMoves().map(m=>[rawUci(g,m),m]));
    if(!legal.size)break;
-   const label=ply>=12&&ply%2===id%2&&!g.in_check()&&g.halfmove<50;
-   const {best,scores}=await analyze(moves,legal,label?100000:12000);
+   const label=ply>=12&&ply%2===id%2&&!g.in_check()&&g.halfmove<50
+      && (!endgames || eligibleEndgame(g.boardState));
+   const {best,scores}=await analyze(moves,legal,label?labelNodes:12000);
    const group=moves.slice(0,8).join(' ');
    if(label&&scores.length&&scores[0].kind==='cp'&&scores[0].depth>=11&&Math.abs(scores[0].cp)<=650){
     const fen=g.fen(),key=fen.split(' ').slice(0,4).join(' ');

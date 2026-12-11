@@ -1,0 +1,66 @@
+name: Stonefish v6.5 neural endgame residual validation
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_endgame_residual.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  generate:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48802691421
+          name: pawn-geometry-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Generate fresh endgame labels from separate teacher games
+        env:
+          STONEFISH_TEACHER_ENDGAME: '1'
+          STONEFISH_TEACHER_SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          echo '816377aecac4b88f71a5bd57a87ae80810602778630016a5a1b518af8d01b30e  frozen/candidate.js' | sha256sum -c -
+          mkdir teacher
+          node benchmarks/v6_5_generate_neural_v4.cjs "$STONEFISH_TEACHER_SHARD" 32 frozen/candidate.js "teacher/teacher-$STONEFISH_TEACHER_SHARD.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-endgame-teacher-${{ matrix.shard }}
+          path: teacher/
+  train:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: neural-endgame-teacher-*
+          merge-multiple: true
+          path: teacher
+      - name: Compare bounded neural correction and linear scaling on held-out trajectories
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_train_endgame_residual.cjs teacher trained
+          cat trained/summary.json >> "$GITHUB_STEP_SUMMARY"
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-endgame-residual-validation
+          path: trained/
