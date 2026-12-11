@@ -2,7 +2,7 @@ name: Stonefish v6.5 CloseProof deep exact bound retention trial
 on:
   push:
     branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_deep_exact.yml']
+    paths: ['.github/workflows/v6_5_deep_exact.yml', 'scripts/experiment_v6_5_deep_exact.cjs']
   workflow_dispatch:
 permissions:
   contents: read
