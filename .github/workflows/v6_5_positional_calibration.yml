@@ -1,0 +1,41 @@
+name: Stonefish v6.5 offline positional calibration
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_positional_calibration.yml','benchmarks/v6_5_positional_calibration.cjs','benchmarks/v6_5_positional_calibration_fixtures.json','tests/v6_5_positional_calibration.test.js']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: screened
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Fit small bounded positional residual on development opening groups
+        run: |
+          set -euo pipefail
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  screened/models/v6_5.js' | sha256sum -c -
+          mkdir -p calibration
+          node benchmarks/v6_5_positional_calibration.cjs screened/models/v6_5.js calibration | tee calibration/training.jsonl
+          cp calibration/candidate.js models/v6_5.js
+          node --check models/v6_5.js
+          node --test tests/v6_5_positional_calibration.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum models/v6_5.js | tee calibration/model-sha256.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: positional-calibration-diagnostics
+          path: calibration/
