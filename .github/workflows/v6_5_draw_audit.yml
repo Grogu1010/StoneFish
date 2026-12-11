@@ -1,0 +1,24 @@
+name: Stonefish v6.5 native draw history audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_draw_audit.yml','scripts/experiment_v6_5_draw_audit.cjs','benchmarks/v6_5_draw_audit.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - run: |
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/experiment_v6_5_draw_audit.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node benchmarks/v6_5_draw_audit.cjs
+          git diff --exit-code -- models/v6_4.js
