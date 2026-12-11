@@ -1,0 +1,64 @@
+name: Stonefish v6.5 LongCycle versus RepetitionForesight
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_long_cycle.yml','scripts/experiment_v6_5_long_cycle.cjs','benchmarks/v6_5_long_cycle_fixtures.cjs','benchmarks/v6_5_long_cycle_replay.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48796634397
+          name: repetition-foresight-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48789780990
+          pattern: pawn-guard-transfer-games-*
+          github-token: ${{ github.token }}
+          path: primary-games
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48793717407
+          pattern: pawn-guard-secondary-*
+          github-token: ${{ github.token }}
+          path: secondary-games
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Verify long-cycle classifier and unchanged fixed work
+        run: |
+          set -euo pipefail
+          mkdir -p long-cycle
+          echo 'c27cf1c99a7b5d85d38563316c183768caa3b548e621ec1b5716eecda89e7f01  frozen/candidate.js' | sha256sum -c -
+          cp frozen/candidate.js long-cycle/control.js
+          cp frozen/candidate.js long-cycle/candidate.js
+          node scripts/experiment_v6_5_long_cycle.cjs test
+          node scripts/experiment_v6_5_long_cycle.cjs long-cycle/candidate.js
+          node --check long-cycle/candidate.js
+          cp long-cycle/candidate.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+          sha256sum long-cycle/candidate.js | tee long-cycle/hash.txt
+          node benchmarks/v6_5_pathscan.cjs long-cycle/control.js long-cycle/candidate.js | tee long-cycle/fixed-parity.jsonl
+      - name: Compare long-cycle positions with real histories
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_long_cycle_fixtures.cjs primary-games secondary-games long-cycle/fixtures.json
+          node benchmarks/v6_5_long_cycle_replay.cjs long-cycle/control.js long-cycle/candidate.js long-cycle/fixtures.json | tee long-cycle/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./long-cycle-control.json | tee long-cycle/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./long-cycle-candidate.json | tee long-cycle/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: long-cycle-diagnostics
+          path: long-cycle/
