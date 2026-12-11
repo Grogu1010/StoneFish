@@ -1,0 +1,66 @@
+name: Stonefish v6.5 trained residual lossless packed inference
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_packed.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48770541648
+          name: gated-neural-v4-candidate
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          name: neural-v4-diagnostics
+          github-token: ${{ github.token }}
+          path: trained
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: frozen
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Compare exact trained V4 against packed and SIMD-sync variants
+        run: |
+          set -euo pipefail
+          echo '5c0862c0831d8cec585c05081e716caf02ac5e93ecc71734800865a10bdc75fc  verified/v6_5.js' | sha256sum -c -
+          echo '94fae5b0be3caed34bf93d56656c5cd8e743e6b610afcb6062b40e75f6966546  trained/network.json' | sha256sum -c -
+          echo '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4  frozen/models/v6_5.js' | sha256sum -c -
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          export STONEFISH_NEURAL_MODE=probe STONEFISH_NEURAL_WIDTH=16 STONEFISH_NEURAL_HOIST=1 STONEFISH_NEURAL_LAZY=1 STONEFISH_NEURAL_RESIDUAL=1 STONEFISH_NEURAL_NETWORK="$PWD/trained/network.json"
+          mkdir -p packed
+          cp models/v6_5.js packed/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cmp verified/v6_5.js models/v6_5.js
+          cp verified/v6_5.js packed/control.js
+          for SYNC in 0 1; do
+            cp packed/original.js models/v6_5.js
+            export STONEFISH_NEURAL_PACKED16=1 STONEFISH_NEURAL_SIMD_HEAD=1 STONEFISH_NEURAL_SIMD_SYNC="$SYNC"
+            node scripts/build_v6_4.cjs | tee packed/verify-"$SYNC".jsonl
+            node scripts/build_v6_5_native.cjs age-2way-close-proof
+            STONEFISH_RESIDUAL_CONTROL=frozen/models/v6_5.js node --test tests/v6_5_neural_residual.test.js
+            cp models/v6_5.js packed/variant-"$SYNC".js
+          done
+          node benchmarks/v6_5_neural_packed.cjs packed/control.js packed/variant-0.js packed/variant-1.js | tee packed/results.jsonl
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trained-residual-packed-diagnostics
+          path: packed/

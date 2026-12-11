@@ -271,7 +271,8 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       mat+=Math.sign(p)*[100,320,330,500,900,0][kind];phase+=[0,1,1,2,4,0][kind];
     }
     const actualNeural=kernel.neuralEvaluate();
-    const wa=new Int32Array(kernel.memory.buffer,M.neuralWhite,H),ba=new Int32Array(kernel.memory.buffer,M.neuralBlack,H);
+    const Acc=process.env.STONEFISH_NEURAL_PACKED16==='1'?Int16Array:Int32Array;
+    const wa=new Acc(kernel.memory.buffer,M.neuralWhite,H),ba=new Acc(kernel.memory.buffer,M.neuralBlack,H);
     for(let i=0;i<H;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
     let mg=0,eg=0;phase=Math.min(24,phase);
     for(let i=0;i<H;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[O+i];eg+=d*nq[E+i];}
