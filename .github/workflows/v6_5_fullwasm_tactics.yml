@@ -1,0 +1,66 @@
+name: Stonefish FullWASM tactical correctness round
+on:
+  push:
+    branches: ['experiment/v6.5-fullwasm']
+    paths: ['.github/workflows/v6_5_fullwasm_tactics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false acorn@8.15.0
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Apply two previously audited tactical fixes
+        run: |
+          node scripts/experiment_v6_5_quiet_check_exact.cjs production
+          node scripts/experiment_v6_5_pinned_see.cjs
+      - name: Native regression and FullWASM controller parity
+        run: |
+          set -o pipefail
+          WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm.cjs | tee tactics-positions.jsonl
+          cp fullwasm-artifacts/fullwasm.js models/v6_5.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fullwasm-tactics
+          path: |
+            fullwasm-artifacts/
+            tactics-positions.jsonl
+  match:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: fullwasm-tactics
+          path: fullwasm-download
+      - name: Natural play against released v6.4
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+        run: |
+          set -o pipefail
+          cp fullwasm-download/fullwasm-artifacts/fullwasm.js models/v6_5.js
+          node benchmarks/v6_5.cjs --mode default --count 8 --shard ${{ matrix.shard }}/2 | tee tactics-games.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-tactics-games-${{ matrix.shard }}
+          path: tactics-games.jsonl
