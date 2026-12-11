@@ -1,0 +1,48 @@
+name: Stonefish v6.5 StaticContext CloseProof decision replay
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_static_context_replay.yml', 'scripts/experiment_v6_5_static_context.cjs', 'benchmarks/v6_5_phase_lazy_replay.cjs','benchmarks/v6_5_early_loss_fixtures.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build matched native control and static-context guard
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p static-context
+          cp models/v6_5.js static-context/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js static-context/control.js
+          cp static-context/original.js models/v6_5.js
+          node --check scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_static_context.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js static-context/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare earlier loss decisions and independent reference estimates
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_phase_lazy_replay.cjs static-context/control.js static-context/candidate.js | tee static-context/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./phase-lazy-control.json | tee static-context/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./phase-lazy-candidate.json | tee static-context/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: static-context-diagnostics
+          path: static-context/
