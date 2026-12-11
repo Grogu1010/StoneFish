@@ -13,7 +13,7 @@ function patch(src,a,b){assert.equal(src.split(a).length,2,'Anchor mismatch '+a)
 function traceSource(src){
  src=patch(src,'let aspirationResearches = 0;','let aspirationResearches = 0;\n      const trajectory=[];');
  const a='secondBestGap = iterSecondScore > -INF ? Math.max(0, iterBestScore - iterSecondScore) : 0;';
- src=patch(src,a,a+`\n        trajectory.push({depth,full:lastFullDepth,run:completedRootRun,score:prevScore,gap:secondBestGap,drift:Math.abs(prevScore-prevPrevScore),ms:performance.now()-startTime,nodes:W.getNodeCount(),reduced:reducedRoot,move:bestMove,phase,sharp,check:rootInCheck,rootLen});`);
+ src=patch(src,a,a+`\n        trajectory.push({depth,full:lastFullDepth,run:completedRootRun,score:prevScore,gap:secondBestGap,drift:Math.abs(prevScore-prevPrevScore),ms:performance.now()-startTime,nodes:W.getNodeCount(),reduced:reducedRoot,move:bestMove,phase,sharp,check:rootInCheck,rootLen,fullMaxTimeMs,targetDepth});`);
  src=patch(src,'        aspirationResearches,',`        aspirationResearches,
         trajectory:trajectory.map(t=>({...t,move:game._alg(t.move&63)+game._alg((t.move>>>6)&63)+(((t.move>>>18)&7)?game._typeChar((t.move>>>18)&7):'')})),`);
  return src;
@@ -111,7 +111,7 @@ async function main(){
   for(const t of path){
    if(t.reduced){recent.length=0;continue;}
    recent.push(t);if(recent.length>3)recent.shift();
-   if(t.full<10||t.check||t.rootLen>48||t.score< -80||t.score>300||t.ms<120||s.ms-t.ms<250||recent.length<3||t.full%2!==0)continue;
+   if(t.full<10||t.check||t.rootLen>48||t.score< -80||t.score>300||t.ms<120||t.ms>=t.fullMaxTimeMs*.65||t.depth>=t.targetDepth||t.drift>18||s.ms-t.ms<250||recent.length<3||t.full%2!==0)continue;
    candidates.push({...t,x:feature(t,recent)});
   }
   if(!candidates.length)continue;
