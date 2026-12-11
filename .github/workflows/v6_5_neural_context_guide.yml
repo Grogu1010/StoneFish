@@ -63,7 +63,7 @@ jobs:
       - name: Measure cold and warmed natural position decisions
         run: |
           set -euo pipefail
-          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games context-guide/fixtures.json
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games context-guide/fixtures.json 48789238471
           node benchmarks/v6_5_log_root_effort_replay.cjs context-guide/control.js context-guide/candidate.js context-guide/fixtures.json | tee context-guide/results.jsonl
           node benchmarks/v6_5_oracle.cjs ./log-root-effort-control.json | tee context-guide/reference-control.jsonl
           node benchmarks/v6_5_oracle.cjs ./log-root-effort-candidate.json | tee context-guide/reference-candidate.jsonl
