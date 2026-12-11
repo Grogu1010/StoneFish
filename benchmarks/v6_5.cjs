@@ -228,7 +228,11 @@ async function run() {
   else assert.ok(!process.env.STONEFISH_V65_CONTROL_NAME,'Control name requires a control file');
   const source = readBundle();
   const controlSource = controlFile ? readBundle(path.resolve(controlFile)) : null;
-  if(controlSource)assert.ok(mode==='default'&&process.env.STONEFISH_OPENING_SPLIT==='development','v6.5 control comparisons are development-only natural games');
+  if(controlSource){
+    const split = process.env.STONEFISH_OPENING_SPLIT;
+    const fullRoundRobin = process.env.STONEFISH_FULL_DEVELOPMENT_ROUND_ROBIN==='1' && split==='all' && count===developmentGames.length && !ids.length;
+    assert.ok(mode==='default'&&(split==='development'||fullRoundRobin),'v6.5 control comparisons are development-only natural games');
+  }
   assert.ok(['default','fixed-depth-speed'].includes(mode), 'v6.5 matches must use natural default play; artificial clocks and node/depth handicaps are retired');
   if(mode==='default') assert.ok(!args.some(arg=>['--time','--depth','--nodes','--handicap'].includes(arg)), 'Default matches cannot override engine search budgets');
   assert.ok(Number.isFinite(timeMs) && timeMs > 0 && Number.isFinite(handicap) && handicap >= 1, 'Invalid time or handicap');
