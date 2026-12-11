@@ -4,6 +4,9 @@ on:
     branches: ['dev/v6.5']
     paths: ['.github/workflows/v6_5_classical_round_robin.yml']
   workflow_dispatch:
+concurrency:
+  group: stonefish-classical-round-robin-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
