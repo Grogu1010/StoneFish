@@ -73,6 +73,7 @@ function ttBoundGuard(cond) {`);
         d.if_(andThen(d.and(d.eq(d.get('ttFlag'), d.i32(3)),`);
  // If an exact near-draw bound belongs to a different history, allow
  // replacement while retaining its board-based move and raw evaluation.
+ once("    d.if_(d.ne(d.get('flag'),d.i32(1)),[d.ret(d.i32(0))]),","    d.if_(d.ne(d.get('flag'),d.i32(1)),[d.ret(d.i32(0))]),\n    d.if_(d.eqz(contextOK(d.get('ttPtr'),d.ld16s(d.get('ttPtr'),8))),[d.ret(d.i32(0))]),");
  once("      d.if_(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),","      d.if_(d.and(d.and(d.eq(d.get('oldAge'), d.gget('searchAge')),contextOK(d.get('ptr'),d.ld16s(d.get('ptr'),8))),");
  once("    d.st32(d.get('ptr'), d.get('tag'), 0),",`    d.if_(d.le(d.abs32(d.get('storeVal')),d.i32(64)),[
       d.st32(contextSlot(d.get('ptr')),d.call('historyContextTag'),0)
