@@ -1,0 +1,154 @@
+name: Stonefish v6.5 NeuralContextPolicy v2 independent validation
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_context_policy_v2.yml','benchmarks/v6_5_generate_neural_context_policy_v2.cjs','benchmarks/v6_5_train_neural_context_policy_v2.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  generate:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: screened
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Generate independent absolute-score trajectories
+        run: |
+          set -euo pipefail
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  screened/candidate.js' | sha256sum -c -
+          mkdir -p teacher
+          node benchmarks/v6_5_generate_neural_context_policy_v2.cjs ${{ matrix.shard }} 32 screened/candidate.js teacher/teacher-${{ matrix.shard }}.json | tee teacher/generation-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neural-context-policy-v2-data-${{ matrix.shard }}
+          path: teacher/
+  train:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: neural-context-policy-v2-data-*
+          path: teacher
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48763629961
+          github-token: ${{ github.token }}
+          pattern: neural-data-*
+          path: prior
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48765068970
+          github-token: ${{ github.token }}
+          pattern: neural-v2-data-*
+          path: prior2
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48768169005
+          github-token: ${{ github.token }}
+          pattern: neural-v3-data-*
+          path: prior3
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          github-token: ${{ github.token }}
+          pattern: neural-v4-data-*
+          path: prior4
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48773212328
+          github-token: ${{ github.token }}
+          pattern: selective-fresh-data-*
+          path: prior5
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48769108534
+          github-token: ${{ github.token }}
+          name: neural-v4-diagnostics
+          path: parent
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48774830062
+          github-token: ${{ github.token }}
+          pattern: neural-v5-data-*
+          path: prior6
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48777741709
+          github-token: ${{ github.token }}
+          pattern: neural-v6-data-*
+          path: prior7
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48783384243
+          github-token: ${{ github.token }}
+          pattern: neural-v7-data-*
+          path: prior8
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: screened
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48785333744
+          github-token: ${{ github.token }}
+          pattern: neural-policy-data-*
+          path: prior9
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791660147
+          github-token: ${{ github.token }}
+          pattern: neural-context-policy-data-*
+          path: prior10
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48791660147
+          github-token: ${{ github.token }}
+          name: neural-context-policy-diagnostics
+          path: context-parent
+      - name: Train context policy and validate on entirely fresh opening groups
+        run: |
+          set -euo pipefail
+          node --check benchmarks/v6_5_train_neural_context_policy_v2.cjs
+          mkdir -p trained
+          echo '94fae5b0be3caed34bf93d56656c5cd8e743e6b610afcb6062b40e75f6966546  parent/network.json' | sha256sum -c -
+          node benchmarks/v6_5_train_neural_context_policy_v2.cjs screened/candidate.js parent/network.json context-parent/network.json trained teacher prior prior2 prior3 prior4 prior5 prior6 prior7 prior8 prior9 prior10 | tee trained/results.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-context-policy-v2-diagnostics
+          path: trained/
