@@ -1,0 +1,67 @@
+name: Stonefish v6.5 packed V4 versus strongest classical controls
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_packed_top_controls.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [CloseProof, StaticContext]
+        shard: [0,1,2,3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48771170766
+          name: trained-residual-packed-diagnostics
+          github-token: ${{ github.token }}
+          path: packed
+      - uses: actions/download-artifact@v4
+        if: matrix.control == 'CloseProof'
+        with:
+          run-id: 48645841482
+          name: 2way-close-proof-age-2way-close-proof
+          github-token: ${{ github.token }}
+          path: frozen
+      - uses: actions/download-artifact@v4
+        if: matrix.control == 'StaticContext'
+        with:
+          run-id: 48754386937
+          name: static-context-diagnostics
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Natural default pairs against exact frozen development control
+        env:
+          STONEFISH_OPENING_SPLIT: development
+          STONEFISH_WORKERS: '1'
+          STONEFISH_V65_CONTROL_NAME: ${{ matrix.control }}
+          STONEFISH_V65_CONTROL: control.js
+        run: |
+          set -euo pipefail
+          echo 'eb2e1237f43c930f2125eb42ec2e22a1a3141c65d1532c4ba4793255af9c9ddc  packed/variant-1.js' | sha256sum -c -
+          cp packed/variant-1.js models/v6_5.js
+          if [ "$STONEFISH_V65_CONTROL_NAME" = CloseProof ]; then
+            cp frozen/models/v6_5.js control.js
+          else
+            cp frozen/candidate.js control.js
+          fi
+          node --check benchmarks/v6_5.cjs
+          node --check models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.shard }}/4 | tee results.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packed-v4-${{ matrix.control }}-${{ matrix.shard }}
+          path: results.jsonl
