@@ -69,7 +69,7 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
   // Each engine chooses its own search effort; measure real elapsed time.
   let v65Ms = 0, v64Ms = 0, v65Nodes = 0, v64Nodes = 0, v65Depth = 0, v64Depth = 0, v65Moves = 0, v64Moves = 0;
   let plies = 0;
-  const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,boundedRegretExits:0,proofNodes:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0,sharpMoves:0,checkedMoves:0};
+  const decisions={convergence:0,warmStarts:0,proofAttempts:0,proofConfirmed:0,boundedRegretExits:0,proofNodes:0,learnedAttempts:0,learnedConfirmed:0,switchAttempts:0,switchConfirmed:0,challengerAttempts:0,challengerConfirmed:0,leaderProbes:0,rivalProbes:0,recovered:0,fullRootDepth:0,verifiedRootDepth:0,ordinaryMoves:0,sharpMoves:0,checkedMoves:0};
   const times={v65:[],v64:[]};
   const trace=[];
   let v65EvalHits=0,v65EvalMisses=0,v64EvalHits=0,v64EvalMisses=0,v65TTEvalHits=0;
@@ -83,13 +83,13 @@ function playMatch({ id, opening: line, zeroSide: v65Side, mode, timeMs, depth, 
     if (isV65) {
       times.v65.push(res.ms);
       const s=res.stats;
-      if(res.nodes>1){decisions.ordinaryMoves++;decisions.sharpMoves+=Number(!!s.sharpContext);decisions.checkedMoves+=Number(!!s.rootInCheck);decisions.convergence+=Number(!!s.convergenceExit);decisions.warmStarts+=Number(s.startingDepth>1);decisions.proofAttempts+=s.allRivalAttempts||0;decisions.proofConfirmed+=s.allRivalConfirmed||0;decisions.boundedRegretExits+=s.boundedRegretExits||0;decisions.proofNodes+=s.allRivalNodes||0;decisions.leaderProbes+=s.leaderProbes||0;decisions.rivalProbes+=s.rivalProbes||0;decisions.recovered+=Number(s.recoveredDepth>0);decisions.fullRootDepth+=res.fullRootDepth;decisions.verifiedRootDepth+=s.verifiedRootDepth||0;}
+      if(res.nodes>1){decisions.ordinaryMoves++;decisions.sharpMoves+=Number(!!s.sharpContext);decisions.checkedMoves+=Number(!!s.rootInCheck);decisions.convergence+=Number(!!s.convergenceExit);decisions.warmStarts+=Number(s.startingDepth>1);decisions.proofAttempts+=s.allRivalAttempts||0;decisions.proofConfirmed+=s.allRivalConfirmed||0;decisions.boundedRegretExits+=s.boundedRegretExits||0;decisions.proofNodes+=s.allRivalNodes||0;decisions.learnedAttempts+=s.learnedProofAttempts||0;decisions.learnedConfirmed+=s.learnedProofConfirmed||0;decisions.switchAttempts+=s.switchProofAttempts||0;decisions.switchConfirmed+=s.switchProofConfirmed||0;decisions.challengerAttempts+=s.challengerAttempts||0;decisions.challengerConfirmed+=s.challengerConfirmed||0;decisions.leaderProbes+=s.leaderProbes||0;decisions.rivalProbes+=s.rivalProbes||0;decisions.recovered+=Number(s.recoveredDepth>0);decisions.fullRootDepth+=res.fullRootDepth;decisions.verifiedRootDepth+=s.verifiedRootDepth||0;}
       v65Ms += res.ms; v65Nodes += res.nodes; v65Depth += res.depth; v65Moves += 1; v65EvalHits+=res.evalHits; v65EvalMisses+=res.evalMisses; v65TTEvalHits+=res.ttEvalHits;
     } else {
       times.v64.push(res.ms);
       v64Ms += res.ms; v64Nodes += res.nodes; v64Depth += res.depth; v64Moves += 1; v64EvalHits+=res.evalHits; v64EvalMisses+=res.evalMisses;
     }
-    trace.push({move:res.move.from+res.move.to+(res.move.promotion||''),side:isV65?'v65':'v64',score:Number.isFinite(res.stats.score)?res.stats.score:null,ms:Math.round(res.ms*100)/100,depth:res.depth,fullRootDepth:res.fullRootDepth,nodes:res.nodes,convergence:!!res.stats.convergenceExit,sharp:!!res.stats.sharpContext,proofAttempts:res.stats.allRivalAttempts||0,proofConfirmed:res.stats.allRivalConfirmed||0,proofDepth:res.stats.verifiedRootDepth||0,proofNodes:res.stats.allRivalNodes||0,tightCloseAttempts:res.stats.tightCloseAttempts||0});
+    trace.push({move:res.move.from+res.move.to+(res.move.promotion||''),side:isV65?'v65':'v64',score:Number.isFinite(res.stats.score)?res.stats.score:null,ms:Math.round(res.ms*100)/100,depth:res.depth,fullRootDepth:res.fullRootDepth,nodes:res.nodes,convergence:!!res.stats.convergenceExit,sharp:!!res.stats.sharpContext,proofAttempts:res.stats.allRivalAttempts||0,proofConfirmed:res.stats.allRivalConfirmed||0,proofDepth:res.stats.verifiedRootDepth||0,proofNodes:res.stats.allRivalNodes||0,tightCloseAttempts:res.stats.tightCloseAttempts||0,learnedAttempts:res.stats.learnedProofAttempts||0,learnedConfirmed:res.stats.learnedProofConfirmed||0,switchAttempts:res.stats.switchProofAttempts||0,switchConfirmed:res.stats.switchProofConfirmed||0,challengerAttempts:res.stats.challengerAttempts||0,challengerConfirmed:res.stats.challengerConfirmed||0});
     assert.ok(game.move(res.move));
     plies += 1;
   }
