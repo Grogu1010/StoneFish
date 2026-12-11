@@ -58,6 +58,13 @@ function ttBoundGuard(cond) {`);
     d.add(d.mul(d.mul(d.gget('rootSide'),d.gget('armx11Contempt')),d.i32(0xc2b2ae35|0)),
       d.ifVal(d.ge(d.gget('nullPly'),d.i32(0)),T_I32,d.i32(0x27d4eb2d),d.i32(0))))),true);
   b.addFunc('debugHistoryContext',[],T_I32,[],()=>d.gget('historyContext'),true);
+  b.addFunc('debugHistoryStore',[],T_VOID,[],()=>d.call('storeTT',h.ttBucketIdx(),d.i32(10),d.i32(12),d.i32(0),d.i32(0),d.i32(1),d.i32(32767)),true);
+  b.addFunc('debugHistoryProbe',[],T_I32,[
+    ['ttBucket',T_I32],['ttPtr',T_I32],['ttPtr2',T_I32],['ttTag',T_I32],['ttHit',T_I32],['w2',T_I32],['fl2',T_I32],['ttWord2',T_I32],['flag',T_I32]
+  ],()=>d.seq(emitTTProbe(),d.ifVal(d.get('ttHit'),T_I32,contextOK(d.get('ttPtr'),d.ld16s(d.get('ttPtr'),8)),d.i32(-1))),true);
+  b.addFunc('debugHistoryNullRoundTrip',[],T_I32,[['old',T_I32]],()=>d.seq(
+    d.set('old',d.gget('historyContext')),d.call('makeNullMove',d.i32(0)),d.call('unmakeNullMove',d.i32(0)),d.eq(d.get('old'),d.gget('historyContext'))
+  ),true);
   // 0. isExactDraw(ply) -> i32`);
  once("    d.gset('nullPly', d.i32(-1)),\n    d.gset('rootHistLen'","    d.gset('nullPly', d.i32(-1)),\n    d.gset('historyContext',h.ld32A(M.params,d.i32(15))),\n    d.gset('rootHistLen'");
  once("        d.if_(andThen(d.and(d.eq(d.get('ttFlag'), d.i32(3)),",`        d.if_(d.eqz(contextOK(d.get('ttPtr'),d.get('ttVal'))),[
