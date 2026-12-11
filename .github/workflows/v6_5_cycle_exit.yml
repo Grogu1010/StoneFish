@@ -1,4 +1,4 @@
-name: StoneFish v6.5 CycleExit BishopBlockade development games
+name: StoneFish v6.5 CycleExit full search development games
 on:
   push:
     branches: ['dev/v6.5']
@@ -25,9 +25,10 @@ jobs:
           node scripts/experiment_v6_5_mate_draw_clock.cjs
           node scripts/experiment_v6_5_bishop_blockade.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
-          node scripts/experiment_v6_5_consensus.cjs models/v6_5.js consensus.js
-          node scripts/experiment_v6_5_cycle_exit.cjs consensus.js models/v6_5.js
-          echo '82471b7141702bb886c5c633bde4c4bef2687500a46237248726467fcf718625  models/v6_5.js' | sha256sum -c -
+          node scripts/experiment_v6_5_cycle_exit.cjs models/v6_5.js guarded.js
+          node scripts/experiment_v6_5_early_cycle.cjs guarded.js early.js
+          node scripts/experiment_v6_5_material_draw.cjs early.js models/v6_5.js
+          echo '0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2  models/v6_5.js' | sha256sum -c -
           git diff --exit-code -- models/v6_4.js
           node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
           node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
