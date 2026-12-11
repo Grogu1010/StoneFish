@@ -183,6 +183,7 @@ function pickHighestScoreOnePass() {
 }
 
 function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
+  const fusedProbe = process.env.STONEFISH_V65_EVAL_2WAY === '1' && process.env.STONEFISH_FULLWASM_FUSED_CACHE === '1';
   const rule50 = process.env.STONEFISH_V65_RULE50 === '1';
   // Keep raw static evaluation cacheable. Dampen only the search utility,
   // starting at halfmove 41, and preserve mate-like scores.
@@ -917,12 +918,12 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
-          d.set('ePtr', process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
-          d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
+          d.set('ePtr', fusedProbe ? d.call('evalCacheProbe',d.get('eIdx')) : process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
+          d.if_(fusedProbe ? d.gt(d.get('ePtr'),d.i32(0)) : andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('rawStandPat', d.ld32(d.get('ePtr'), 8)),
             d.set('evalHit', d.i32(1))
-          ])
+          ], fusedProbe ? [d.set('ePtr',d.neg(d.get('ePtr')))] : null)
         ])
       ]),
       d.if_(d.eqz(d.get('evalHit')), [
@@ -1194,12 +1195,12 @@ function addSearchFuncs(b, vectorPicker = true, experiments = {}) {
       ], [
         d.if_(d.gget('evalCacheEnabled'), [
           d.set('eIdx', h.evalCacheIdx()),
-          d.set('ePtr', process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
-          d.if_(andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
+          d.set('ePtr', fusedProbe ? d.call('evalCacheProbe',d.get('eIdx')) : process.env.STONEFISH_V65_EVAL_2WAY === '1' ? d.call('evalCacheSlot', d.get('eIdx')) : h.addr16(M.evalCache, d.get('eIdx'))),
+          d.if_(fusedProbe ? d.gt(d.get('ePtr'),d.i32(0)) : andThen(d.eq(d.ld32(d.get('ePtr'), 12), d.gget('evalCacheEpochCount')), d.i64_eq(d.ld64(d.get('ePtr'), 0), d.gget('hash'))), [
             d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
             d.set('rawStaticEval', d.ld32(d.get('ePtr'), 8)),
             d.set('evalHit', d.i32(1))
-          ])
+          ], fusedProbe ? [d.set('ePtr',d.neg(d.get('ePtr')))] : null)
         ])
       ]),
       d.if_(d.eqz(d.get('evalHit')), [

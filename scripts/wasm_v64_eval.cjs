@@ -1455,7 +1455,24 @@ function addEvalFuncs(b, experiments = {}) {
   // Two adjacent entries share a bucket, retaining the direct slot on full collisions.
   // Probe both full hashes before selecting a stale slot; never accept a partial key.
   const evalTwoWay = process.env.STONEFISH_V65_EVAL_2WAY === '1';
-  if (evalTwoWay) b.addFunc('evalCacheSlot', [['idx', T_I32]], T_I32,
+  const fusedProbe = evalTwoWay && process.env.STONEFISH_FULLWASM_FUSED_CACHE === '1';
+  if (fusedProbe) b.addFunc('evalCacheProbe', [['idx', T_I32]], T_I32,
+    [['p0', T_I32], ['p1', T_I32], ['live0', T_I32], ['live1', T_I32]], () => d.seq(
+      d.set('p0', h.addr16(M.evalCache, d.get('idx'))),
+      d.set('live0', d.eq(d.ld32(d.get('p0'),12),d.gget('evalCacheEpochCount'))),
+      d.if_(d.get('live0'),[
+        d.if_(d.i64_eq(d.ld64(d.get('p0'),0),d.gget('hash')),[d.ret(d.get('p0'))])
+      ]),
+      d.set('p1',d.xor(d.get('p0'),d.i32(16))),
+      d.set('live1',d.eq(d.ld32(d.get('p1'),12),d.gget('evalCacheEpochCount'))),
+      d.if_(d.get('live1'),[
+        d.if_(d.i64_eq(d.ld64(d.get('p1'),0),d.gget('hash')),[d.ret(d.get('p1'))])
+      ]),
+      // Positive = exact hit; negative = chosen insertion address.
+      // Cache base is 32-byte aligned and never zero.
+      d.neg(d.ifVal(d.and(d.get('live0'),d.eqz(d.get('live1'))),T_I32,d.get('p1'),d.get('p0')))
+    ));
+  if (evalTwoWay && !fusedProbe) b.addFunc('evalCacheSlot', [['idx', T_I32]], T_I32,
     [['p0', T_I32], ['p1', T_I32]], () => d.seq(
       d.set('p0', h.addr16(M.evalCache, d.get('idx'))),
       d.set('p1', h.addr16(M.evalCache, d.xor(d.get('idx'), d.i32(1)))),
@@ -1472,12 +1489,13 @@ function addEvalFuncs(b, experiments = {}) {
   b.addFunc('evaluate', [], T_I32, [['entryPtr', T_I32]], () => d.seq(
     d.set('entryPtr', d.i32(0)),
     d.if_(d.gget('evalCacheEnabled'), [
-      d.set('entryPtr', evalTwoWay ? d.call('evalCacheSlot', h.evalCacheIdx()) : h.addr16(M.evalCache, h.evalCacheIdx())),
-      d.if_(d.ifVal(d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')), T_I32,
+      d.set('entryPtr', fusedProbe ? d.call('evalCacheProbe',h.evalCacheIdx()) : evalTwoWay ? d.call('evalCacheSlot', h.evalCacheIdx()) : h.addr16(M.evalCache, h.evalCacheIdx())),
+      d.if_(fusedProbe ? d.gt(d.get('entryPtr'),d.i32(0)) : d.ifVal(d.eq(d.ld32(d.get('entryPtr'), 12), d.gget('evalCacheEpochCount')), T_I32,
         d.i64_eq(d.ld64(d.get('entryPtr'), 0), d.gget('hash')), d.i32(0)), [
         d.gset('evalCacheHits', d.add(d.gget('evalCacheHits'), d.i32(1))),
         d.ret(d.ld32(d.get('entryPtr'), 8))
-      ])
+      ]),
+      ...(fusedProbe ? [d.set('entryPtr',d.neg(d.get('entryPtr')))] : [])
     ]),
     d.call('evaluateMiss', d.get('entryPtr'))
   ), true);

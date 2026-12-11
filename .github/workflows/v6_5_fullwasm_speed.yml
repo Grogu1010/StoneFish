@@ -1,0 +1,35 @@
+name: Stonefish FullWASM native speed round
+on:
+  push:
+    branches: ['experiment/v6.5-fullwasm']
+    paths: ['.github/workflows/v6_5_fullwasm_speed.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [fused-cache, packed-tables, both]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false acorn@8.15.0
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Exact parity and speed measurement
+        run: |
+          set -o pipefail
+          WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm_speed.cjs "${{ matrix.variant }}" | tee speed-results.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-speed-${{ matrix.variant }}
+          path: |
+            fullwasm-artifacts/
+            speed-results.jsonl
