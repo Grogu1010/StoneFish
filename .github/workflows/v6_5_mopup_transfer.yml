@@ -29,12 +29,13 @@ jobs:
           node scripts/build_v6_5_native.cjs age-2way-close-proof
           cp models/v6_5.js transfer/control.js
           echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  transfer/control.js' | sha256sum -c -
+          node --test tests/v6_5_native.test.js
           cp transfer/original.js models/v6_5.js
           node scripts/experiment_v6_5_mopup_gate.cjs
           node --check scripts/wasm_v64_eval.cjs
           STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
-          node --test tests/v6_5_native.test.js
+          node --test tests/v6_5_mopup_transfer.test.js
           git diff --exit-code -- models/v6_4.js
           cp models/v6_5.js transfer/candidate.js
           sha256sum transfer/control.js transfer/candidate.js | tee transfer/hashes.txt
