@@ -40,6 +40,13 @@ function pawnShield(side) {
 }
 
 function addEvalFuncs(b, experiments = {}) {
+  const branchlessEval=process.env.STONEFISH_FULLWASM_BRANCHLESS_EVAL==='1';
+  // Exact signed term, predicate is an i32 0/1. No speculative memory access
+  // beyond the already evaluated condition in the original code.
+  const scoreIf=(condition,delta)=>branchlessEval
+    ? d.set('mg',d.add(d.get('mg'),d.mul(condition,d.i32(delta))))
+    : d.if_(condition,[d.set('mg',delta>=0?d.add(d.get('mg'),d.i32(delta)):d.sub(d.get('mg'),d.i32(-delta)))]);
+
   const typedPinRays = process.env.STONEFISH_V64_TYPED_PINS === '1';
   const pinRay = (sq, enemy) => typedPinRays
     ? d.i64_or(d.i64_and(h.ld64A(M.DIAG_MASK,sq),d.i64_or(d.gget(enemy+'Bishops'),d.gget(enemy+'Queens'))),
@@ -658,7 +665,7 @@ function addEvalFuncs(b, experiments = {}) {
     ['sameP', T_I32], ['kScale', T_I32], ['wkL', T_I32], ['bkL', T_I32], ['tDiff', T_I32],
     ['allOcc', T_I64], ['notWOcc', T_I64], ['notBOcc', T_I64], ['notWPawnAtk', T_I64], ['notBPawnAtk', T_I64],
     ['wPawnsL', T_I64], ['bPawnsL', T_I64],
-    ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['pieces', T_I64]
+    ['att', T_I64], ['rawAtt', T_I64], ['safeWhite', T_I64], ['safeBlack', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['pieces', T_I64]
   ], () => d.seq(
     d.set('mg', d.i32(0)),
     d.set('eg', d.i32(0)),
@@ -676,6 +683,10 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('notBOcc', d.not64(d.gget('bOcc'))),
     d.set('notWPawnAtk', d.not64(d.get('wPawnAtk'))),
     d.set('notBPawnAtk', d.not64(d.get('bPawnAtk'))),
+    ...(branchlessEval ? [
+      d.set('safeWhite',d.i64_and(d.get('notWOcc'),d.get('notBPawnAtk'))),
+      d.set('safeBlack',d.i64_and(d.get('notBOcc'),d.get('notWPawnAtk')))
+    ]:[]),
     d.set('allOcc', d.i64_or(d.gget('wOcc'), d.gget('bOcc'))),
     d.set('wKZone', d.i64_or(h.ld64A(M.KING_ATK, d.get('bkL')), d.bit64(d.get('bkL')))),
     d.set('wKZone', d.i64_or(d.get('wKZone'), d.i64_shru(d.get('wKZone'), d.i64(8n)))),
@@ -701,27 +712,30 @@ function addEvalFuncs(b, experiments = {}) {
             d.set('eg', d.add(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notWOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',h.ld64A(M.KNIGHT_ATK, d.get('sq'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notWOcc')))] : [d.set('att',d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')),d.get('notWOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeWhite')) : d.i64_and(d.get('att'),d.get('notBPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(3)), d.i32(2))),
         d.set('mg', d.add(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.add(d.get('eg'), d.get('bonus'))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('wAtkCnt',d.add(d.get('wAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('wAtkWt',d.add(d.get('wAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(16)),d.mul(d.get('hits'),d.i32(6)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
           d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(16), d.mul(d.get('hits'), d.i32(6)))))
-        ])
+        ])])
       ),
       // White bishops
       d.set('pieces', d.gget('wBishops')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notWOcc')))] : [d.set('att',d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')),d.get('notWOcc')))]),
         d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
           d.set('mg', d.sub(d.get('mg'), d.i32(22))),
           d.set('eg', d.sub(d.get('eg'), d.i32(16)))
         ]),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeWhite')) : d.i64_and(d.get('att'),d.get('notBPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
         d.set('mg', d.add(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.add(d.get('eg'), d.get('bonus'))),
@@ -734,10 +748,13 @@ function addEvalFuncs(b, experiments = {}) {
           d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
         ]),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('wAtkCnt',d.add(d.get('wAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('wAtkWt',d.add(d.get('wAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(18)),d.mul(d.get('hits'),d.i32(6)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
           d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
-        ])
+        ])])
       ),
       // White rooks
       d.set('pieces', d.gget('wRooks')),
@@ -782,29 +799,35 @@ function addEvalFuncs(b, experiments = {}) {
             d.set('eg', d.add(d.get('eg'), d.i32(10)))
           ])
         ]),
-        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notWOcc')))] : [d.set('att',d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')),d.get('notWOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeWhite')) : d.i64_and(d.get('att'),d.get('notBPawnAtk')))),
         d.set('mg', d.add(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
         d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('wAtkCnt',d.add(d.get('wAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('wAtkWt',d.add(d.get('wAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(24)),d.mul(d.get('hits'),d.i32(8)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
           d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
-        ])
+        ])])
       ),
       // White queens
       d.set('pieces', d.gget('wQueens')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notWOcc')))] : [d.set('att',d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')),d.get('notWOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeWhite')) : d.i64_and(d.get('att'),d.get('notBPawnAtk')))),
         d.set('mg', d.add(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
         d.set('eg', d.add(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('wKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('wAtkCnt',d.add(d.get('wAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('wAtkWt',d.add(d.get('wAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(28)),d.mul(d.get('hits'),d.i32(8)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('wAtkCnt', d.add(d.get('wAtkCnt'), d.i32(1))),
           d.set('wAtkWt', d.add(d.get('wAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
-        ])
+        ])])
       )
     ], [
       d.call('evaluateMobilityFallbackW', d.get('wmc'), d.get('pieces'), d.get('wFiles'), d.get('bFiles'),
@@ -837,27 +860,30 @@ function addEvalFuncs(b, experiments = {}) {
             d.set('eg', d.sub(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notBOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',h.ld64A(M.KNIGHT_ATK, d.get('sq'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notBOcc')))] : [d.set('att',d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')),d.get('notBOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeBlack')) : d.i64_and(d.get('att'),d.get('notWPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(3)), d.i32(2))),
         d.set('mg', d.sub(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.sub(d.get('eg'), d.get('bonus'))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('bAtkCnt',d.add(d.get('bAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('bAtkWt',d.add(d.get('bAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(16)),d.mul(d.get('hits'),d.i32(6)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
           d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(16), d.mul(d.get('hits'), d.i32(6)))))
-        ])
+        ])])
       ),
       // Black bishops
       d.set('pieces', d.gget('bBishops')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notBOcc')))] : [d.set('att',d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')),d.get('notBOcc')))]),
         d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
           d.set('mg', d.add(d.get('mg'), d.i32(22))),
           d.set('eg', d.add(d.get('eg'), d.i32(16)))
         ]),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeBlack')) : d.i64_and(d.get('att'),d.get('notWPawnAtk')))),
         d.set('bonus', d.shl(d.sub(d.get('mob'), d.i32(5)), d.i32(2))),
         d.set('mg', d.sub(d.get('mg'), d.get('bonus'))),
         d.set('eg', d.sub(d.get('eg'), d.get('bonus'))),
@@ -870,10 +896,13 @@ function addEvalFuncs(b, experiments = {}) {
           d.set('eg', d.add(d.get('eg'), d.mul(d.sub(d.get('sameP'), d.i32(3)), d.i32(5))))
         ]),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('bAtkCnt',d.add(d.get('bAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('bAtkWt',d.add(d.get('bAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(18)),d.mul(d.get('hits'),d.i32(6)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
           d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(18), d.mul(d.get('hits'), d.i32(6)))))
-        ])
+        ])])
       ),
       // Black rooks
       d.set('pieces', d.gget('bRooks')),
@@ -918,29 +947,35 @@ function addEvalFuncs(b, experiments = {}) {
             d.set('eg', d.sub(d.get('eg'), d.i32(10)))
           ])
         ]),
-        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notBOcc')))] : [d.set('att',d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')),d.get('notBOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeBlack')) : d.i64_and(d.get('att'),d.get('notWPawnAtk')))),
         d.set('mg', d.sub(d.get('mg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(2)))),
         d.set('eg', d.sub(d.get('eg'), d.mul(d.sub(d.get('mob'), d.i32(5)), d.i32(3)))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('bAtkCnt',d.add(d.get('bAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('bAtkWt',d.add(d.get('bAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(24)),d.mul(d.get('hits'),d.i32(8)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
           d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(24), d.mul(d.get('hits'), d.i32(8)))))
-        ])
+        ])])
       ),
       // Black queens
       d.set('pieces', d.gget('bQueens')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
-        d.set('mob', d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk')))),
+        ...(branchlessEval ? [d.set('rawAtt',d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),d.set('att',d.i64_and(d.get('rawAtt'),d.get('notBOcc')))] : [d.set('att',d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')),d.get('notBOcc')))]),
+        d.set('mob', d.popcnt64(branchlessEval ? d.i64_and(d.get('rawAtt'),d.get('safeBlack')) : d.i64_and(d.get('att'),d.get('notWPawnAtk')))),
         d.set('mg', d.sub(d.get('mg'), d.sub(d.get('mob'), d.i32(7)))),
         d.set('eg', d.sub(d.get('eg'), d.sub(d.get('mob'), d.i32(7)))),
         d.set('hits', d.popcnt64(d.i64_and(d.get('att'), d.get('bKZone')))),
-        d.if_(d.gt(d.get('hits'), d.i32(0)), [
+        ...(branchlessEval ? [
+          d.set('bAtkCnt',d.add(d.get('bAtkCnt'),d.gt(d.get('hits'),d.i32(0)))),
+          d.set('bAtkWt',d.add(d.get('bAtkWt'),d.add(d.mul(d.gt(d.get('hits'),d.i32(0)),d.i32(28)),d.mul(d.get('hits'),d.i32(8)))))
+        ] : [d.if_(d.gt(d.get('hits'), d.i32(0)), [
           d.set('bAtkCnt', d.add(d.get('bAtkCnt'), d.i32(1))),
           d.set('bAtkWt', d.add(d.get('bAtkWt'), d.add(d.i32(28), d.mul(d.get('hits'), d.i32(8)))))
-        ])
+        ])])
       )
     ], [
       d.call('evaluateMobilityFallbackB', d.get('bmc'), d.get('pieces'), d.get('bFiles'), d.get('wFiles'),
@@ -1028,14 +1063,14 @@ function addEvalFuncs(b, experiments = {}) {
       d.set('mg', d.sub(d.get('mg'), d.add(d.mul(d.get('wMinorsHome'), d.i32(26)), d.ifVal(d.ge(d.get('wMinorsHome'), d.i32(3)), T_I32, d.i32(24), d.i32(0))))),
       d.set('mg', d.add(d.get('mg'), d.add(d.mul(d.get('bMinorsHome'), d.i32(26)), d.ifVal(d.ge(d.get('bMinorsHome'), d.i32(3)), T_I32, d.i32(24), d.i32(0))))),
 
-      d.if_(d.eq(h.getBoard(d.i32(18)), d.i32(2)), [d.set('mg', d.add(d.get('mg'), d.i32(16)))]),
-      d.if_(d.eq(h.getBoard(d.i32(21)), d.i32(2)), [d.set('mg', d.add(d.get('mg'), d.i32(16)))]),
-      d.if_(d.eq(h.getBoard(d.i32(26)), d.i32(3)), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(29)), d.i32(3)), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(42)), d.i32(-2)), [d.set('mg', d.sub(d.get('mg'), d.i32(16)))]),
-      d.if_(d.eq(h.getBoard(d.i32(45)), d.i32(-2)), [d.set('mg', d.sub(d.get('mg'), d.i32(16)))]),
-      d.if_(d.eq(h.getBoard(d.i32(34)), d.i32(-3)), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(37)), d.i32(-3)), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
+      scoreIf(d.eq(h.getBoard(d.i32(18)), d.i32(2)), 16),
+      scoreIf(d.eq(h.getBoard(d.i32(21)), d.i32(2)), 16),
+      scoreIf(d.eq(h.getBoard(d.i32(26)), d.i32(3)), 18),
+      scoreIf(d.eq(h.getBoard(d.i32(29)), d.i32(3)), 18),
+      scoreIf(d.eq(h.getBoard(d.i32(42)), d.i32(-2)), -16),
+      scoreIf(d.eq(h.getBoard(d.i32(45)), d.i32(-2)), -16),
+      scoreIf(d.eq(h.getBoard(d.i32(34)), d.i32(-3)), -18),
+      scoreIf(d.eq(h.getBoard(d.i32(37)), d.i32(-3)), -18),
 
       d.if_(d.and(d.ge(d.get('wQueenSq'), d.i32(0)), d.and(d.ne(d.get('wQueenSq'), d.i32(3)), d.ge(d.get('wMinorsHome'), d.i32(2)))), [
         d.set('mg', d.sub(d.get('mg'), d.i32(28)))
@@ -1044,34 +1079,34 @@ function addEvalFuncs(b, experiments = {}) {
         d.set('mg', d.add(d.get('mg'), d.i32(28)))
       ]),
 
-      d.if_(d.and(d.eq(h.getBoard(d.i32(11)), d.i32(1)), d.gt(h.getBoard(d.i32(19)), d.i32(0))), [d.set('mg', d.sub(d.get('mg'), d.i32(40)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(12)), d.i32(1)), d.gt(h.getBoard(d.i32(20)), d.i32(0))), [d.set('mg', d.sub(d.get('mg'), d.i32(40)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(11)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.ne(h.getBoard(d.i32(9)), d.i32(1)))), [d.set('mg', d.sub(d.get('mg'), d.i32(16)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(12)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(5)), d.i32(3)), d.ne(h.getBoard(d.i32(14)), d.i32(1)))), [d.set('mg', d.sub(d.get('mg'), d.i32(16)))]),
-      d.if_(d.and(d.gt(h.getBoard(d.i32(11)), d.i32(1)), d.eq(h.getBoard(d.i32(2)), d.i32(3))), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
-      d.if_(d.and(d.gt(h.getBoard(d.i32(12)), d.i32(1)), d.eq(h.getBoard(d.i32(5)), d.i32(3))), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(10)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(18)), d.i32(2)), d.ne(h.getBoard(d.i32(28)), d.i32(1)))), [d.set('mg', d.sub(d.get('mg'), d.i32(14)))]),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(11)), d.i32(1)), d.gt(h.getBoard(d.i32(19)), d.i32(0))), -40),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(12)), d.i32(1)), d.gt(h.getBoard(d.i32(20)), d.i32(0))), -40),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(11)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.ne(h.getBoard(d.i32(9)), d.i32(1)))), -16),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(12)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(5)), d.i32(3)), d.ne(h.getBoard(d.i32(14)), d.i32(1)))), -16),
+      scoreIf(d.and(d.gt(h.getBoard(d.i32(11)), d.i32(1)), d.eq(h.getBoard(d.i32(2)), d.i32(3))), -18),
+      scoreIf(d.and(d.gt(h.getBoard(d.i32(12)), d.i32(1)), d.eq(h.getBoard(d.i32(5)), d.i32(3))), -18),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(10)), d.i32(1)), d.and(d.eq(h.getBoard(d.i32(18)), d.i32(2)), d.ne(h.getBoard(d.i32(28)), d.i32(1)))), -14),
 
-      d.if_(d.and(d.eq(h.getBoard(d.i32(51)), d.i32(-1)), d.lt(h.getBoard(d.i32(43)), d.i32(0))), [d.set('mg', d.add(d.get('mg'), d.i32(40)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(52)), d.i32(-1)), d.lt(h.getBoard(d.i32(44)), d.i32(0))), [d.set('mg', d.add(d.get('mg'), d.i32(40)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(51)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(58)), d.i32(-3)), d.ne(h.getBoard(d.i32(49)), d.i32(-1)))), [d.set('mg', d.add(d.get('mg'), d.i32(16)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(52)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(61)), d.i32(-3)), d.ne(h.getBoard(d.i32(54)), d.i32(-1)))), [d.set('mg', d.add(d.get('mg'), d.i32(16)))]),
-      d.if_(d.and(d.lt(h.getBoard(d.i32(51)), d.i32(-1)), d.eq(h.getBoard(d.i32(58)), d.i32(-3))), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.and(d.lt(h.getBoard(d.i32(52)), d.i32(-1)), d.eq(h.getBoard(d.i32(61)), d.i32(-3))), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.and(d.eq(h.getBoard(d.i32(50)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(42)), d.i32(-2)), d.ne(h.getBoard(d.i32(36)), d.i32(-1)))), [d.set('mg', d.add(d.get('mg'), d.i32(14)))]),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(51)), d.i32(-1)), d.lt(h.getBoard(d.i32(43)), d.i32(0))), 40),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(52)), d.i32(-1)), d.lt(h.getBoard(d.i32(44)), d.i32(0))), 40),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(51)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(58)), d.i32(-3)), d.ne(h.getBoard(d.i32(49)), d.i32(-1)))), 16),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(52)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(61)), d.i32(-3)), d.ne(h.getBoard(d.i32(54)), d.i32(-1)))), 16),
+      scoreIf(d.and(d.lt(h.getBoard(d.i32(51)), d.i32(-1)), d.eq(h.getBoard(d.i32(58)), d.i32(-3))), 18),
+      scoreIf(d.and(d.lt(h.getBoard(d.i32(52)), d.i32(-1)), d.eq(h.getBoard(d.i32(61)), d.i32(-3))), 18),
+      scoreIf(d.and(d.eq(h.getBoard(d.i32(50)), d.i32(-1)), d.and(d.eq(h.getBoard(d.i32(42)), d.i32(-2)), d.ne(h.getBoard(d.i32(36)), d.i32(-1)))), 14),
 
-      d.if_(d.eq(h.getBoard(d.i32(27)), d.i32(1)), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(28)), d.i32(1)), [d.set('mg', d.add(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(35)), d.i32(-1)), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eq(h.getBoard(d.i32(36)), d.i32(-1)), [d.set('mg', d.sub(d.get('mg'), d.i32(18)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(27))))), [d.set('mg', d.add(d.get('mg'), d.i32(5)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(28))))), [d.set('mg', d.add(d.get('mg'), d.i32(5)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(35))))), [d.set('mg', d.add(d.get('mg'), d.i32(7)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(36))))), [d.set('mg', d.add(d.get('mg'), d.i32(7)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(27))))), [d.set('mg', d.sub(d.get('mg'), d.i32(7)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(28))))), [d.set('mg', d.sub(d.get('mg'), d.i32(7)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(35))))), [d.set('mg', d.sub(d.get('mg'), d.i32(5)))]),
-      d.if_(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(36))))), [d.set('mg', d.sub(d.get('mg'), d.i32(5)))]),
+      scoreIf(d.eq(h.getBoard(d.i32(27)), d.i32(1)), 18),
+      scoreIf(d.eq(h.getBoard(d.i32(28)), d.i32(1)), 18),
+      scoreIf(d.eq(h.getBoard(d.i32(35)), d.i32(-1)), -18),
+      scoreIf(d.eq(h.getBoard(d.i32(36)), d.i32(-1)), -18),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(27))))), 5),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(28))))), 5),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(35))))), 7),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('wPawnAtk'), d.bit64(d.i32(36))))), 7),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(27))))), -7),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(28))))), -7),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(35))))), -5),
+      scoreIf(d.eqz(d.i64_eqz(d.i64_and(d.get('bPawnAtk'), d.bit64(d.i32(36))))), -5),
 
       d.if_(d.and(d.eqz(d.and(d.gget('castling'), d.i32(3))), d.and(d.ge(d.get('wQueenSq'), d.i32(0)), d.ge(d.get('bQueenSq'), d.i32(0)))), [
         d.set('kf', d.and(d.gget('wk'), d.i32(7))),
@@ -1295,9 +1330,11 @@ function addEvalFuncs(b, experiments = {}) {
     d.set('bQueensL', d.gget('bQueens')),
     d.set('wQueenSq', d.ifVal(d.i64_eqz(d.get('wQueensL')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('wQueensL'))))),
     d.set('bQueenSq', d.ifVal(d.i64_eqz(d.get('bQueensL')), T_I32, d.i32(-1), d.sub(d.i32(63), d.clz64(d.get('bQueensL'))))),
-    d.set('wMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(1)), d.i32(2)), d.eq(h.getBoard(d.i32(6)), d.i32(2))),
+    d.set('wMinorsHome',branchlessEval ? d.ifVal(d.ge(d.get('phase'),d.i32(12)),T_I32,d.add(d.add(d.eq(h.getBoard(d.i32(1)), d.i32(2)), d.eq(h.getBoard(d.i32(6)), d.i32(2))),
+      d.add(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.eq(h.getBoard(d.i32(5)), d.i32(3)))),d.i32(0)) : d.add(d.add(d.eq(h.getBoard(d.i32(1)), d.i32(2)), d.eq(h.getBoard(d.i32(6)), d.i32(2))),
       d.add(d.eq(h.getBoard(d.i32(2)), d.i32(3)), d.eq(h.getBoard(d.i32(5)), d.i32(3))))),
-    d.set('bMinorsHome', d.add(d.add(d.eq(h.getBoard(d.i32(57)), d.i32(-2)), d.eq(h.getBoard(d.i32(62)), d.i32(-2))),
+    d.set('bMinorsHome',branchlessEval ? d.ifVal(d.ge(d.get('phase'),d.i32(12)),T_I32,d.add(d.add(d.eq(h.getBoard(d.i32(57)), d.i32(-2)), d.eq(h.getBoard(d.i32(62)), d.i32(-2))),
+      d.add(d.eq(h.getBoard(d.i32(58)), d.i32(-3)), d.eq(h.getBoard(d.i32(61)), d.i32(-3)))),d.i32(0)) : d.add(d.add(d.eq(h.getBoard(d.i32(57)), d.i32(-2)), d.eq(h.getBoard(d.i32(62)), d.i32(-2))),
       d.add(d.eq(h.getBoard(d.i32(58)), d.i32(-3)), d.eq(h.getBoard(d.i32(61)), d.i32(-3))))),
 
     // Pawn structure TT
