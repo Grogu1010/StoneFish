@@ -1,0 +1,61 @@
+name: Stonefish v6.5 RootTT hints on fresh StaticContext game positions
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_root_tt_hint.yml','scripts/experiment_v6_5_root_tt_hint.cjs','benchmarks/v6_5_root_tt_hint_replay.cjs','benchmarks/v6_5_fresh_static_roots.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48781870192
+          pattern: static-store-*
+          github-token: ${{ github.token }}
+          path: fresh-games
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen stockfish
+      - name: Build exact StaticContext and recent exact child TT ordering prior
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age
+          export STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p root-tt-hint
+          cp models/v6_5.js root-tt-hint/original.js
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js root-tt-hint/control.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  root-tt-hint/control.js' | sha256sum -c -
+          cp root-tt-hint/original.js models/v6_5.js
+          node --check scripts/experiment_v6_5_root_tt_hint.cjs
+          node scripts/experiment_v6_5_root_tt_hint.cjs
+          node --check scripts/wasm_v64_search.cjs
+          STONEFISH_V65_CACHE_TEST=1 node scripts/build_v6_4.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_root_tt_hint.cjs wrapper models/v6_5.js
+          node --check models/v6_5.js
+          cp models/v6_5.js root-tt-hint/candidate.js
+          node --test tests/v6_5_native.test.js
+          git diff --exit-code -- models/v6_4.js
+      - name: Compare fresh ordinary and slow decision roots with full histories
+        run: |
+          set -o pipefail
+          node benchmarks/v6_5_fresh_static_roots.cjs fresh-games root-tt-hint/fixtures.json
+          node benchmarks/v6_5_pathscan.cjs root-tt-hint/control.js root-tt-hint/candidate.js | tee root-tt-hint/fixed-parity.jsonl
+          node benchmarks/v6_5_root_tt_hint_replay.cjs root-tt-hint/control.js root-tt-hint/candidate.js root-tt-hint/fixtures.json | tee root-tt-hint/results.jsonl
+          node benchmarks/v6_5_oracle.cjs ./root-tt-hint-control.json | tee root-tt-hint/reference-control.jsonl
+          node benchmarks/v6_5_oracle.cjs ./root-tt-hint-candidate.json | tee root-tt-hint/reference-candidate.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: root-tt-hint-diagnostics
+          path: root-tt-hint/
