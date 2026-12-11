@@ -39,7 +39,13 @@ function parse(lines){
   return s&&depth&&nodes?[{kind:s[1],value:Number(s[2]),bound:s[3]||null,depth:Number(depth[1]),nodes:Number(nodes[1])}]:[];
  });
  assert.ok(scores.length,'No reference score');
- return {move:best,...scores[scores.length-1]};
+ const last=scores[scores.length-1];
+ const exact=[...scores].reverse().find(x=>!x.bound);
+ // A node-budget interruption may end during a failed aspiration window.
+ // Use the deepest completed exact estimate, not the last partial bound.
+ // Report both depth and last bound so uncertainty remains visible.
+ const selected=exact||last;
+ return {move:best,...selected,lastDepth:last.depth,lastBound:last.bound,usedEarlierExact:!!exact&&exact!==last};
 }
 async function search(f,restricted){
  send('ucinewgame');send('setoption name Clear Hash');await ready();
@@ -66,7 +72,7 @@ async function main(){
  }
  const numeric=rows.filter(r=>r.regretCp!==null);
  const sorted=numeric.map(r=>r.regretCp).sort((a,b)=>a-b);
- const mean=sorted.reduce((s,x)=>s+x,0)/Math.max(1,sorted.length);
- console.log(JSON.stringify({type:'summary',positions:rows.length,referenceMoveAgreements:rows.filter(r=>r.sameMove).length,numeric:sorted.length,meanReferenceGapCp:mean,medianReferenceGapCp:sorted[Math.floor(sorted.length/2)]??null,largeGaps:rows.filter(r=>r.regretCp>=100).map(r=>({i:r.i,gameId:r.gameId,regretCp:r.regretCp})),mateDisagreements:rows.filter(r=>r.best.kind==='mate'||r.played.kind==='mate').map(r=>({i:r.i,best:r.best,played:r.played})),note:'Reference estimates at finite node counts, not proven optimal or natural-match evidence.'}));
+ const mean=sorted.length?sorted.reduce((s,x)=>s+x,0)/sorted.length:null;
+ console.log(JSON.stringify({type:'summary',positions:rows.length,referenceMoveAgreements:rows.filter(r=>r.sameMove).length,numeric:sorted.length,earlierExactScores:rows.reduce((s,r)=>s+Number(r.best.usedEarlierExact)+Number(r.played.usedEarlierExact),0),meanReferenceGapCp:mean,medianReferenceGapCp:sorted[Math.floor(sorted.length/2)]??null,largeGaps:rows.filter(r=>r.regretCp>=100).map(r=>({i:r.i,gameId:r.gameId,regretCp:r.regretCp})),mateDisagreements:rows.filter(r=>r.best.kind==='mate'||r.played.kind==='mate').map(r=>({i:r.i,best:r.best,played:r.played})),note:'Reference estimates at finite node counts, not proven optimal or natural-match evidence.'}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{if(child.exitCode===null){send('quit');child.stdin.end();}rl.close();});
