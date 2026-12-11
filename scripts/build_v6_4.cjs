@@ -270,12 +270,13 @@ function verifyV64Wasm(bytes, comparisonBytes = null) {
       for(let i=0;i<H;i++){aw[i]+=nq[w*H+i];ab[i]+=nq[b*H+i];}
       mat+=Math.sign(p)*[100,320,330,500,900,0][kind];phase+=[0,1,1,2,4,0][kind];
     }
+    const actualNeural=kernel.neuralEvaluate();
     const wa=new Int32Array(kernel.memory.buffer,M.neuralWhite,H),ba=new Int32Array(kernel.memory.buffer,M.neuralBlack,H);
     for(let i=0;i<H;i++)if(wa[i]!==aw[i]||ba[i]!==ab[i])throw Error('Neural accumulator mismatch '+game.fen()+' lane='+i);
     let mg=0,eg=0;phase=Math.min(24,phase);
     for(let i=0;i<H;i++){const d=Math.max(0,Math.min(512,aw[i]))-Math.max(0,Math.min(512,ab[i]));mg+=d*nq[O+i];eg+=d*nq[E+i];}
     const expected=game.side*(mat+Math.trunc(Math.trunc((phase*mg+(24-phase)*eg)/24)*100/65536))+Math.trunc(nq[T]*100/256);
-    if(kernel.neuralEvaluate()!==expected)throw Error('Neural output mismatch '+game.fen()+' '+kernel.neuralEvaluate()+' != '+expected);
+    if(actualNeural!==expected)throw Error('Neural output mismatch '+game.fen()+' '+actualNeural+' != '+expected);
     neuralChecks++;
   }
   let checkedMoves = 0;

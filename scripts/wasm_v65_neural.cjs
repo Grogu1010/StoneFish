@@ -7,6 +7,7 @@ const H=Number(process.env.STONEFISH_NEURAL_WIDTH||32),F=768,B=F*H,O=B+H,E=O+H,T
 if(![8,16,32].includes(H))throw Error('Unsupported neural probe width');
 const ROW_SHIFT=Math.log2(H*4);
 const enabled=process.env.STONEFISH_NEURAL_MODE==='probe';
+const lazy=process.env.STONEFISH_NEURAL_LAZY==='1';
 function weights(){
  if(process.env.STONEFISH_NEURAL_NETWORK){
   const net=JSON.parse(fs.readFileSync(process.env.STONEFISH_NEURAL_NETWORK,'utf8'));
@@ -59,11 +60,26 @@ function addNeuralFuncs(b){
  ));
  b.addFunc('neuralRebuild',[],T_VOID,[['sq',T_I32]],()=>d.seq(
   ...[M.neuralWhite,M.neuralBlack].flatMap(base=>Array.from({length:H/4},(_,i)=>store(ptr(base,i),d.v128Load(ptr(M.neuralWeights+B*4,i),0)))),
-  d.for_('sq',d.i32(0),d.lt(d.get('sq'),d.i32(64)),d.add(d.get('sq'),d.i32(1)),d.call('neuralDelta',d.get('sq'),h.getBoard(d.get('sq')),d.i32(1)))
+  d.for_('sq',d.i32(0),d.lt(d.get('sq'),d.i32(64)),d.add(d.get('sq'),d.i32(1)),d.call('neuralDelta',d.get('sq'),h.getBoard(d.get('sq')),d.i32(1))),
+  ...(lazy?Array.from({length:8},(_,i)=>d.st64(d.i32(M.neuralSnapshot+i*8),d.ld64(d.i32(M.board+i*8)))):[])
+ ));
+ if(lazy)b.addFunc('neuralSync',[],T_VOID,[['old',T_I32],['next',T_I32]],()=>d.seq(
+  ...Array.from({length:8},(_,rank)=>{
+   const offset=rank*8;
+   return d.if_(d.i64_ne(d.ld64(d.i32(M.neuralSnapshot+offset)),d.ld64(d.i32(M.board+offset))),[
+    ...Array.from({length:8},(_,file)=>{
+     const sq=offset+file;
+     return d.seq(d.set('old',d.ld8s(d.i32(M.neuralSnapshot+sq))),d.set('next',h.getBoard(d.i32(sq))),
+      d.if_(d.ne(d.get('old'),d.get('next')),[d.call('neuralDelta',d.i32(sq),d.get('old'),d.i32(0)),d.call('neuralDelta',d.i32(sq),d.get('next'),d.i32(1))]));
+    }),
+    d.st64(d.i32(M.neuralSnapshot+offset),d.ld64(d.i32(M.board+offset)))
+   ]);
+  })
  ));
  // Output kept scalar for transparent integer reference testing. The
  // accumulator update is SIMD; output can be vectorized independently.
  b.addFunc('neuralEvaluate',[],T_I32,[['i',T_I32],['phase',T_I32],['diff',T_I32],['mg',T_I32],['eg',T_I32],['mat',T_I32],['blend',T_I32]],()=>d.seq(
+  ...(lazy?[d.call('neuralSync')]:[]),
   d.set('phase',d.min32(d.i32(24),d.gget('incPhase'))),
   d.set('mg',d.i32(0)),d.set('eg',d.i32(0)),
   d.for_('i',d.i32(0),d.lt(d.get('i'),d.i32(H)),d.add(d.get('i'),d.i32(1)),

@@ -1249,6 +1249,7 @@ function addEvalFuncs(b, experiments = {}) {
     ['wPawnAtk', T_I64], ['bPawnAtk', T_I64], ['wPassHi', T_I64], ['bPassHi', T_I64],
     ['tapered', T_I32]
   ], () => d.seq(
+    ...(process.env.STONEFISH_NEURAL_MODE==='probe'&&process.env.STONEFISH_NEURAL_SHADOW==='1'?[d.st32(d.i32(M.neuralProbeSink),d.call('neuralEvaluate'),0)]:[]),
     d.if_(d.gget('evalCacheEnabled'), [
       d.gset('evalCacheMisses', d.add(d.gget('evalCacheMisses'), d.i32(1)))
     ]),

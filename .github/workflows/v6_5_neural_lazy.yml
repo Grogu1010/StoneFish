@@ -1,0 +1,41 @@
+name: Stonefish v6.5 lazy neural synchronization diagnostic
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_neural_lazy.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Compare eager and lazy shadow inference against matched control
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          export STONEFISH_WASM_OPT_LEVEL=-O4 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1
+          mkdir -p lazy
+          cp models/v6_5.js lazy/original.js
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js lazy/control.js
+          for MODE in 0 1; do
+            cp lazy/original.js models/v6_5.js
+            export STONEFISH_NEURAL_MODE=probe STONEFISH_NEURAL_SYNTHETIC=1 STONEFISH_NEURAL_WIDTH=16 STONEFISH_NEURAL_HOIST=1 STONEFISH_NEURAL_SHADOW=1 STONEFISH_NEURAL_LAZY="$MODE"
+            node scripts/build_v6_4.cjs | tee lazy/verify-"$MODE".jsonl
+            node scripts/build_v6_5_native.cjs age-2way-close-proof
+            cp models/v6_5.js lazy/shadow-"$MODE".js
+          done
+          node benchmarks/v6_5_neural_lazy.cjs lazy/control.js lazy/shadow-0.js lazy/shadow-1.js | tee lazy/results.jsonl
+          git diff --exit-code -- models/v6_4.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neural-lazy-diagnostics
+          path: lazy/
