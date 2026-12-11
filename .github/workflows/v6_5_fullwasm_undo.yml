@@ -1,0 +1,38 @@
+name: Stonefish FullWASM packed undo records
+on:
+  push:
+    branches: ['experiment/v6.5-fullwasm']
+    paths: ['.github/workflows/v6_5_fullwasm_undo.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [packed-undo]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false acorn@8.15.0
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate packed undo restoration and perft
+        run: |
+          STONEFISH_FULLWASM_PACKED_UNDO=1 STONEFISH_V64_CHECK_CACHE=1 STONEFISH_V64_TYPED_PINS=1 STONEFISH_V65_DIRECT_ROOT=1 STONEFISH_V65_PV_IIR=1 STONEFISH_V64_TT_POLICY=depth-age STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1 STONEFISH_WASM_OPT_LEVEL=-O4 WASM_OPT="$(command -v wasm-opt)" node scripts/build_v6_4.cjs
+      - name: Exact parity and speed measurement
+        run: |
+          set -o pipefail
+          WASM_OPT="$(command -v wasm-opt)" node scripts/experiment_v6_5_fullwasm_speed.cjs "${{ matrix.variant }}" | tee speed-results.jsonl
+          git diff --exit-code -- models/v6_4.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fullwasm-speed-${{ matrix.variant }}
+          path: |
+            fullwasm-artifacts/
+            speed-results.jsonl

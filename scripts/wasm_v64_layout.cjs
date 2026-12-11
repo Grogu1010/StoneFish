@@ -170,11 +170,23 @@ function addGlobals(b) {
   for (const [name, init] of g64) b.addGlobal(name, T_I64, true, init);
 }
 
+// A single cache line per search ply for the make/unmake restoration state.
+// The unused region 0x7E400..0x80000 has no overlap with capture history or pawn TT.
+const undoOffsets=new Map([
+ [M.undoHash,0],[M.undoPawnHash,8],[M.undoState,16],[M.undoHalf,20],
+ [M.undoMg,24],[M.undoEg,28],[M.undoPhases,32],[M.undoWRaw,36],
+ [M.undoBRaw,40],[M.undoNullPly,44],[M.undoCap,48]
+]);
+function indexedAddress(base,idx,shift){
+ if(process.env.STONEFISH_FULLWASM_PACKED_UNDO==='1'&&undoOffsets.has(base))
+  return d.addNoWrap(d.i32(0x7E400+undoOffsets.get(base)),d.shl(idx,d.i32(6)));
+ return d.addNoWrap(d.i32(base),shift?d.shl(idx,d.i32(shift)):idx);
+}
 const h = {
-  addr4: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(2))),
-  addr8: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(3))),
-  addr2: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(1))),
-  addr1: (base, idx) => d.addNoWrap(d.i32(base), idx),
+  addr4: (base, idx) => indexedAddress(base,idx,2),
+  addr8: (base, idx) => indexedAddress(base,idx,3),
+  addr2: (base, idx) => indexedAddress(base,idx,1),
+  addr1: (base, idx) => indexedAddress(base,idx,0),
   addr16: (base, idx) => d.addNoWrap(d.i32(base), d.shl(idx, d.i32(4))),
   ttBucketPtr: (bucket) => d.addNoWrap(d.i32(M.ttTable), d.shl(bucket, d.i32(5))),
 
