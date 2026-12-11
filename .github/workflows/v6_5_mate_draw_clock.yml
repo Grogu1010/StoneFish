@@ -1,0 +1,29 @@
+name: Stonefish v6.5 move-clock mate regression
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_mate_draw_clock.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -q && sudo apt-get install -y binaryen
+      - name: Validate the isolated terminal search correction
+        run: |
+          set -euo pipefail
+          export WASM_OPT="$(command -v wasm-opt)"
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node scripts/experiment_v6_5_mate_draw_clock.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node --test tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
