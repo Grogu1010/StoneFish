@@ -1,0 +1,43 @@
+name: StoneFish v6.5 QueenPressureProof conversion verification
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_queen_pressure_proof.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-delta-near-model
+          run-id: 48930378823
+          github-token: ${{ github.token }}
+          path: exact-parent
+      - run: |
+          set -euo pipefail
+          echo 'de4039f3ee9200cab6c7e1f2739ac949e911bdf806b5fe227c83c106b4e96d3f  exact-parent/v6_5.js' | sha256sum -c -
+          node scripts/experiment_v6_5_queen_pressure_proof.cjs --check
+          node scripts/experiment_v6_5_queen_pressure_proof.cjs exact-parent/v6_5.js models/v6_5.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_queen_pressure_proof_replay.cjs exact-parent/v6_5.js models/v6_5.js | tee pressure-replay.jsonl
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          for kind in parent candidate; do
+            node benchmarks/v6_5_oracle.cjs "$PWD/pressure-oracle-$kind.json" | tee "pressure-oracle-$kind.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: queen-pressure-proof-diagnostics
+          path: |
+            models/v6_5.js
+            pressure-*.jsonl
