@@ -1,0 +1,182 @@
+/* Dev-only self-play diagnostics. All report data stays in this browser. */
+(() => {
+  'use strict';
+  if (document.body.dataset.stonefishPage !== 'dev') return;
+  const panel = document.createElement('section');
+  panel.className = 'dev-tournament';
+  panel.innerHTML = `
+    <div class="dev-tournament-header"><div><p class="eyebrow">Developer Tools</p>
+      <h2>Self-play &amp; Match Diagnostics</h2></div></div>
+    <div class="developer-panel">
+      <p class="developer-note">Run natural-speed matches with separate engine instances. A third v6.5 engine reviews every played position at a fixed node budget after each game. No equal-time match limits. Different models alternate colours on identical openings; self-play uses a fresh opening index every game.</p>
+      <div class="test-controls">
+        <div class="test-control-group"><label for="diag-a">Model A</label><select id="diag-a" class="model-select"><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-b">Model B</label><select id="diag-b" class="model-select"><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-count">Games</label><input id="diag-count" type="number" min="1" max="1000" value="100"></div>
+        <div class="test-control-group"><label for="diag-start">Starting opening index</label><input id="diag-start" type="number" min="0" max="1000000" value="0"></div>
+        <div class="test-control-group"><label for="diag-opening">Starting position</label><select id="diag-opening" class="model-select"><option value="varied">Varied seeded openings (10 plies)</option><option value="standard">Standard initial position</option></select></div>
+        <div class="test-control-group"><label for="diag-nodes">Reviewer nodes per position</label><select id="diag-nodes" class="model-select"><option value="16384">16,384</option><option value="65536" selected>65,536</option><option value="262144">262,144</option><option value="1048576">1,048,576</option></select></div>
+        <div class="test-control-group"><label for="diag-cap">Maximum plies (unfinished if reached)</label><input id="diag-cap" type="number" min="12" max="2000" value="1000"></div>
+      </div>
+      <p class="helper-text">Runs one game at a time for clean timings. Keep this tab active; avoid running other engine searches concurrently. Standard-start games may repeat. Review scores are engine estimates, not proven mistakes.</p>
+      <div class="test-row" style="flex-wrap:wrap">
+        <button id="diag-run" type="button" class="new-game-button compact">Run diagnostics</button>
+        <button id="diag-stop" type="button" class="secondary-button compact" disabled>Stop after current game</button>
+        <button id="diag-cancel" type="button" class="secondary-button compact" disabled>Cancel current game</button>
+      </div>
+      <p id="diag-status" role="status" aria-live="polite">Ready · v6.5 vs v6.5 · 100 games</p>
+      <progress id="diag-progress" value="0" max="100" style="width:100%"></progress>
+      <div class="test-controls">
+        <div class="test-control-group"><label for="diag-range-start">Report from game</label><input id="diag-range-start" type="number" min="1" value="1"></div>
+        <div class="test-control-group"><label for="diag-range-end">Report through game (blank = all completed)</label><input id="diag-range-end" type="number" min="1" placeholder="All"></div>
+      </div>
+      <div class="test-row" style="flex-wrap:wrap">
+        <button id="diag-copy" type="button" class="secondary-button compact" disabled>Copy report</button>
+        <button id="diag-txt" type="button" class="secondary-button compact" disabled>Download full report (.txt)</button>
+        <button id="diag-json" type="button" class="secondary-button compact" disabled>Download raw data (.json)</button>
+        <button id="diag-preview" type="button" class="secondary-button compact" disabled>Show selected report</button>
+      </div>
+      <p id="diag-export-status" role="status" aria-live="polite"></p>
+      <textarea id="diag-report" readonly rows="18" aria-label="Diagnostic report" style="width:100%;box-sizing:border-box;resize:vertical;font-family:monospace" placeholder="Reports appear here when requested."></textarea>
+    </div>`;
+  const footer = document.querySelector('.site-footer');
+  footer.before(panel);
+  const get = id => document.getElementById('diag-' + id);
+  const controls = ['a','b','count','start','opening','nodes','cap'];
+  const exportButtons = ['copy','txt','json','preview'];
+  let games = [], config = null, worker = null, busy = false, stop = false, cancel = false, runError = null;
+  let rejectPending = null;
+  const n = (v, digits = 1) => Number.isFinite(v) ? v.toFixed(digits) : 'n/a';
+  const mean = list => list.length ? list.reduce((a,b) => a+b,0)/list.length : null;
+  const percentile = (list, p) => list.length ? [...list].sort((a,b)=>a-b)[Math.ceil(list.length*p)-1] : null;
+  const position = m => Math.ceil(m.ply/2) + (m.color === 'w' ? '.' : '...') + m.move;
+  const score = r => r?.terminal && r.terminal !== '1/2-1/2' ? 'terminal ' + r.terminal : n(r?.score,0);
+  const clamp = (v,min,max) => Number.isInteger(v) && v >= min && v <= max;
+  function stats() {
+    const groups = new Map();
+    const add = (key, m) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m.ms); };
+    for (const g of games) for (const m of g.moves) { add(m.model,m); add(m.model+'/'+m.phase,m); }
+    return new Map([...groups].map(([key,values]) => [key,{count:values.length,avg:mean(values),median:percentile(values,.5),p95:percentile(values,.95),max:Math.max(...values)}]));
+  }
+  function flags(m, aggregates) {
+    const out = [];
+    const baseline = aggregates.get(m.model), local = aggregates.get(m.model+'/'+m.phase);
+    if (baseline?.avg > 0 && m.ms >= 2*baseline.avg) out.push('SLOW '+n(m.ms/baseline.avg,2)+'x model mean');
+    if (local?.count >= 5 && local.avg > 0 && m.ms >= 2*local.avg) out.push('SLOW '+n(m.ms/local.avg,2)+'x phase mean');
+    if (m.loss >= 200) out.push('LARGE EVAL LOSS '+m.loss+' cp');
+    else if (m.loss >= 100) out.push('EVAL LOSS '+m.loss+' cp');
+    const sign = m.color === 'w' ? 1 : -1;
+    const before = m.reviewBefore?.score, after = m.reviewAfter?.score;
+    if (Number.isFinite(m.loss) && sign*before >= 150 && sign*after <= 50) out.push('ADVANTAGE LOST');
+    if (Number.isFinite(m.loss) && sign*before >= -50 && sign*after <= -150) out.push('FELL BEHIND');
+    if (m.reviewAfter?.terminal) out.push('TERMINAL '+m.reviewAfter.terminal);
+    if (m.repetitionCount >= 2) out.push('POSITION REPEATED '+m.repetitionCount+'x');
+    if (m.legalMoves === 1) out.push('FORCED MOVE');
+    return out;
+  }
+  function report(from=1,to=games.length) {
+    const aggregates = stats(), out = [];
+    const all = games.flatMap(g=>g.moves.map(m=>({g,m})));
+    const counts = {}, reasons = {}, openings = new Set(), gameLines = new Set();
+    for (const g of games) {
+      counts[g.result] = (counts[g.result]||0)+1; reasons[g.reason] = (reasons[g.reason]||0)+1;
+      openings.add(g.startFen); gameLines.add([...g.opening,...g.moves.map(m=>m.move)].join(' '));
+    }
+    out.push('STONEFISH SELF-PLAY DIAGNOSTICS v1',JSON.stringify(config),
+      'Completed '+games.length+'/'+config.count+' games; report range '+from+'-'+to,
+      'Results (White perspective): '+JSON.stringify(counts),'Termination reasons: '+JSON.stringify(reasons),
+      'Distinct opening FENs: '+openings.size+'; distinct complete move sequences: '+gameLines.size,
+      'Played moves: '+all.length+'; mean game length (including opening): '+n(mean(games.map(g=>g.opening.length+g.moves.length))),
+      'Times in milliseconds; phase buckets: early <=20 plies, middle <=60, late >60.',
+      'Reviewer: isolated v6.5, fixed requested nodes, White-perspective CP estimates. Loss is before minus after from mover perspective. Forced moves, terminal positions and mate-like scores need special care. Reviewer is not independent of v6.5 architecture; flags are hypotheses, not proven errors.',
+      'Timing means use all completed games, not just selected range. No external time limit imposed on players.');
+    if(runError) out.push('Run error: '+runError);
+    if(config.a!==config.b){
+      const totals={};
+      for(const g of games){if(g.result==='*')continue;for(const [key,color] of [[g.white,'1-0'],[g.black,'0-1']]){const t=totals[key] ||= {wins:0,draws:0,losses:0};t[g.result==='1/2-1/2'?'draws':g.result===color?'wins':'losses']++;}}
+      out.push('Head-to-head by model: '+JSON.stringify(totals));
+    }
+    out.push('\nMODEL AND PHASE TIMING');
+    for (const [key,v] of aggregates) out.push(key+' moves='+v.count+' mean='+n(v.avg)+' median='+n(v.median)+' p95='+n(v.p95)+' max='+n(v.max));
+    function reference(entry) {
+      const {g,m}=entry;return 'Game '+g.jobId+' '+m.model+' '+position(m)+' | '+n(m.ms)+'ms | loss='+n(m.loss,0)+' | FEN '+m.fen;
+    }
+    out.push('\nTOP EVALUATION LOSSES (batch-wide)');
+    for (const entry of all.filter(x=>Number.isFinite(x.m.loss)&&x.m.loss>0).sort((a,b)=>b.m.loss-a.m.loss).slice(0,20))out.push(reference(entry));
+    out.push('\nSLOWEST RELATIVE TO MODEL MEAN (batch-wide)');
+    for (const entry of [...all].sort((a,b)=>b.m.ms/(aggregates.get(b.m.model)?.avg||1)-a.m.ms/(aggregates.get(a.m.model)?.avg||1)).slice(0,20))out.push(reference(entry));
+    out.push('\nFULL GAME RECORDS (coordinate/UCI notation; replay from standard start)');
+    for (const g of games.slice(from-1,to)) {
+      out.push('\n=== GAME '+g.jobId+' | '+g.white+' (White) vs '+g.black+' (Black) | '+g.result+' | '+g.reason+' ===',
+        'Opening index '+g.openingIndex+'; start FEN: '+g.startFen,
+        'Moves: '+[...g.opening,...g.moves.map(m=>m.move)].join(' ')+' '+g.result,
+        'Final FEN: '+g.finalFen,
+        'Mean timed move: '+n(mean(g.moves.map(m=>m.ms)))+'ms; total think: '+n(g.moves.reduce((s,m)=>s+m.ms,0))+'ms');
+      const worst = g.moves.filter(m=>Number.isFinite(m.loss)).sort((a,b)=>b.loss-a.loss)[0];
+      if(worst&&worst.loss>0)out.push('Largest estimated deterioration: '+position(worst)+' '+worst.model+' loss='+worst.loss+' cp; FEN '+worst.fen);
+      out.push('Significant moves:');
+      let count=0;
+      for(const m of g.moves){const f=flags(m,aggregates);if(!f.length)continue;count++;
+        out.push(position(m)+' '+m.model+' | '+f.join('; ')+' | '+n(m.ms)+'ms | review '+score(m.reviewBefore)+' -> '+score(m.reviewAfter)+' | reviewer best='+ (m.reviewBefore?.best||'-')+' | FEN '+m.fen);}
+      if(!count)out.push('None at configured thresholds.');
+      out.push('Every timed move: move model ms review-before/after loss depth nodes legal player-white-score');
+      for(const m of g.moves)out.push([position(m),m.model,n(m.ms),score(m.reviewBefore)+'/'+score(m.reviewAfter),n(m.loss,0),m.search?.depth??'-',m.search?.nodes??'-',m.legalMoves,n(m.playerWhiteScore,0)].join(' '));
+    }
+    return out.join('\n');
+  }
+  function rangeReport(){
+    const start=Number(get('range-start').value), end=get('range-end').value?Number(get('range-end').value):games.length;
+    if(!clamp(start,1,games.length)||!clamp(end,start,games.length))throw new Error('Choose a valid completed-game range (1–'+games.length+').');
+    return report(start,end);
+  }
+  function download(content,type,extension){
+    const url=URL.createObjectURL(new Blob([content],{type}));
+    const a=document.createElement('a');a.href=url;a.download='stonefish-diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+extension;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  function exportsEnabled(){for(const id of exportButtons)get(id).disabled=!games.length;}
+  function setBusy(value){busy=value;for(const id of controls)get(id).disabled=value;get('run').disabled=value;get('stop').disabled=!value;get('cancel').disabled=!value;}
+  function runGame(job){
+    return new Promise((resolve,reject)=>{
+      rejectPending=reject;
+      worker.onmessage=e=>{
+        const d=e.data;if(d.jobId!==job.jobId)return;
+        if(d.progress){const p=d.progress;get('status').textContent='Game '+job.jobId+'/'+config.count+' · '+job.whiteModelKey+' vs '+job.blackModelKey+' · '+p.stage+' '+p.ply+(p.total?'/'+p.total:'');return;}
+        rejectPending=null;if(d.error)reject(new Error(d.error));else resolve(d.result);
+      };
+      worker.onerror=e=>{rejectPending=null;reject(new Error(e.message||'Diagnostic worker failed to load'));};
+      worker.onmessageerror=()=>{rejectPending=null;reject(new Error('Unreadable worker response'));};
+      worker.postMessage(job);
+    });
+  }
+  get('run').onclick=async()=>{
+    if(busy)return;
+    const count=Number(get('count').value), start=Number(get('start').value), cap=Number(get('cap').value);
+    if(!clamp(count,1,1000)||!clamp(start,0,1000000)||!clamp(cap,12,2000)){get('status').textContent='Invalid game count, opening index or ply cap.';return;}
+    if(games.length&&!confirm('Starting a new run replaces the previous results. Export them first if needed. Continue?'))return;
+    config={a:get('a').value,b:get('b').value,count,start,varied:get('opening').value==='varied',maxPlies:cap,reviewNodes:Number(get('nodes').value),started:new Date().toISOString(),userAgent:navigator.userAgent};
+    games=[];runError=null;stop=false;cancel=false;get('report').value='';get('range-start').value='1';get('range-end').value='';get('export-status').textContent='';
+    setBusy(true);exportsEnabled();get('progress').max=count;get('progress').value=0;
+    try{
+      worker=new Worker('diagnostic-worker.js?v=selfplay1');
+      for(let i=0;i<count&&!stop;i++){
+        const same=config.a===config.b, swap=!same&&i%2===1;
+        const job={jobId:i+1,whiteModelKey:swap?config.b:config.a,blackModelKey:swap?config.a:config.b,
+          openingIndex:start+(same?i:Math.floor(i/2)),varied:config.varied,maxPlies:cap,reviewNodes:config.reviewNodes};
+        const g=await runGame(job);games.push(g);get('progress').value=games.length;exportsEnabled();
+      }
+      get('status').textContent=(stop?'Stopped':'Finished')+' · '+games.length+'/'+count+' completed. Export report below.';
+    }catch(e){
+      runError=cancel?null:String(e.message||e);get('status').textContent=(cancel?'Cancelled current game':'Error: '+runError)+' · '+games.length+' completed games retained.';
+    }finally{if(worker)worker.terminate();worker=null;rejectPending=null;setBusy(false);exportsEnabled();}
+  };
+  get('stop').onclick=()=>{stop=true;get('stop').disabled=true;};
+  get('cancel').onclick=()=>{cancel=true;stop=true;if(worker)worker.terminate();if(rejectPending)rejectPending(new Error('Cancelled'));};
+  get('preview').onclick=()=>{try{get('report').value=rangeReport();get('export-status').textContent='Selected report ready.';}catch(e){get('export-status').textContent=e.message;}};
+  get('copy').onclick=async()=>{try{const value=rangeReport();get('report').value=value;
+    if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(value);get('export-status').textContent='Report copied ('+value.length+' characters).';return;}catch{}}
+    get('report').focus();get('report').select();get('export-status').textContent='Clipboard unavailable. Report selected; copy manually or download.';
+  }catch(e){get('export-status').textContent=e.message;}};
+  get('txt').onclick=()=>download(report(),'text/plain;charset=utf-8','txt');
+  get('json').onclick=()=>download(JSON.stringify({format:'stonefish-diagnostics-v1',config,runError,games},null,2),'application/json','json');
+})();
