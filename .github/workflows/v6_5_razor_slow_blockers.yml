@@ -1,0 +1,69 @@
+name: StoneFish v6.5 RazorRescue slow-root proof eligibility
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_razor_slow_blockers.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: razor-rescue-model
+          run-id: 48935255141
+          github-token: ${{ github.token }}
+          path: frozen
+      - name: Instrument exact candidate and replay histories
+        run: |
+          set -euo pipefail
+          echo '9af1cef84db4b911093eeddbb3f7d894c944d4ad4cfae7e9abab3ea239477e5d  frozen/v6_5.js' | sha256sum -c -
+          node scripts/experiment_v6_5_razor_slow_blockers.cjs frozen/v6_5.js blocker-model.js
+          node --check blocker-model.js
+          node benchmarks/v6_5_razor_slow_blockers.cjs blocker-model.js ${{ matrix.shard }} 8 | tee blockers-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: razor-slow-blockers-${{ matrix.shard }}
+          path: blockers-${{ matrix.shard }}.jsonl
+  report:
+    needs: replay
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: razor-slow-blockers-*
+          merge-multiple: true
+          path: results
+      - name: Count actual and sole blockers by score and warm status
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const rows=fs.readdirSync('results').flatMap(f=>fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse));
+          assert.equal(rows.length,64);
+          assert.equal(new Set(rows.map(r=>r.id+':'+r.warm)).size,64);
+          const groups={};
+          for(const r of rows)for(const t of r.trace){
+            const key=(r.warm?'warm':'cold')+':'+(t.sharp?'sharp':'quiet')+':'+(t.score < -150?'losing':t.score < -25?'negative':t.score<=80?'close':'ahead');
+            const g=groups[key]??={iterations:0,eligible:0,all:{},sole:{}};
+            g.iterations++;
+            if(!t.blockers.length)g.eligible++;
+            for(const k of t.blockers)g.all[k]=(g.all[k]||0)+1;
+            if(t.blockers.length===1){const k=t.blockers[0];g.sole[k]=(g.sole[k]||0)+1}
+          }
+          const report=JSON.stringify({type:'summary',roots:32,replays:rows.length,confirmed:rows.filter(r=>r.confirmed).length,attempted:rows.filter(r=>r.attempts).length,groups},null,2);
+          console.log(report);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'    '+report.replaceAll('\n','\n    ')+'\n');
+          NODE
