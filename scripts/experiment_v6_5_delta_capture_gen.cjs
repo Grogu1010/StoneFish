@@ -16,7 +16,7 @@ const victim=(type,bb)=>"d.ifVal(d.ge(h.ld32A(M.MG_VAL,d.i32("+type+")),d.get('t
 const bits=['Pawns','Knights','Bishops','Rooks','Queens'].map((name,i)=>victim(i+1,"d.ifVal(d.eq(d.get('us'),d.i32(1)),T_I64,d.gget('b"+name+"'),d.gget('w"+name+"'))"));
 bits.push(victim(6,"d.bit64(d.ifVal(d.eq(d.get('us'),d.i32(1)),T_I32,d.gget('bk'),d.gget('wk')))"));
 let mask=bits.reduce((x,y)=>"d.i64_or("+x+","+y+")");
-g=g.replace(anchor,anchor+"\n    d.set('had',d.i32(0)),\n    d.set('allowed',"+mask+"),\n    d.set('pawnAllowed',d.i64_or(d.get('allowed'),d.i64_or("+victim(1,"d.get('epMask')")+",d.ifVal(d.eq(d.get('us'),d.i32(1)),T_I64,d.i64(0xFF00000000000000n),d.i64(255n))))),");
+g=g.replace(anchor,anchor+"\n    d.set('had',d.i32(0)),\n    d.set('allowed',"+mask+"),\n    d.set('pawnAllowed',d.i64_or(d.get('allowed'),d.i64_or("+victim(1,"d.get('epMask')")+",d.ifVal(d.eq(d.get('us'),d.i32(1)),T_I64,d.i64(-72057594037927936n),d.i64(255n))))),");
 let n=0;
 g=g.replace(/^(\s*)d\.set\('cMask', (.+)\),$/gm,(line,ws,expr)=>{
   n++;
