@@ -44,6 +44,7 @@ jobs:
           cp models/v6_5.js capture-control.js
           git show HEAD:models/v6_5.js > models/v6_5.js
           node scripts/experiment_v6_5_q_check_sac.cjs
+          node --check scripts/wasm_v64_search.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
           node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
           node <<'NODE'
