@@ -1,9 +1,15 @@
-name: StoneFish v6.5 RazorRescue PromotionReview development screen
+name: StoneFish v6.5 pawn race development screen
+run-name: StoneFish v6.5 ${{ inputs.variant || 'Counterpush' }}
 on:
   push:
     branches: ['dev/v6.5']
     paths: ['.github/workflows/v6_5_promotion_review.yml']
   workflow_dispatch:
+    inputs:
+      variant:
+        type: choice
+        default: Counterpush
+        options: [PromotionReview, PasserBalance, Counterpush]
 permissions:
   contents: read
   actions: read
@@ -32,6 +38,18 @@ jobs:
           echo "146f7dc763e09d34e7d613bce371af1ce17e89bfa85941dd78b644be06137315  models/v6_5.js" | sha256sum -c -
           node scripts/experiment_v6_5_promotion_review.cjs models/v6_5.js models/v6_5.js
           echo "823a15c9cd4c42b7f69dd882d72f50981543f9663f0641449a98e3978b52223a  models/v6_5.js" | sha256sum -c -
+      - name: Build stable pawn race checks
+        if: inputs.variant != 'PromotionReview'
+        run: node scripts/experiment_v6_5_passer_balance.cjs models/v6_5.js models/v6_5.js
+      - name: Build Counterpush
+        if: inputs.variant == 'Counterpush' || github.event_name == 'push'
+        run: |
+          node scripts/experiment_v6_5_stable_window.cjs models/v6_5.js models/v6_5.js
+          node scripts/experiment_v6_5_counterpush.cjs models/v6_5.js models/v6_5.js
+          echo "281e440bdead611c1a4c8b18efde91a673644dff2ce910abf197ef82cbd17afb  models/v6_5.js" | sha256sum -c -
+      - name: Validate candidate
+        run: |
+          sha256sum models/v6_5.js
           node --test tests/v6_5_promotion_review.test.js tests/v6_5_razor_race.test.js
           node benchmarks/v6_5_win_only.cjs models/v6_5.js
           node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
