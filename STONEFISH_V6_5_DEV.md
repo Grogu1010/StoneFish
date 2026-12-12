@@ -680,3 +680,5 @@ Reproduction in a disposable checkout with Binaryen 132:
 Local validation passed 14 material checks, 8 repetition cases and 14 mate/draw-clock cases. Six depth-10 pairs completed in 273.24 ms vs 288.09 ms for v6.4 under concurrent load. This is a fixed-depth diagnostic, not a default-game speed measurement.
 
 Four cold continuations from game 85 against v6.4 were replayed to verify all legal moves and final positions. From move 92, RazorRescue played h6h7 and drew after 105 plies by the fifty-move rule. RookMinorScale played f4g5 and mated in 67 plies. From move 91 both won (91 and 89 plies respectively). This is one targeted conversion from a selected position. No change to the 48-game score or promotion status.
+
+[RazorRace screen](https://github.com/Grogu1010/StoneFish/actions/runs/48941655795) on the original 16 development games finished 1W 11D 4L (40.625%), 1.487x vs v6.4. Reject this combined policy. Game 30 improved from draw to win, but all five former wins became draws and four former draws became losses. Keep the RookMinorScale experiment separate on the exact RazorRescue parent.
