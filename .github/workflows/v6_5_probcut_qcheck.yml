@@ -1,0 +1,126 @@
+name: StoneFish v6.5 ProbCutQCheck joint tactical pruning experiment
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_probcut_qcheck.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and verify candidate
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/optimizer" --ignore-scripts --no-audit --no-fund binaryen@132.0.0
+          export WASM_OPT="$RUNNER_TEMP/optimizer/node_modules/.bin/wasm-opt"
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node scripts/experiment_v6_5_mate_draw_clock.cjs
+          node scripts/experiment_v6_5_bishop_blockade.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_cycle_exit.cjs models/v6_5.js guarded.js
+          node scripts/experiment_v6_5_early_cycle.cjs guarded.js early.js
+          node scripts/experiment_v6_5_material_draw.cjs early.js models/v6_5.js
+          echo '0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2  models/v6_5.js' | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+          node scripts/experiment_v6_5_fast_cycle.cjs models/v6_5.js fast.js
+          node scripts/experiment_v6_5_exposed_lead.cjs fast.js guard.js
+          echo 'e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584  guard.js' | sha256sum -c -
+          node scripts/experiment_v6_5_defensive_proof.cjs guard.js models/v6_5.js
+          echo '24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js exact-parent.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_capture_hint.cjs --native
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js capture-control.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_probcut_gap.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          echo 'dcd743b4c69025b7dee3bc5f6b05bdddfa08d2851a84a28ac130f5445b6be7d8  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js probcut-control.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_q_check_delta.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),p='models/v6_5.js';
+          const s=fs.readFileSync(p,'utf8'),a='captureHints: W.getCaptureHints(), captureHintProbes: W.getCaptureHintProbes(),';
+          assert.equal(s.split(a).length,2);
+          fs.writeFileSync(p,s.replace(a,a+' qCheckDeltaKeeps: W.getQCheckDeltaKeeps(),'));
+          NODE
+          sha256sum models/v6_5.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          node benchmarks/v6_5.cjs --mode fixed-depth-speed
+          node benchmarks/v6_5_q_check_delta_replay.cjs probcut-control.js models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probcut-qcheck-model
+          path: models/v6_5.js
+  games:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: probcut-qcheck-model
+          path: models
+      - name: Two default games with reversed colours
+        env:
+          STONEFISH_WORKERS: '2'
+          STONEFISH_OPENING_SPLIT: development
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.pair }}/8 | tee pair-${{ matrix.pair }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probcut-qcheck-pair-${{ matrix.pair }}
+          path: pair-*.jsonl
+  report:
+    needs: games
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: probcut-qcheck-pair-*
+          merge-multiple: true
+          path: results
+      - name: Pool games and count repetitions
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs'), assert = require('node:assert/strict');
+          const {summarize} = require('./benchmarks/v6_5.cjs');
+          const games = fs.readdirSync('results').flatMap(f => fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse).filter(r => r.type === 'game'));
+          assert.equal(games.length,16);
+          assert.equal(new Set(games.map(g=>g.id)).size,16);
+          assert.ok(games.every(g=>!g.truncated));
+          const summary = summarize(games,'default');
+          const repetitions = games.filter(g=>g.termination==='repetition').length;
+          const report = JSON.stringify({summary,repetitions},null,2);
+          console.log(report);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '    '+report.replaceAll('\n','\n    ')+'\n');
+          NODE
