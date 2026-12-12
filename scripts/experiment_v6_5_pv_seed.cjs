@@ -16,7 +16,7 @@ s=once(s,a,`    // Seed only the principal variation; do not recursively seed wh
       d.and(d.eqz(d.get('ttBest')),d.and(d.eqz(d.get('inCheck')),
         d.and(d.eqz(d.get('excludedMove')),d.and(d.eqz(d.gget('pvSeedActive')),
           d.and(d.lt(d.gget('nullPly'),d.i32(0)),d.and(d.lt(d.gget('halfmove'),d.i32(80)),
-            d.and(d.lt(d.abs32(d.get('alpha')),d.i32(MATE_BOUND)),d.lt(d.abs32(d.get('beta')),d.i32(MATE_BOUND)))))))))),[
+            d.and(d.lt(d.abs32(d.get('alpha')),d.i32(MATE_BOUND)),d.lt(d.abs32(d.get('beta')),d.i32(MATE_BOUND))))))))))),[
       d.gset('pvSeedActive',d.i32(1)),
       d.gset('pvSeedAttempts',d.add(d.gget('pvSeedAttempts'),d.i32(1))),
       d.drop(d.call('alphaBeta',d.min32(d.i32(6),d.sub(d.get('depth'),d.i32(4))),
