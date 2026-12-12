@@ -1,0 +1,25 @@
+name: StoneFish v6.5 ExposedLead conversion audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_exposed_oracle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - run: |
+          set -euo pipefail
+          node benchmarks/v6_5_oracle.cjs ./v6_5_exposed_oracle.json | tee exposed-oracle.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exposed-oracle
+          path: exposed-oracle.jsonl
