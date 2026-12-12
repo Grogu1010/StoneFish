@@ -12,7 +12,7 @@ const a=s.indexOf("  b.addFunc('qsearch',"),z=s.indexOf("  // 14. runProbCut",a)
 let q=s.slice(a,z);
 q=once(q,"['legalCount', T_I32], ['bestQScore', T_I32], ['bestQMove', T_I32], ['score', T_I32]","['legalCount', T_I32], ['bestQScore', T_I32], ['bestQMove', T_I32], ['score', T_I32], ['learnCaps',T_I32], ['qLearnBase',T_I32], ['qLearnCount',T_I32]");
 q=once(q,"    d.set('legalCount', d.i32(0)),",`    d.set('learnCaps',d.and(d.eqz(d.get('isPV')),d.and(d.eqz(d.get('inCheck')),
-      d.and(d.eqz(d.get('usedLazy')),d.ge(d.get('qDepth'),d.i32(3))))),
+      d.and(d.eqz(d.get('usedLazy')),d.ge(d.get('qDepth'),d.i32(3)))))),
     d.set('qLearnBase',d.shl(d.get('ply'),d.i32(7))),
     d.set('qLearnCount',d.i32(0)),
     d.set('legalCount', d.i32(0)),`);
