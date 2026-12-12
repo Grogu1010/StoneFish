@@ -1,9 +1,11 @@
 # StoneFish v6.5 Dev Testunit
 
-**ExposedLead (FastCycle + ExposedLead)** is the experimental v6.5 build for the Dev tab, browser tournament worker and `v65` API preview. Home continues to use the released v6.4 engine.
+**ExposedDefensive (ExposedLead + DefensiveProof)** is the experimental v6.5 model for the Dev tab, browser tournament worker and `v65` API preview. Home uses released v6.4.
 
-This build accelerates exact historical repetition checks and requires stronger verification before early search exits when a reported advantage accompanies an exposed king and an opposing queen. Defensive repetitions remain legal and available. The model is byte-identical to the guard artifact in the [16-game development screen](https://github.com/Grogu1010/StoneFish/actions/runs/48906647908): 7 wins, 7 draws, 2 losses, 65.625% score, 3.5:1 win/loss, 1.182x pooled mean move speed, two repetition draws, no truncations.
+The model retains ExposedLead's efficient repetition checks and exposed-king safeguards, and extends all-rival verification to deep, stable disadvantaged positions without changing draw scores or search limits.
 
-The separate [32-game transfer screen](https://github.com/Grogu1010/StoneFish/actions/runs/48907840258) is intended to test generalization. The 2.5x speed, 5:1 win/loss and 83.333% match-score release targets are not established. User requested this experimental promotion; release v6.4 and final holdout remain unchanged.
+In the [16-game natural development screen](https://github.com/Grogu1010/StoneFish/actions/runs/48908522870), it scored 2 wins, 13 draws, 1 loss (53.125%, 2:1) and 1.263x pooled mean move speed, with five repetition draws. The 32-position cold replay was 1.228575x faster than ExposedLead with 30/32 move agreements. This is an experimental balance choice among recent tested variants, not evidence that it is universally strongest. ExposedLead's separate 48-game sample is larger; MajorFork had higher observed speed but lower score. The acceptance targets remain unverified.
 
-The SHA-256 digest of `models/v6_5.js` is `e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584`.
+SHA-256 of `models/v6_5.js`: `24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039`.
+
+v6.4 and the final holdout are unchanged.
