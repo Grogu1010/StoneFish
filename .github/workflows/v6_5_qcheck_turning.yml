@@ -1,0 +1,43 @@
+name: StoneFish v6.5 QCheckDelta turning-point audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_qcheck_turning.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: capture-hint-model
+          run-id: 48911627312
+          github-token: ${{ github.token }}
+          path: parent
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-check-delta-model
+          run-id: 48928178887
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: |
+          set -euo pipefail
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  parent/v6_5.js' | sha256sum -c -
+          echo '5f201ec9952abca786daeded057492f084450b803893b0ac2a54cbdad63422fc  candidate/v6_5.js' | sha256sum -c -
+          node benchmarks/v6_5_qcheck_turning_replay.cjs parent/v6_5.js candidate/v6_5.js | tee qcheck-replay.jsonl
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          for model in parent candidate; do
+            node benchmarks/v6_5_oracle.cjs "$PWD/qcheck-oracle-$model.json" | tee "qcheck-oracle-$model.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qcheck-turning-audit
+          path: qcheck-*.jsonl
