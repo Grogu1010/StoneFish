@@ -175,7 +175,7 @@
     games=[];runError=null;stop=false;cancel=false;get('report').value='';get('range-start').value='1';get('range-end').value='';get('export-status').textContent='';
     setBusy(true);exportsEnabled();get('progress').max=count;get('progress').value=0;
     try{
-      worker=new Worker('diagnostic-worker.js?v=selfplay1');
+      worker=new Worker('diagnostic-worker.js?v=selfplay2');
       for(let i=0;i<count&&!stop;i++){
         const same=config.a===config.b, swap=!same&&i%2===1;
         const job={jobId:i+1,whiteModelKey:swap?config.b:config.a,blackModelKey:swap?config.a:config.b,
