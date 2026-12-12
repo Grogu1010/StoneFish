@@ -1,0 +1,98 @@
+name: StoneFish v6.5 RazorHistoryMask exact throughput probe
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_razor_history_mask.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and verify candidate
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/optimizer" --ignore-scripts --no-audit --no-fund binaryen@132.0.0
+          export WASM_OPT="$RUNNER_TEMP/optimizer/node_modules/.bin/wasm-opt"
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node scripts/experiment_v6_5_mate_draw_clock.cjs
+          node scripts/experiment_v6_5_bishop_blockade.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_cycle_exit.cjs models/v6_5.js guarded.js
+          node scripts/experiment_v6_5_early_cycle.cjs guarded.js early.js
+          node scripts/experiment_v6_5_material_draw.cjs early.js models/v6_5.js
+          echo '0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2  models/v6_5.js' | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+          node scripts/experiment_v6_5_fast_cycle.cjs models/v6_5.js fast.js
+          node scripts/experiment_v6_5_exposed_lead.cjs fast.js guard.js
+          echo 'e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584  guard.js' | sha256sum -c -
+          node scripts/experiment_v6_5_defensive_proof.cjs guard.js models/v6_5.js
+          echo '24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js exact-parent.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_capture_hint.cjs --native
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js capture-control.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_q_delta_near.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          echo 'de4039f3ee9200cab6c7e1f2739ac949e911bdf806b5fe227c83c106b4e96d3f  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js razor-control.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_razor_rescue.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),p='models/v6_5.js';
+          const s=fs.readFileSync(p,'utf8'),a='captureHints: W.getCaptureHints(), captureHintProbes: W.getCaptureHintProbes(),';
+          assert.equal(s.split(a).length,2);
+          fs.writeFileSync(p,s.replace(a,a+' razorOneProbes:W.getRazorOneProbes(), razorOneRescues:W.getRazorOneRescues(),'));
+          NODE
+          echo '9af1cef84db4b911093eeddbb3f7d894c944d4ad4cfae7e9abab3ea239477e5d  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js rescue.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const lp='scripts/wasm_v64_layout.cjs',sp='scripts/wasm_v64_search.cjs';
+          let l=fs.readFileSync(lp,'utf8'),s=fs.readFileSync(sp,'utf8');
+          function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,()=>b);}
+          l=once(l,"['mobAtt', 0n], ['zSide', 0n],","['mobAtt', 0n], ['zSide', 0n], ['rootHistMask',0n],");
+          s=once(s,"    d.gset('rootHistLen', d.get('rhCount')),","    d.gset('rootHistLen', d.get('rhCount')),\n    d.gset('rootHistMask',d.i64(0n)),");
+          s=once(s,"        d.set('idx', h.hashMix32(d.get('pKey'), 2047)),","        d.set('idx', h.hashMix32(d.get('pKey'), 2047)),\n        d.gset('rootHistMask',d.i64_or(d.gget('rootHistMask'),d.bit64(d.get('idx')))),");
+          const a="    d.set('idx', h.hashMix32(d.get('curHash'), 2047)),";
+          assert.equal(s.split(a).length,3);
+          s=s.replaceAll(a,a+"\n    d.if_(d.i64_eqz(d.i64_and(d.gget('rootHistMask'),d.bit64(d.get('idx')))),[d.ret(d.i32(0))]),");
+          fs.writeFileSync(lp,l);fs.writeFileSync(sp,s);
+          NODE
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const p='models/v6_5.js',marker=/(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
+          const base=fs.readFileSync('rescue.js','utf8'),built=fs.readFileSync(p,'utf8');
+          const m=built.match(marker);assert.ok(m&&marker.test(base));
+          const binary=m[0].slice(m[1].length,-m[2].length);
+          assert.ok(WebAssembly.validate(Buffer.from(binary,'base64')));
+          fs.writeFileSync(p,base.replace(marker,(_,a,b)=>a+binary+b));
+          NODE
+          node --check models/v6_5.js
+          sha256sum models/v6_5.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_razor_history_mask_fixed.cjs rescue.js models/v6_5.js | tee history-mask-fixed.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: razor-history-mask-fixed
+          path: |
+            history-mask-fixed.jsonl
+            models/v6_5.js
