@@ -15,7 +15,7 @@ q=once(q,anchor,anchor+`,
       d.if_(d.and(d.eqz(d.get('inCheck')),d.and(d.ge(d.get('qDepth'),d.i32(6)),
         d.and(d.gt(d.gget('incPhase'),d.i32(6)),d.and(d.eqz(d.get('usedLazy')),
           d.and(d.lt(d.abs32(d.get('alpha')),d.i32(MATE_BOUND)),
-            d.ge(d.get('standPat'),d.sub(d.get('alpha'),d.i32(160))))))),[
+            d.ge(d.get('standPat'),d.sub(d.get('alpha'),d.i32(160)))))))),[
         d.for_('i',d.i32(0),d.lt(d.get('i'),d.get('filtered')),d.add(d.get('i'),d.i32(1)),
           d.set('mPtr',d.add(d.get('base'),d.shl(d.get('i'),d.i32(2)))),
           d.set('sc',d.ld32(d.get('mPtr'),0x10000)),
