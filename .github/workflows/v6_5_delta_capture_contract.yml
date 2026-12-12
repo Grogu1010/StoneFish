@@ -1,0 +1,62 @@
+name: StoneFish v6.5 DeltaCaptureContract exact evaluation throughput
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_delta_capture_contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and verify candidate with signed promotion mask
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/optimizer" --ignore-scripts --no-audit --no-fund binaryen@132.0.0
+          export WASM_OPT="$RUNNER_TEMP/optimizer/node_modules/.bin/wasm-opt"
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/experiment_v6_5_pawn_geometry.cjs
+          node scripts/experiment_v6_5_mate_draw_clock.cjs
+          node scripts/experiment_v6_5_bishop_blockade.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_cycle_exit.cjs models/v6_5.js guarded.js
+          node scripts/experiment_v6_5_early_cycle.cjs guarded.js early.js
+          node scripts/experiment_v6_5_material_draw.cjs early.js models/v6_5.js
+          echo '0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2  models/v6_5.js' | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+          node scripts/experiment_v6_5_fast_cycle.cjs models/v6_5.js fast.js
+          node scripts/experiment_v6_5_exposed_lead.cjs fast.js guard.js
+          echo 'e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584  guard.js' | sha256sum -c -
+          node scripts/experiment_v6_5_defensive_proof.cjs guard.js models/v6_5.js
+          echo '24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js exact-parent.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_capture_hint.cjs --native
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  models/v6_5.js' | sha256sum -c -
+          cp models/v6_5.js capture-control.js
+          git show HEAD:models/v6_5.js > models/v6_5.js
+          node scripts/experiment_v6_5_delta_capture_gen.cjs
+          node scripts/experiment_v6_5_delta_capture_contract.cjs
+          node --check scripts/wasm_v64_movegen.cjs
+          node --check scripts/wasm_v64_search.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_strict_parity.cjs capture-control.js models/v6_5.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_pathscan.cjs capture-control.js models/v6_5.js | tee delta-capture-contract.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: delta-capture-contract-diagnostic
+          path: |
+            models/v6_5.js
+            delta-capture-contract.jsonl
