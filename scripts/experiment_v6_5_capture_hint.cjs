@@ -56,7 +56,7 @@ function native() {
   q=once(q,anchor,anchor+`\n      d.if_(d.and(d.ge(d.get('depth'),d.i32(8)),d.and(d.gt(d.get('capCount'),d.i32(1)),
         d.and(d.get('cutNode'),d.and(d.eqz(d.get('isPV')),d.and(d.eqz(d.get('inCheck')),
           d.and(d.eqz(d.get('excludedMove')),d.and(d.lt(d.gget('nullPly'),d.i32(0)),
-            d.lt(d.abs32(d.get('beta')),d.i32(MATE_BOUND)))))))),[
+            d.lt(d.abs32(d.get('beta')),d.i32(MATE_BOUND))))))))),[
         d.call('boostTTChildCaptures',d.get('ply'),d.get('capCount'),d.get('depth'),d.get('beta'),d.get('triedTT'))
       ]),`);
   s=s.slice(0,a)+q+s.slice(z);
