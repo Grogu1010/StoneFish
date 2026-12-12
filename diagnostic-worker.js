@@ -65,6 +65,7 @@ async function diagnose(data) {
     while (!(end = terminal(game)) && game.historyStack.length < maxPlies) {
       const side = game.side, color = game.turn(), model = color === 'w' ? white : black;
       const before = game.fen(), ply = game.historyStack.length + 1;
+      const legalMoves = game.fastMoves().length;
       const started = performance.now();
       const choice = await model.move(game); // natural engine settings; no external time or node limit
       const ms = performance.now() - started;
@@ -74,8 +75,8 @@ async function diagnose(data) {
       const played = playLegal(game, choice);
       moves.push({ply, color, model: model.key, phase: phase(ply), move: uci(played),
         fen: before, afterFen: game.fen(), ms: Math.round(ms * 100) / 100,
-        playerWhiteScore: scoreWhite(search, side), search: search || null,
-        legalMoves: null, repetitionCount: game.positionCounts.get(game.fastPositionKey()) || 0,
+        playerWhiteScore: scoreWhite(search, side), search: search ? JSON.parse(JSON.stringify(search, (_, value) => typeof value === 'bigint' ? String(value) : value)) : null,
+        legalMoves, repetitionCount: game.positionCounts.get(game.fastPositionKey()) || 0,
         halfmove: game.halfmove});
       self.postMessage({jobId, progress: {stage: 'playing', ply}});
     }
@@ -91,7 +92,6 @@ async function diagnose(data) {
   for (let i = 0; i < moves.length; i++) {
     const record = moves[i];
     if (replay.fen() !== record.fen) throw new Error('Replay mismatch at ply ' + record.ply);
-    record.legalMoves = replay.fastMoves().length;
     playLegal(replay, {from:record.move.slice(0,2),to:record.move.slice(2,4),promotion:record.move[4]});
     if (replay.fen() !== record.afterFen) throw new Error('Post-move replay mismatch');
     const next = reviewPosition(replay, reviewer, reviewNodes);
@@ -101,7 +101,7 @@ async function diagnose(data) {
     // Mate scores are not ordinary centipawns. Keep raw scores and flag
     // mate transitions separately rather than reporting misleading CP losses.
     const a = previous.score, b = next.score;
-    record.loss = Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) < 10000 && Math.abs(b) < 10000
+    record.loss = Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) < 29000 && Math.abs(b) < 29000
       ? sign * (a - b) : null;
     previous = next;
     self.postMessage({jobId, progress: {stage:'reviewing', ply:i+1, total:moves.length}});
