@@ -1,9 +1,9 @@
 # StoneFish v6.5 Dev Testunit
 
-**CycleExit** is the experimental v6.5 build for the Dev tab, browser tournament worker and `v65` API preview. Home continues to use the released v6.4 engine.
+**ExposedLead (FastCycle + ExposedLead)** is the experimental v6.5 build for the Dev tab, browser tournament worker and `v65` API preview. Home continues to use the released v6.4 engine.
 
-This build checks whether a move or an opponent reply would cause threefold repetition. It can try a fresh continuation at two consecutive search depths. It also accounts for a bishop controlling the path of an advanced passed pawn. The search can still choose a draw. A material edge alone cannot establish that a position is won.
+This build accelerates exact historical repetition checks and requires stronger verification before early search exits when a reported advantage accompanies an exposed king and an opposing queen. Defensive repetitions remain legal and available. The model is byte-identical to the guard artifact in the [16-game development screen](https://github.com/Grogu1010/StoneFish/actions/runs/48906647908): 7 wins, 7 draws, 2 losses, 65.625% score, 3.5:1 win/loss, 1.182x pooled mean move speed, two repetition draws, no truncations.
 
-The build uses the [development recipe at e91d7ff](https://github.com/Grogu1010/StoneFish/blob/e91d7ff640bbe862fbb9a51d25bf1bd36ca5b443/.github/workflows/v6_5_cycle_exit.yml). The [16-game development comparison](https://github.com/Grogu1010/StoneFish/actions/runs/48897905241) uses normal play against v6.4 with colours reversed. Release acceptance requires a separate holdout.
+The separate [32-game transfer screen](https://github.com/Grogu1010/StoneFish/actions/runs/48907840258) is intended to test generalization. The 2.5x speed, 5:1 win/loss and 83.333% match-score release targets are not established. User requested this experimental promotion; release v6.4 and final holdout remain unchanged.
 
-The SHA-256 digest of `models/v6_5.js` is `0f0b96b1ef5005df8bb2fca3ffca6edcaa98efa8b2adbfd9fae97cbb0ab3a6f2`.
+The SHA-256 digest of `models/v6_5.js` is `e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584`.
