@@ -1,0 +1,25 @@
+name: StoneFish v6.5 QDeltaNear conversion reference audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_qdeltanear_conversion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          node benchmarks/v6_5_oracle.cjs "$PWD/benchmarks/v6_5_qdeltanear_conversion_roots.json" | tee conversion.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qdeltanear-conversion
+          path: conversion.jsonl
