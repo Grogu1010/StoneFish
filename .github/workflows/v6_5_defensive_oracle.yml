@@ -1,0 +1,36 @@
+name: StoneFish v6.5 DefensiveProof changed-move oracle
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_defensive_oracle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - run: |
+          set -euo pipefail
+          node benchmarks/v6_5_oracle.cjs ./v6_5_defensive_changed.json | tee defensive-oracle.jsonl
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const rows=fs.readFileSync('defensive-oracle.jsonl','utf8').trim().split('\n').map(JSON.parse).filter(x=>x.type==='oracle');
+          assert.equal(rows.length,6);
+          for(let i=0;i<rows.length;i+=2){
+            const a=rows[i],b=rows[i+1];
+            assert.equal(a.gameId,b.gameId);assert.equal(a.kind,'parent');assert.equal(b.kind,'candidate');
+            console.log(JSON.stringify({game:a.gameId,parent:a.played,candidate:b.played,
+              parentGap:a.regretCp,candidateGap:b.regretCp,changeCp:a.regretCp===null||b.regretCp===null?null:b.regretCp-a.regretCp}));
+          }
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defensive-oracle
+          path: defensive-oracle.jsonl
