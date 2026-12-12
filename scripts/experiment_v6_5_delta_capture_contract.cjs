@@ -32,4 +32,4 @@ const check=`  let deltaChecks=0,deltaEmpty=0,deltaPartial=0;
   }
   console.log(JSON.stringify({type:'delta-generator-contract',positions:checkPositions.length,checks:deltaChecks,fullyFiltered:deltaEmpty,partiallyFiltered:deltaPartial}));
 `;
-s=s.replace(a,check+a);fs.writeFileSync(p,s);
+s=s.replace(a,check+"  if(process.env.STONEFISH_DELTA_CONTRACT_ONLY==='1')return;\n"+a);\nfs.writeFileSync(p,s.replace('module.exports = { buildV64WasmBytes, initV64TablesInWasmMemory };','module.exports = { buildV64WasmBytes, initV64TablesInWasmMemory, verifyV64Wasm };'));
