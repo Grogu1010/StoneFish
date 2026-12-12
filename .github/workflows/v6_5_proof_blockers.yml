@@ -1,8 +1,5 @@
 name: StoneFish v6.5 CaptureHint negative root proof blockers
 on:
-  push:
-    branches: ['dev/v6.5']
-    paths: ['.github/workflows/v6_5_proof_blockers.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -85,8 +82,8 @@ jobs:
           const rows=fs.readdirSync('results').flatMap(f=>fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse));
           assert.equal(rows.length,56);assert.equal(new Set(rows.map(r=>r.index+':'+r.warm)).size,56);
           for(const warm of [false,true]){
-            const data=rows.filter(r=>r.warm===warm),blocked={},sole={},eligible=0;
-            let iterations=0,near=0;
+            const data=rows.filter(r=>r.warm===warm),blocked={},sole={};
+            let eligible=0,iterations=0,near=0;
             for(const r of data){
               for(const t of r.trace){iterations++;if(!t.blockers.length)eligible++;
                 if(t.blockers.length===1)sole[t.blockers[0]]=(sole[t.blockers[0]]||0)+1;
