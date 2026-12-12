@@ -1,0 +1,47 @@
+name: StoneFish v6.5 RookMinor independent calibration
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_rook_minor_calibrate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        split: [train,validation]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-delta-near-model
+          run-id: 48930378823
+          github-token: ${{ github.token }}
+          path: exact-model
+      - run: |
+          set -euo pipefail
+          echo 'de4039f3ee9200cab6c7e1f2739ac949e911bdf806b5fe227c83c106b4e96d3f  exact-model/v6_5.js' | sha256sum -c -
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          node benchmarks/v6_5_rook_minor_calibrate.cjs exact-model/v6_5.js ${{ matrix.split }} | tee rook-minor-${{ matrix.split }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rook-minor-${{ matrix.split }}
+          path: rook-minor-*.jsonl
+  report:
+    needs: sample
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rook-minor-*
+          merge-multiple: true
+      - run: node benchmarks/v6_5_rook_minor_fit.cjs rook-minor-train.jsonl rook-minor-validation.jsonl
