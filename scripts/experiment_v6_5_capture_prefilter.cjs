@@ -4,6 +4,10 @@
 // No cutoff, move-order change, or legal-move bypass is intended.
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 function once(s,a,b){assert.equal(s.split(a).length,2,a);return s.replace(a,()=>b);}
+const layout=path.join(__dirname,'wasm_v64_layout.cjs');
+let l=fs.readFileSync(layout,'utf8');
+l=once(l,"['captureHintProbes', 0], ['captureHints', 0],","['captureHintProbes', 0], ['captureHints', 0], ['capturePrefilterSkips', 0],");
+fs.writeFileSync(layout,l);
 const file=path.join(__dirname,'wasm_v64_search.cjs');
 let s=fs.readFileSync(file,'utf8');
 s=once(s,"  b.addFunc('boostTTChildCaptures',",`  b.addFunc('captureChildMayHit', [['m',T_I32]],T_I32,[
@@ -32,7 +36,9 @@ s=once(s,"  b.addFunc('boostTTChildCaptures',",`  b.addFunc('captureChildMayHit'
           h.ld64A(M.Z_PIECE,zPieceIdx(d.get('captured'),d.get('to'))))))),
     d.set('tag',d.wrap(d.i64_shru(d.get('key'),d.i64(32n)))),
     d.set('ptr',h.ttBucketPtr(h.hashMix32(d.get('key'),M.TT_BUCKET_MASK))),
-    d.or(d.eq(d.ld32(d.get('ptr'),0),d.get('tag')),d.eq(d.ld32(d.get('ptr'),16),d.get('tag')))
+    d.if_(d.or(d.eq(d.ld32(d.get('ptr'),0),d.get('tag')),d.eq(d.ld32(d.get('ptr'),16),d.get('tag'))),[d.ret(d.i32(1))]),
+    d.gset('capturePrefilterSkips',d.add(d.gget('capturePrefilterSkips'),d.i32(1))),
+    d.i32(0)
   ),true);
 
   b.addFunc('boostTTChildCaptures',`);
@@ -42,4 +48,8 @@ let q=s.slice(a,z);
 q=once(q,"d.if_(d.call('makeMove',d.get('m'),d.get('ply'),d.i32(0)),[",
   "d.if_(andThen(d.call('captureChildMayHit',d.get('m')),d.call('makeMove',d.get('m'),d.get('ply'),d.i32(0))),[");
 s=s.slice(0,a)+q+s.slice(z);
+s=once(s,"d.gset('captureHintProbes',d.i32(0)),d.gset('captureHints',d.i32(0)),",
+  "d.gset('captureHintProbes',d.i32(0)),d.gset('captureHints',d.i32(0)),d.gset('capturePrefilterSkips',d.i32(0)),");
+s=once(s,"  // 21. Utility / stats / reset exports",
+  "  b.addFunc('getCapturePrefilterSkips',[],T_I32,[],()=>d.gget('capturePrefilterSkips'),true);\n  // 21. Utility / stats / reset exports");
 fs.writeFileSync(file,s);
