@@ -56,7 +56,7 @@
     const groups = new Map();
     const add = (key, m) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m.ms); };
     for (const g of games) for (const m of g.moves) { add(m.model,m); add(m.model+'/'+m.phase,m); }
-    return new Map([...groups].map(([key,values]) => [key,{count:values.length,avg:mean(values),median:percentile(values,.5),p95:percentile(values,.95),max:Math.max(...values)}]));
+    return new Map([...groups].map(([key,values]) => [key,{count:values.length,avg:mean(values),median:percentile(values,.5),p95:percentile(values,.95),max:values.reduce((a,b)=>Math.max(a,b),0)}]));
   }
   function flags(m, aggregates) {
     const out = [];
@@ -69,6 +69,8 @@
     const before = m.reviewBefore?.score, after = m.reviewAfter?.score;
     if (Number.isFinite(m.loss) && sign*before >= 150 && sign*after <= 50) out.push('ADVANTAGE LOST');
     if (Number.isFinite(m.loss) && sign*before >= -50 && sign*after <= -150) out.push('FELL BEHIND');
+    if (Number.isFinite(before) && Number.isFinite(after) && Math.abs(before)<29000 && Math.abs(after)>=29000) out.push('MATE SCORE APPEARED '+(sign*after>0?'for mover':'against mover'));
+    if (Number.isFinite(before) && Number.isFinite(after) && Math.abs(before)>=29000 && Math.abs(after)<29000) out.push('MATE SCORE DISAPPEARED');
     if (m.reviewAfter?.terminal) out.push('TERMINAL '+m.reviewAfter.terminal);
     if (m.repetitionCount >= 2) out.push('POSITION REPEATED '+m.repetitionCount+'x');
     if (m.legalMoves === 1) out.push('FORCED MOVE');
@@ -101,6 +103,21 @@
     function reference(entry) {
       const {g,m}=entry;return 'Game '+g.jobId+' '+m.model+' '+position(m)+' | '+n(m.ms)+'ms | loss='+n(m.loss,0)+' | FEN '+m.fen;
     }
+    const flagCounts = {};
+    for (const {m} of all) {
+      const tally = flagCounts[m.model] ||= {moves:0, slowModelMean:0, slowPhaseMean:0, loss100:0, loss200:0, advantageLost:0, fellBehind:0, repeated:0};
+      tally.moves++;
+      for (const f of flags(m,aggregates)) {
+        if(f.includes('x model mean'))tally.slowModelMean++;
+        if(f.includes('x phase mean'))tally.slowPhaseMean++;
+        if(f.startsWith('EVAL LOSS')||f.startsWith('LARGE EVAL LOSS'))tally.loss100++;
+        if(f.startsWith('LARGE EVAL LOSS'))tally.loss200++;
+        if(f==='ADVANTAGE LOST')tally.advantageLost++;
+        if(f==='FELL BEHIND')tally.fellBehind++;
+        if(f.startsWith('POSITION REPEATED'))tally.repeated++;
+      }
+    }
+    out.push('Diagnostic flag counts by model: '+JSON.stringify(flagCounts));
     out.push('\nTOP EVALUATION LOSSES (batch-wide)');
     for (const entry of all.filter(x=>Number.isFinite(x.m.loss)&&x.m.loss>0).sort((a,b)=>b.m.loss-a.m.loss).slice(0,20))out.push(reference(entry));
     out.push('\nSLOWEST RELATIVE TO MODEL MEAN (batch-wide)');
