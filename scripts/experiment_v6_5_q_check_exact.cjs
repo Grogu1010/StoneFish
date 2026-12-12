@@ -24,3 +24,18 @@ assert.equal(old.split(exp).length,2);
 old=old.replace(exp,()=>`  b.addFunc('debugOrdinaryCaptureCheck',[['m',T_I32]],T_I32,[],()=>d.call('ordinaryCaptureGivesCheck',d.get('m')),true);
 `+exp);
 fs.writeFileSync(sp,old);
+
+if(process.argv.includes('--audit')){
+ const bp=path.join(__dirname,'build_v6_4.cjs');let b=fs.readFileSync(bp,'utf8');
+ function patch(a,z){assert.equal(b.split(a).length,2,a);b=b.replace(a,()=>z);}
+ patch('  let checkedMoves = 0;','  let ordinaryCaptureChecks=0;\n  let checkedMoves = 0;');
+ patch("      if (!w.makeMove(m, 0, checked))",`      const ordinaryCapture=!!((m>>>15)&7)&&!((m>>>18)&7)&&!((m>>>21)&2)&&!game._isAttacked(game.kingSq[-game.side],game.side);
+      const captureHint=ordinaryCapture?w.debugOrdinaryCaptureCheck(m):null;
+      if (!w.makeMove(m, 0, checked))`);
+ patch('      const expected = Number(game.in_check());',`      const expected = Number(game.in_check());
+      if(ordinaryCapture){ordinaryCaptureChecks++;if(captureHint!==expected)throw Error('Ordinary capture-check mismatch '+game.fen());}`);
+ patch("  console.log('Check detector parity: '",`  if(ordinaryCaptureChecks<100)throw Error('Insufficient ordinary capture checks');
+  console.log(JSON.stringify({type:'ordinary-capture-check-contract',checks:ordinaryCaptureChecks}));
+  console.log('Check detector parity: '`);
+ fs.writeFileSync(bp,b);
+}
