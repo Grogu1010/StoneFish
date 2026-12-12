@@ -1,0 +1,27 @@
+name: StoneFish v6.5 RazorEvasion actual-match independent audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_razor_evasion_oracle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install independent reference
+        run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Compare recorded decisions with independent estimates
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5_oracle.cjs "$PWD/benchmarks/v6_5_razor_evasion_oracle.json" | tee razor-evasion-oracle.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: razor-evasion-oracle
+          path: razor-evasion-oracle.jsonl
