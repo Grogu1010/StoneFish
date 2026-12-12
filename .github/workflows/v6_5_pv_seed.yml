@@ -46,12 +46,18 @@ jobs:
           node scripts/experiment_v6_5_pv_seed.cjs
           node scripts/build_v6_5_native.cjs age-2way-close-proof
           node scripts/experiment_v6_5_capture_hint.cjs --wrapper exact-parent.js models/v6_5.js models/v6_5.js
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),p='models/v6_5.js';
+          const s=fs.readFileSync(p,'utf8'),a='captureHints: W.getCaptureHints(), captureHintProbes: W.getCaptureHintProbes(),';
+          assert.equal(s.split(a).length,2);
+          fs.writeFileSync(p,s.replace(a,a+' pvSeedAttempts: W.getPVSeedAttempts(), pvSeedHits: W.getPVSeedHits(),'));
+          NODE
           sha256sum models/v6_5.js
           node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
           node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
           node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
           node benchmarks/v6_5.cjs --mode fixed-depth-speed
-          node benchmarks/v6_5_capture_hint_replay.cjs capture-control.js models/v6_5.js
+          node benchmarks/v6_5_pv_seed_replay.cjs capture-control.js models/v6_5.js
       - uses: actions/upload-artifact@v4
         with:
           name: pv-seed-model
