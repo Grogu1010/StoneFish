@@ -1,0 +1,66 @@
+name: StoneFish v6.5 RazorRescue chronological draw conversion audit
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_razor_draw_quartiles.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        quarter: [1,2,3,4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install independent reference
+        run: sudo apt-get update -q && sudo apt-get install -y stockfish
+      - name: Inspect one chronological quarter of all 28 drawn games
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const data=require('./benchmarks/v6_5_razor_draw_quartiles.json');
+          data.fixtures=data.fixtures.filter(f=>f.kind==='quartile-${{ matrix.quarter }}-peak');
+          assert.equal(data.fixtures.length,28);
+          fs.writeFileSync('draw-quarter.json',JSON.stringify(data));
+          NODE
+          node benchmarks/v6_5_oracle.cjs "$PWD/draw-quarter.json" | tee quarter-${{ matrix.quarter }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: razor-draw-quarter-${{ matrix.quarter }}
+          path: quarter-*.jsonl
+  report:
+    needs: audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: razor-draw-quarter-*
+          merge-multiple: true
+          path: results
+      - name: Identify likely conversion opportunities
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const rows=fs.readdirSync('results').flatMap(f=>fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse).filter(r=>r.type==='oracle'));
+          assert.equal(rows.length,112);
+          assert.equal(new Set(rows.map(r=>r.gameId+':'+r.kind)).size,112);
+          const exactPositive=r=>!r.best.bound&&(r.best.kind==='cp'?r.best.value>=150:r.best.kind==='mate'&&r.best.value>0);
+          const high=rows.filter(exactPositive);
+          const gaps=high.filter(r=>r.regretCp>=75);
+          const groups={};
+          for(const r of rows)(groups[r.gameId]??=[]).push(r);
+          const report={positions:rows.length,draws:Object.keys(groups).length,estimatedAdvantages:high.length,drawsWithEstimatedAdvantage:new Set(high.map(r=>r.gameId)).size,quarters:[1,2,3,4].map(q=>({quarter:q,high:high.filter(r=>r.kind==='quartile-'+q+'-peak').length})),estimatedMissedOpportunities:gaps.map(r=>({gameId:r.gameId,kind:r.kind,best:r.best,played:r.played,regretCp:r.regretCp,selfScore:r.selfScore})),note:'Finite reference estimates on selected high-self-score positions, not proven wins or complete game coverage.'};
+          console.log(JSON.stringify(report,null,2));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'    '+JSON.stringify(report,null,2).replaceAll('\n','\n    ')+'\n');
+          NODE
