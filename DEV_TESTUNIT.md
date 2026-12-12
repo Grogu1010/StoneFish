@@ -1,11 +1,9 @@
 # StoneFish v6.5 Dev Testunit
 
-**ExposedDefensive (ExposedLead + DefensiveProof)** is the experimental v6.5 model for the Dev tab, browser tournament worker and `v65` API preview. Home uses released v6.4.
+**RazorRescue** is the experimental v6.5 model for the Dev tab, browser tournament worker and `v65` API preview. Home uses released v6.4.
 
-The model retains ExposedLead's efficient repetition checks and exposed-king safeguards, and extends all-rival verification to deep, stable disadvantaged positions without changing draw scores or search limits.
+RazorRescue checks a tactical search before pruning at depth one. If the result beats alpha, ordinary search continues.
 
-In the [16-game natural development screen](https://github.com/Grogu1010/StoneFish/actions/runs/48908522870), it scored 2 wins, 13 draws, 1 loss (53.125%, 2:1) and 1.263x pooled mean move speed, with five repetition draws. The 32-position cold replay was 1.228575x faster than ExposedLead with 30/32 move agreements. This is an experimental balance choice among recent tested variants, not evidence that it is universally strongest. ExposedLead's separate 48-game sample is larger; MajorFork had higher observed speed but lower score. The acceptance targets remain unverified.
+The [first 16 games](https://github.com/Grogu1010/StoneFish/actions/runs/48935255141) and [32 additional games](https://github.com/Grogu1010/StoneFish/actions/runs/48936428640) against v6.4 produced 17 wins, 28 draws and 3 losses. The pooled score was 64.58% with 5.67 wins per loss. Mean move times were 1,094 ms for RazorRescue and 1,525 ms for v6.4, a 1.394× speedup. The score and speed targets remain open. These were development games. The final holdout is untouched.
 
-SHA-256 of `models/v6_5.js`: `24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039`.
-
-v6.4 and the final holdout are unchanged.
+SHA-256 of `models/v6_5.js` is `9af1cef84db4b911093eeddbb3f7d894c944d4ad4cfae7e9abab3ea239477e5d`.
