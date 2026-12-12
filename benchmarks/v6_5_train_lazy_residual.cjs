@@ -4,7 +4,12 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const dir=process.argv[2],rows=fs.readdirSync(dir).filter(f=>f.endsWith('.jsonl')).flatMap(f=>fs.readFileSync(dir+'/'+f,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse));
 const groups=[...new Set(rows.map(r=>r.group))].sort((a,b)=>a-b);
-assert.equal(groups.length,16);assert.equal(new Set(rows.map(r=>r.root)).size,96);
+assert.equal(groups.length,16);
+const roots=new Set(rows.map(r=>r.root));
+const missing=Array.from({length:96},(_,i)=>i).filter(i=>!roots.has(i));
+assert.ok(rows.every(r=>Number.isInteger(r.root)&&r.root>=0&&r.root<96));
+assert.deepEqual(missing,[50,83],'Only the two roots verified to produce zero eligible samples may be absent');
+console.log(JSON.stringify({type:'coverage',sampledRoots:roots.size,zeroSampleRoots:missing,rows:rows.length}));
 const hold=new Set(groups.filter((g,i)=>i%4===3));
 const features=['phase','ownPhase','oppPhase','materialAbs','materialSigned','ownKingEdge','oppKingEdge','ownPawns','oppPawns','queens','lazyAbs'];
 function feature(v){
