@@ -14,10 +14,10 @@ function injection(site){
  const gap=site===0?"d.sub(d.get('alpha'),d.add(d.add(d.get('lazy'),d.get('lazyMargin')),d.i32(150)))":"d.sub(d.get('alpha'),d.add(d.get('staticEval'),d.i32(150)))";
  const bump=(field,amount)=>"h.st32A(M.razorAudit,d.add(d.get('razorAuditIndex'),d.i32("+field+")),d.add(h.ld32A(M.razorAudit,d.add(d.get('razorAuditIndex'),d.i32("+field+"))),"+amount+"))";
  const cost="d.sub(d.gget('nodeCount'),d.get('razorAuditStart'))";
+ const phase="d.mul(d.i32(8),d.ifVal(d.le(d.gget('incPhase'),d.i32(6)),T_I32,d.i32(0),d.ifVal(d.le(d.gget('incPhase'),d.i32(14)),T_I32,d.i32(1),d.i32(2))))";
+ const band="d.mul(d.i32(2),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(32)),T_I32,d.i32(0),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(96)),T_I32,d.i32(1),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(192)),T_I32,d.i32(2),d.i32(3)))))";
  return `d.set('razorAuditGap',${gap}),
-              d.set('razorAuditIndex',d.mul(d.i32(5),d.add(d.i32(${site*24}),d.add(
-                d.mul(d.i32(8),d.ifVal(d.le(d.gget('incPhase'),d.i32(6)),T_I32,d.i32(0),d.ifVal(d.le(d.gget('incPhase'),d.i32(14)),T_I32,d.i32(1),d.i32(2)))),
-                d.add(d.mul(d.i32(2),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(32)),T_I32,d.i32(0),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(96)),T_I32,d.i32(1),d.ifVal(d.lt(d.get('razorAuditGap'),d.i32(192)),T_I32,d.i32(2),d.i32(3))))),d.ne(d.get('ttBest'),d.i32(0))))))),
+              d.set('razorAuditIndex',d.mul(d.i32(5),d.add(d.i32(${site*24}),d.add(${phase},d.add(${band},d.ne(d.get('ttBest'),d.i32(0))))))),
               d.set('razorAuditStart',d.gget('nodeCount')),
               ${bump(0,"d.i32(1)")},
               ${a}
