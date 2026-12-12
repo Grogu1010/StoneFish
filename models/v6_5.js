@@ -83,6 +83,11 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
   }
   return tied;
 }
+function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mateBound}) {
+  return depth >= (sharp ? 16 : 14) && run >= 5 &&
+    score <= -80 && score > -mateBound && staticScore <= -80 &&
+    Math.abs(score-previous) <= 8;
+}
   const M_BOARD = 0x0000;
   const M_PARAMS = 0x0050;
   const M_OUT = 0x0090;
@@ -674,6 +679,7 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
       const aspMax = ultraPlan?.aspirationMax ?? (sharp ? 200 : 125);
       const aspPad = ultraPlan?.aspirationPad ?? (sharp ? 50 : 20);
 
+      let defensiveProofAttempts = 0, defensiveProofConfirmed = 0;
       for (let depth = startingDepth; depth <= targetDepth; depth += 1) {
         if (!fixedWork && !requireFullDepth && depth >= 7 && maxTimeMs < fullMaxTimeMs
           && (prevScore < -35 || bestMove !== prevBestMove || Math.abs(prevScore - prevPrevScore) > 40)) {
@@ -709,7 +715,9 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
         const tightClose = lastFullDepth >= (sharp ? 12 : 10)
           && completedRootRun >= 5 && prevScore >= -40 && prevScore <= 80
           && Math.abs(prevScore-prevPrevScore) <= 8 && secondBestGap < 55;
-        const proofStable = !sharp || tightClose || (lastFullDepth >= 13 && completedRootRun >= 4
+        const defensive = defensiveProofEligible({sharp,depth:lastFullDepth,run:completedRootRun,
+          score:prevScore,previous:prevPrevScore,staticScore,mateBound:MATE_BOUND});
+        const proofStable = defensive || !sharp || tightClose || (lastFullDepth >= 13 && completedRootRun >= 4
           && prevScore >= -25 && Math.abs(prevScore-prevPrevScore) <= 12);
         const dominance = prevScore >= 20 && secondBestGap >= 30;
         // In close positions insist on more full-root depth and stable
@@ -724,11 +732,12 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
           && lastFullDepth >= 10 && completedDepth === lastFullDepth
           && depth <= targetDepth && bestMove === prevBestMove
           && completedRootRun >= 3 && prevScore < MATE_BOUND
-          && Math.abs(prevScore - prevPrevScore) <= 18 && (dominance || closeProof || tightClose)
+          && Math.abs(prevScore - prevPrevScore) <= 18 && (dominance || closeProof || tightClose || defensive)
           && elapsed >= 120 && elapsed < fullMaxTimeMs * 0.65
           && searchDeadline - now >= 100 && memI32[rootMoveBase] === bestMove
           && rootLen <= 48) {
           allRivalAttempts++;
+          if (defensive) defensiveProofAttempts++;
           lastAllRivalDepth = lastFullDepth;
           if (tightClose && !dominance) tightCloseAttempts++;
           const startNodes = W.getNodeCount();
@@ -736,8 +745,8 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
           const proofWork = Math.max(4096, Math.floor(Math.min(remaining * 0.36,
             fullMaxTimeMs * 0.16) * estNodesPerMs));
           const proofLimit = Math.min(hardNodeLimit, startNodes + proofWork);
-          const floor = prevScore - (dominance ? 18 : tightClose ? 4 : 8);
-          const threshold = floor + (dominance ? -10 : tightClose ? 4 : 12);
+          const floor = prevScore - (defensive ? 4 : dominance ? 18 : tightClose ? 4 : 8);
+          const threshold = floor + (defensive ? 4 : dominance ? -10 : tightClose ? 4 : 12);
           const lower = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
           let rivals = 0;
           if (lower >= floor && W.getNodeCount() < proofLimit) {
@@ -754,6 +763,7 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
             verifiedRootDepth = depth;
             verifiedRivals += rivals;
             allRivalConfirmed++;
+            if (defensive) defensiveProofConfirmed++;
             boundedRegretExits += Number(!dominance);
             convergenceExit = true;
             break;
@@ -1040,7 +1050,7 @@ function cycleExit(game, moves, best, depth, score, draw, staticScore, probe, re
         rivalProbes,
         startingDepth,
         rootHint,
-        allRivalAttempts,
+        allRivalAttempts, defensiveProofAttempts, defensiveProofConfirmed,
         lastAllRivalDepth,
         tightCloseAttempts,
         allRivalConfirmed,
