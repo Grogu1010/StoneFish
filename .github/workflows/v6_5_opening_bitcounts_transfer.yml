@@ -1,0 +1,46 @@
+name: StoneFish v6.5 OpeningBitCounts independent fixed-work transfer
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_opening_bitcounts_transfer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  paired:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: capture-hint-model
+          run-id: 48911627312
+          github-token: ${{ github.token }}
+          path: parent
+      - uses: actions/download-artifact@v4
+        with:
+          name: opening-bitcounts-diagnostic
+          run-id: 48931080703
+          github-token: ${{ github.token }}
+          path: candidate
+      - run: |
+          set -euo pipefail
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  parent/v6_5.js' | sha256sum -c -
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const marker=/(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
+          const a=fs.readFileSync('parent/v6_5.js','utf8'),b=fs.readFileSync('candidate/models/v6_5.js','utf8');
+          assert.ok(marker.test(a)&&marker.test(b));assert.equal(a.replace(marker,'KERNEL'),b.replace(marker,'KERNEL'));
+          const m=b.match(/\/\* __WASM_B64_START__ \*\/\s*'([^']+)'/);
+          assert.equal(crypto.createHash('sha256').update(Buffer.from(m[1],'base64')).digest('hex'),'2676b7768fc87ddace6a8d1f4e761d6234cc222c3f5bc7fd6e585b0a5e661ef3');
+          NODE
+          node benchmarks/v6_5_opening_bitcounts_transfer.cjs parent/v6_5.js candidate/models/v6_5.js | tee transfer.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-bitcounts-transfer
+          path: transfer.jsonl
