@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        control: [Preview,CaptureHint]
+        control: [ExposedDefensive,CaptureHint]
         shard: [0,1,2,3]
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
           github-token: ${{ github.token }}
           path: exact-control
       - uses: actions/checkout@v4
-        if: matrix.control == 'Preview'
+        if: matrix.control == 'ExposedDefensive'
         with:
           ref: daaa6d9e872bd09eba3659b5efa62f3e49032325
           path: pinned-preview
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           echo 'dcd743b4c69025b7dee3bc5f6b05bdddfa08d2851a84a28ac130f5445b6be7d8  models/v6_5.js' | sha256sum -c -
-          if [ "$STONEFISH_V65_CONTROL_NAME" = Preview ]; then
+          if [ "$STONEFISH_V65_CONTROL_NAME" = ExposedDefensive ]; then
             export STONEFISH_V65_CONTROL="$PWD/pinned-preview/models/v6_5.js"
             HASH=24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039
           else
@@ -78,7 +78,7 @@ jobs:
           node <<'NODE'
           const fs=require('node:fs'),assert=require('node:assert/strict');
           const {summarize}=require('./benchmarks/v6_5.cjs');
-          for(const name of ['Preview','CaptureHint']){
+          for(const name of ['ExposedDefensive','CaptureHint']){
             const games=fs.readdirSync('results').filter(f=>f.startsWith('duel-'+name+'-')).flatMap(f=>fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse).filter(g=>g.type==='game'));
             assert.equal(games.length,16);assert.equal(new Set(games.map(g=>g.id)).size,16);assert.ok(games.every(g=>!g.truncated));
             console.log(JSON.stringify({name,summary:summarize(games,'default'),repetitions:games.filter(g=>g.termination==='repetition').length}));
