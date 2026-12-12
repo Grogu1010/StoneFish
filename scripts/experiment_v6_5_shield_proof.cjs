@@ -40,7 +40,9 @@ function check(){
  for(const [p,x] of [[-6,'h8'],[-1,'g6'],[1,'h6'],[1,'h5'],[5,'f3'],[6,'g1']])b[sq(x)]=p;
  const m=(a,z)=>sq(a)|(sq(z)<<6);
  assert.ok(shieldRisk(b,-1,sq('h8'),m('g6','h5')));
- assert.ok(!shieldRisk(b,-1,sq('h8'),m('g6','g5')));
+ assert.ok(shieldRisk(b,-1,sq('h8'),m('g6','g5')));
+ const retained=b.slice();retained[sq('g6')]=0;retained[sq('g7')]=-1;
+ assert.ok(!shieldRisk(retained,-1,sq('h8'),m('g7','g6')));
  assert.ok(!shieldRisk(b.map((p,i)=>i===sq('f3')?0:p),-1,sq('h8'),m('g6','h5')));
  const mirrored=Array.from({length:64},(_,i)=>-b[i^56]);
  assert.ok(shieldRisk(mirrored,1,sq('h1'),m('g3','h4')));
