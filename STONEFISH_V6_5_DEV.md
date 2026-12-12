@@ -665,3 +665,18 @@ The [development record](benchmarks/v6_5_cycle_notes.md) covers three 16-game co
 RazorRace checks for opposing passed pawns on their sixth or seventh rank before accepting early exits in roughly level or better positions. It also permits all-rival verification after stable iterations in check or at negative scores. No change to default clocks, fixed-work modes or draw scores. Build from the pinned RazorRescue artifact with scripts/experiment_v6_5_razor_race.cjs INPUT OUTPUT both. Modes race and stable isolate the two changes.
 
 Local alternating cold replays using the RazorRescue replay harness with v6_5_razor_transfer_oracle.json gave 1.116x vs RazorRescue across 42 selected positions. Game 99 loss-drop switched from b5b6 to the reference d2d3. Game 73 middle-lead still chose h5h6. Timing is sensitive to host load. No conversion or natural-game speed gain established. The development screen repeats the primary 16 games. Holdout untouched.
+
+### RookMinorScale on RazorRescue
+
+An independent Stockfish 19 Lite WASM scan (500k nodes per search) evaluated each of the 28 draws at RazorRescue's highest nonforced search score. Only five of those positions had a reference best score of +100 cp or higher. Peak selection can miss earlier and later opportunities. In transfer game 85, a subsequent scan found 92.Kg5 at +217 vs 92.h7 at +11. These are estimates. After 92.h7 Nf8 the engines can reach a pawnless rook and knight against rook ending.
+
+RookMinorScale reduces the tapered evaluation to one eighth before tempo only for a rook and minor piece against a rook without pawns. It forces the full static evaluator in that material class. It never adjudicates a draw. The aim is to keep a last pawn when the alternative trades it for a minor piece with limited winning chances. No RazorRace policy is included.
+
+Reproduction in a disposable checkout with Binaryen 132:
+1. Run the build commands in .github/workflows/v6_5_razor_rescue.yml through the model hash and save the exact model as rescue.js.
+2. Restore models/v6_5.js from HEAD while retaining the patched generator files. Apply node scripts/experiment_v6_5_rook_minor_scale.cjs once. Repeat the final native build, wrapper and counter insertion from the RazorRescue workflow. Expected SHA256 878eeae62d96ad2f0a993d898f1861c0e5d2ceeac83a2f43ae59ff5b6b136563.
+3. Run node benchmarks/v6_5_rook_minor.cjs rescue.js models/v6_5.js to verify evaluation and the recorded legal continuations. Append 0 or 2 to play fresh default continuations against v6.4 at move 92 or 91. Timing can change the line.
+
+Local validation passed 14 material checks, 8 repetition cases and 14 mate/draw-clock cases. Six depth-10 pairs completed in 273.24 ms vs 288.09 ms for v6.4 under concurrent load. This is a fixed-depth diagnostic, not a default-game speed measurement.
+
+Four cold continuations from game 85 against v6.4 were replayed to verify all legal moves and final positions. From move 92, RazorRescue played h6h7 and drew after 105 plies by the fifty-move rule. RookMinorScale played f4g5 and mated in 67 plies. From move 91 both won (91 and 89 plies respectively). This is one targeted conversion from a selected position. No change to the 48-game score or promotion status.
