@@ -29,7 +29,7 @@ q=once(q,"            d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(
                 d.call('criticalQuietPasser',d.get('m')))))),
             d.if_(d.get('criticalPasser'),[d.gset('passerGuardCandidates',d.add(d.gget('passerGuardCandidates'),d.i32(1)))]),`);
 q=once(q,"d.brIfL('qNext', andThen(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),","d.brIfL('qNext', andThen(d.and(d.eqz(d.get('criticalPasser')),d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14))))),");
-q=once(q,"d.brIfL('qNext', andThen(d.and(d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1))),","d.brIfL('qNext', andThen(d.and(d.eqz(d.get('criticalPasser')),d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1)))),");
+q=once(q,"d.brIfL('qNext', andThen(d.and(d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1))),","d.brIfL('qNext', andThen(d.and(d.and(d.eqz(d.get('criticalPasser')),d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1)))),");
 // Never turn the passer protection into a fictitious gives-check flag.
 q=once(q,"d.set('preCheck', d.ifVal(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),","d.set('preCheck', d.ifVal(d.and(d.eqz(d.get('criticalPasser')),d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14))))),");
 q=once(q,"d.if_(d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14))))), [","d.if_(d.and(d.eqz(d.get('criticalPasser')),d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14)))))), [");
