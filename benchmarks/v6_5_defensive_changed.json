@@ -1,0 +1,71 @@
+{
+  "sourceRun": 48907712977,
+  "fixtures": [
+    {
+      "index": 14,
+      "gameId": 44,
+      "outcome": "draw",
+      "kind": "parent",
+      "opening": "d2d4 d7d5 c2c4 e7e6 g1f3 g8f6",
+      "moves": "b1c3 f8b4 c1g5 c7c5 d4c5 b8d7 c4d5 e6d5 a1c1 d7c5 d1d4 b4c3 d4c3 c5e4 g5f6 e4f6 c3a3 c8d7 e2e3 a7a5 f3d4 d8e7 a3e7 e8e7 f1d3 h8c8 e1g1 h7h5 h2h4 a5a4 b2b4 a4a3 f2f3 b7b6 g2g3 g7g6 g1f2 e7f8 d3e2 d7a4 e2b5 a4b5 d4b5 f6e8 f1d1 f8e7 f2e2 c8c1 d1c1 e7d7 c1c3 a8a4 c3a3 a4b4 a3a7 d7e6 a2a4 e8d6 b5d6 e6d6 a7f7 b4a4 f7f6 d6c5 f6g6",
+      "played": "b6b5",
+      "selfScore": -109,
+      "ms": 2653.391749999995
+    },
+    {
+      "index": 14,
+      "gameId": 44,
+      "outcome": "draw",
+      "kind": "candidate",
+      "opening": "d2d4 d7d5 c2c4 e7e6 g1f3 g8f6",
+      "moves": "b1c3 f8b4 c1g5 c7c5 d4c5 b8d7 c4d5 e6d5 a1c1 d7c5 d1d4 b4c3 d4c3 c5e4 g5f6 e4f6 c3a3 c8d7 e2e3 a7a5 f3d4 d8e7 a3e7 e8e7 f1d3 h8c8 e1g1 h7h5 h2h4 a5a4 b2b4 a4a3 f2f3 b7b6 g2g3 g7g6 g1f2 e7f8 d3e2 d7a4 e2b5 a4b5 d4b5 f6e8 f1d1 f8e7 f2e2 c8c1 d1c1 e7d7 c1c3 a8a4 c3a3 a4b4 a3a7 d7e6 a2a4 e8d6 b5d6 e6d6 a7f7 b4a4 f7f6 d6c5 f6g6",
+      "played": "a4a2",
+      "selfScore": -120,
+      "ms": 178.77464400000463
+    },
+    {
+      "index": 20,
+      "gameId": 6,
+      "outcome": "loss",
+      "kind": "parent",
+      "opening": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "moves": "c2c3 g8f6 d2d3 e8g8 e1g1 a7a5 c1g5 h7h6 g5h4 d7d6 d3d4 g7g5 d4c5 g5h4 c5d6 d8d6 d1e2 h4h3 f1d1 d6c5 b1d2 h3g2 g1g2 c5b6 f3h4 g8h8 g2h1 c8h3 d2f1 f8g8 e2f3 c6d8 d1d2 h3g4 f3d3 d8e6 c4e6 g4e6 f1g3 g8g4 h4f3 b6c5 f3e1 e6c4 d3b1 f6e4 g3e4 c4d5 d2d5 a8g8 e4g3 c5d5 f2f3 g4g5 b1d3 d5e6 d3f1 h6h5 e1d3 h5h4 g3e4 g5g2 e4f2 e6d5 f1g2 g8g2 h1g2 f7f6 b2b3 b7b5 a1c1 d5g8 g2f1 g8d5 f1g2 c7c6 c3c4 d5f7 c4b5 c6b5 c1c6 h4h3 g2f1 a5a4 f1e2 a4b3 a2b3 f7b3 c6f6 b5b4 f2e4",
+      "played": "b3g8",
+      "selfScore": -262,
+      "ms": 2650.154106000002
+    },
+    {
+      "index": 20,
+      "gameId": 6,
+      "outcome": "loss",
+      "kind": "candidate",
+      "opening": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "moves": "c2c3 g8f6 d2d3 e8g8 e1g1 a7a5 c1g5 h7h6 g5h4 d7d6 d3d4 g7g5 d4c5 g5h4 c5d6 d8d6 d1e2 h4h3 f1d1 d6c5 b1d2 h3g2 g1g2 c5b6 f3h4 g8h8 g2h1 c8h3 d2f1 f8g8 e2f3 c6d8 d1d2 h3g4 f3d3 d8e6 c4e6 g4e6 f1g3 g8g4 h4f3 b6c5 f3e1 e6c4 d3b1 f6e4 g3e4 c4d5 d2d5 a8g8 e4g3 c5d5 f2f3 g4g5 b1d3 d5e6 d3f1 h6h5 e1d3 h5h4 g3e4 g5g2 e4f2 e6d5 f1g2 g8g2 h1g2 f7f6 b2b3 b7b5 a1c1 d5g8 g2f1 g8d5 f1g2 c7c6 c3c4 d5f7 c4b5 c6b5 c1c6 h4h3 g2f1 a5a4 f1e2 a4b3 a2b3 f7b3 c6f6 b5b4 f2e4",
+      "played": "b3a4",
+      "selfScore": -237,
+      "ms": 2651.556476999991
+    },
+    {
+      "index": 28,
+      "gameId": 81,
+      "outcome": "draw",
+      "kind": "parent",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 d2d4 c7c5 e2e3 f8d6 b1c3 e8g8 f1d3 b8c6 e1g1 b7b6 c1d2 c8a6 c3b5 d6e7 c4d5 e6d5 d1a4 a6b7 a2a3 d8d7 b5c3 a8e8 f1c1 e8c8 a4c2 g7g6 f3e5 c6e5 d4e5 f6g4 d3b5 d7e6 b5f1 g4e5 f1g2 c5c4 c1d1 f8e8 d2e1 e8d8 c3e2 g6g5 e1c3 e7c5 e2d4 c5d4 c3d4 g5g4 a1b1 e5f3 g2f3 g4f3 g1h1 b7c6 b1c1 h7h5",
+      "played": "c2c3",
+      "selfScore": -122,
+      "ms": 3032.8480730000156
+    },
+    {
+      "index": 28,
+      "gameId": 81,
+      "outcome": "draw",
+      "kind": "candidate",
+      "opening": "g1f3 d7d5 g2g3 g8f6",
+      "moves": "c2c4 e7e6 d2d4 c7c5 e2e3 f8d6 b1c3 e8g8 f1d3 b8c6 e1g1 b7b6 c1d2 c8a6 c3b5 d6e7 c4d5 e6d5 d1a4 a6b7 a2a3 d8d7 b5c3 a8e8 f1c1 e8c8 a4c2 g7g6 f3e5 c6e5 d4e5 f6g4 d3b5 d7e6 b5f1 g4e5 f1g2 c5c4 c1d1 f8e8 d2e1 e8d8 c3e2 g6g5 e1c3 e7c5 e2d4 c5d4 c3d4 g5g4 a1b1 e5f3 g2f3 g4f3 g1h1 b7c6 b1c1 h7h5",
+      "played": "d1e1",
+      "selfScore": -164,
+      "ms": 392.1543879999954
+    }
+  ]
+}
