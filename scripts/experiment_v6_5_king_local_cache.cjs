@@ -18,6 +18,6 @@ t=t.slice(0,k)+init+`    d.set('lane', d.i64_and(d.get('forward'),
     d.set('storm',d.i64_and(d.get('storm'),d.get('lane'))),
     d.set('pawns',d.i64_xor(d.get('shield'),d.i64_shl(d.get('storm'),d.i64(1n)))),
     d.set('entry',d.add(d.i32(0x64000),d.shl(d.and(d.i32(1023),
-      d.xor(d.mul(d.get('identity'),d.i32(31)),d.mul(d.xor(d.wrap(d.get('pawns')),d.wrap(d.i64_shru(d.get('pawns'),d.i64(32n)))),d.i32(0x9e3779b1)))),d.i32(5)))),
+      d.xor(d.mul(d.get('identity'),d.i32(31)),d.shru(d.mul(d.xor(d.wrap(d.get('pawns')),d.wrap(d.i64_shru(d.get('pawns'),d.i64(32n)))),d.i32(0x9e3779b1)),d.i32(22)))),d.i32(5)))),
 `+t.slice(stop);
 fs.writeFileSync(p,s.slice(0,a)+t+s.slice(z));console.log('KingLocalCache: exact relevant-file and forward-rank key');
