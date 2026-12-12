@@ -7,7 +7,6 @@ on:
 permissions:
   contents: read
   actions: read
-  actions: read
 jobs:
   games:
     runs-on: ubuntu-24.04
