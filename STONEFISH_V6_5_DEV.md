@@ -703,3 +703,9 @@ Both 16-game default screens finished with no truncations on the same eight deve
 | Evasion | 4/10/2 | 56.25% | 42.5–70.0% | 1062/1537 | 338/1754 | 3185/3190 | 1.446x | 8 |
 
 Neither follow-up improved both observed results on the matched screen. Retain RazorRescue on main. The 80 selected checked positions overstate the whole-game speed benefit. The game 99 continuation with PromotionReview is separate from these matches.
+
+### Independent RazorRescue follow-up screens
+
+- RookMinorScale full natural 16-game development screen [48946546408](https://github.com/Grogu1010/StoneFish/actions/runs/48946546408), committed in 69d9cae7ab3903c4ea6282eadc5c648c40e975dd. Reconstructs exact RazorRescue and exact locally validated scaled candidate, checks both hashes, 14 raw material cases, recorded legal continuations, repetition/mate-clock contracts and fixed-depth diagnostic before games. No new search rules or clock changes. Build underway when submitted.
+- RazorPasserReview, commit b0e6f66f4285a72f64ad408cdfc0d77eb698355c, isolates narrow promotion-race review directly on pinned RazorRescue without WinOnly/Evasion or RazorRace's broad positive-score guard. Opposing advanced passed pawn, completed full depth >=9, and absolute prior score <=100 cp only; uses existing verifyLead search path. Fixed-work modes unaffected. Syntax, repetition/mate-clock contracts, fixed-depth probe and 16 default games configured. No claim of improvement pending results.
+- Earlier RazorScoutHint 48936636646 finished 4W9D3L (53.125%), 1.111x vs v6.4; CompactMinor on QDeltaNear 48936769595 finished 2W11D3L (46.875%), 1.199x. Neither warrants promotion. Main remains exact RazorRescue; final holdout untouched.
