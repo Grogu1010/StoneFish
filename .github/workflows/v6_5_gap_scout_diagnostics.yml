@@ -1,0 +1,39 @@
+name: StoneFish v6.5 GapScout targeted coverage
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_gap_scout_diagnostics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: capture-hint-model
+          run-id: 48911627312
+          github-token: ${{ github.token }}
+          path: exact-parent
+      - uses: actions/download-artifact@v4
+        with:
+          name: gap-scout-model
+          run-id: 48926630009
+          github-token: ${{ github.token }}
+          path: exact-candidate
+      - run: |
+          set -euo pipefail
+          echo '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac  exact-parent/v6_5.js' | sha256sum -c -
+          echo '682ecec714d52c8a2d24b942d2d891420f427f8e4c9ff2c7b6437650d72db754  exact-candidate/v6_5.js' | sha256sum -c -
+          node benchmarks/v6_5_gap_scout_replay.cjs exact-parent/v6_5.js exact-candidate/v6_5.js | tee gap-scout-replay.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gap-scout-coverage
+          path: gap-scout-replay.jsonl
