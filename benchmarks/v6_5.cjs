@@ -12,6 +12,7 @@ const { games: holdoutGames, bookHash: holdoutBookHash } = require('./v6_5_holdo
 
 const root = path.resolve(__dirname, '..');
 const frozenControls = Object.freeze({
+  CaptureHint: '552593975ee5b8dcce0689223f9643e80e7f7f2a23f7cbd3c59eaa2f26e632ac',
   CloseProof: '9c67f1c1439fc077a2325a834e0363e0f4a8d786c8b215aefbfb6150fc6e8fa4',
   StaticContext: 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c',
   PawnGeometry: '816377aecac4b88f71a5bd57a87ae80810602778630016a5a1b518af8d01b30e',
