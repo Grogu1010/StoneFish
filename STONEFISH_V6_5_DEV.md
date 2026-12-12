@@ -693,3 +693,13 @@ Four cold continuations from game 85 against v6.4 were replayed to verify all le
 - DeepRivals on PromotionReview extended deeper checks outside check to stable leaders with score movement of up to 35 cp. Rejected on 32 selected slow positions with 5 extra attempts, zero confirmations, 30 agreements and 0.931x speed.
 
 The last nonforced decisions in all 11 RazorRescue repetition draws were also compared with unrestricted search using benchmarks/v6_5_oracle.cjs and v6_5_last_repetition.json (Stockfish 19 Lite WASM, 500k nodes per search). All eleven reference best scores and all eleven played-move estimates were 0 cp. Finite search cannot establish a theoretical draw. These positions give no evidence that refusing the final repetition would have improved the result. Earlier decisions and loss prevention remain important.
+
+Both 16-game default screens finished with no truncations on the same eight development opening pairs as primary RazorRescue. All times below are milliseconds per move, candidate first. Approximate paired intervals are from the workflow summaries.
+
+| Model | W/D/L | Score | Approx. 95% interval | Mean vs v6.4 | Median vs v6.4 | p95 vs v6.4 | Speed | Repetitions |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| RazorRescue primary | 5/11/0 | 65.625% | 55.6–75.7% | 1008/1465 | 278/1135 | 3185/3195 | 1.454x | 4 |
+| WinOnly | 2/10/4 | 43.75% | 26.5–61.0% | 1114/1498 | 322/1073 | 3182/3191 | 1.344x | 7 |
+| Evasion | 4/10/2 | 56.25% | 42.5–70.0% | 1062/1537 | 338/1754 | 3185/3190 | 1.446x | 8 |
+
+Neither follow-up improved both observed results on the matched screen. Retain RazorRescue on main. The 80 selected checked positions overstate the whole-game speed benefit. The game 99 continuation with PromotionReview is separate from these matches.
