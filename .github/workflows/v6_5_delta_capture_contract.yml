@@ -53,7 +53,14 @@ jobs:
           node benchmarks/v6_5_strict_parity.cjs capture-control.js models/v6_5.js
           node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
           node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
-          node benchmarks/v6_5_pathscan.cjs capture-control.js models/v6_5.js | tee delta-capture-contract.jsonl
+          STONEFISH_DELTA_CONTRACT_ONLY=1 STONEFISH_V64_TT_MIB=4 STONEFISH_V64_EVAL_MIB=2 STONEFISH_V65_EVAL_2WAY=1 node - <<'NODE' | tee delta-capture-contract.jsonl
+          const fs=require('fs');
+          const model=fs.readFileSync('models/v6_5.js','utf8');
+          const m=model.match(/\/\* __WASM_B64_START__ \*\/\s*'([^']+)'/);
+          if(!m)throw Error('Missing candidate kernel');
+          require('./scripts/build_v6_4.cjs').verifyV64Wasm(Buffer.from(m[1],'base64'));
+          NODE
+          grep -q '"type":"delta-generator-contract"' delta-capture-contract.jsonl
       - uses: actions/upload-artifact@v4
         with:
           name: delta-capture-contract-diagnostic
