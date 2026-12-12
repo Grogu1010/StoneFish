@@ -1,0 +1,53 @@
+name: StoneFish v6.5 CompactMinor narrow independent validation
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_compact_minor.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: q-delta-near-model
+          run-id: 48930378823
+          github-token: ${{ github.token }}
+          path: exact-model
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rook-minor-*
+          run-id: 48935817571
+          github-token: ${{ github.token }}
+          path: discovery
+          merge-multiple: true
+      - run: |
+          set -euo pipefail
+          echo 'de4039f3ee9200cab6c7e1f2739ac949e911bdf806b5fe227c83c106b4e96d3f  exact-model/v6_5.js' | sha256sum -c -
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          node benchmarks/v6_5_compact_minor_sample.cjs exact-model/v6_5.js compact | tee compact-minor.jsonl
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const read=p=>fs.readFileSync(p,'utf8').trim().split('\n').map(JSON.parse).filter(r=>r.type==='row');
+          const keys=new Set(fs.readdirSync('discovery').flatMap(p=>read('discovery/'+p)).map(r=>r.group));
+          const all=read('compact-minor.jsonl');assert.equal(all.length,288);
+          const rows=all.filter(r=>!keys.has(r.group));assert.ok(rows.length>=270);
+          const y=r=>r.referenceKind==='mate'?600*Math.sign(r.reference):Math.max(-600,Math.min(600,r.reference));
+          const cap=x=>Math.max(-600,Math.min(600,x));
+          const metric=(group,p)=>{let mae=0,draw=0,drawAbs=0,win=0,lost=0;for(const r of group){const v=cap(Math.trunc(r.raw*p/100));mae+=Math.abs(y(r)-v);if(Math.abs(y(r))<=50){draw++;drawAbs+=Math.abs(v)}if(y(r)>=150&&r.raw>=150){win++;lost+=Number(v<100)}}return {n:group.length,mae:mae/group.length,draw,drawAbs:drawAbs/Math.max(1,draw),win,lost}};
+          const base=metric(rows,100),scaled=metric(rows,45);
+          const gate=scaled.mae<=base.mae*.75&&scaled.drawAbs<=base.drawAbs*.5&&scaled.lost===0&&rows.filter(r=>Math.abs(y(r))>=150).length<=Math.floor(rows.length*.02);
+          console.log(JSON.stringify({type:'summary',n:rows.length,excluded:all.length-rows.length,base,scaled,gate,finiteReference:true}));
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compact-minor-diagnostic
+          path: compact-minor.jsonl
