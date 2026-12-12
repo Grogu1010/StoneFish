@@ -1,0 +1,92 @@
+name: StoneFish v6.5 LockedEndgames natural screen
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_locked_endgames_natural.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: locked-endgames-diagnostic
+          run-id: 48931375100
+          github-token: ${{ github.token }}
+          path: locked-artifact
+      - name: Verify exact screened artifact
+        run: |
+          cp locked-artifact/models/v6_5.js models/v6_5.js
+          echo '6e944c6db901bcda73eeca08bf0b027f345b63baa37035e8762c201c55ce109a  models/v6_5.js' | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: locked-endgames-natural-model
+          path: models/v6_5.js
+  games:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: locked-endgames-natural-model
+          path: models
+      - name: Two default games with reversed colours on development openings
+        env:
+          STONEFISH_WORKERS: '2'
+          STONEFISH_OPENING_SPLIT: development
+        run: |
+          set -euo pipefail
+          IDS=$(node -e 'const {games}=require("./benchmarks/v6_2_zero_100.cjs");const pairs=games.filter((g,i)=>i%2===0&&Math.floor(i/2)%4!==3);const chosen=Array.from({length:8},(_,i)=>pairs[Math.floor((i+0.5)*pairs.length/8)]);console.log(chosen.filter((g,i)=>i%8===Number(process.argv[1])).flatMap(g=>[g.id,g.id+1]).join(" "))' ${{ matrix.pair }})
+          node benchmarks/v6_5.cjs --mode default $IDS | tee pair-${{ matrix.pair }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: locked-endgames-natural-pair-${{ matrix.pair }}
+          path: pair-*.jsonl
+  report:
+    needs: games
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: locked-endgames-natural-pair-*
+          merge-multiple: true
+          path: results
+      - name: Pool games and count repetitions
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs'), assert = require('node:assert/strict');
+          const {summarize} = require('./benchmarks/v6_5.cjs');
+          const games = fs.readdirSync('results').flatMap(f => fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse).filter(r => r.type === 'game'));
+          assert.equal(games.length,16);
+          assert.equal(new Set(games.map(g=>g.id)).size,16);
+          assert.ok(games.every(g=>!g.truncated));
+          const summary = summarize(games,'default');
+          const repetitions = games.filter(g=>g.termination==='repetition').length;
+          const report = JSON.stringify({summary,repetitions},null,2);
+          console.log(report);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '    '+report.replaceAll('\n','\n    ')+'\n');
+          NODE
