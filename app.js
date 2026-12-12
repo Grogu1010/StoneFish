@@ -65,7 +65,7 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
-  if (isDevPage && !models.v65) models.v65 = { name: "Stonefish_v6.5 Dev Testunit", trait: "CycleExit · experimental", subtitle: "Checks alternatives to repetition and accounts for bishops blocking passed pawns.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Compare fresh continuations at two search depths"], getMove: resolveModelMove("getStonefishV65Move") };
+  if (isDevPage && !models.v65) models.v65 = { name: "Stonefish_v6.5 Dev Testunit", trait: "ExposedLead · experimental", subtitle: "Faster repetition detection and stronger verification of exposed winning positions.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Verify exposed leads before early exits"], getMove: resolveModelMove("getStonefishV65Move") };
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
