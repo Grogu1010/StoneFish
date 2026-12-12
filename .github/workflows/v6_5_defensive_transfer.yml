@@ -1,0 +1,111 @@
+name: StoneFish v6.5 ExposedDefensive transfer and frozen controls
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_defensive_transfer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          set -euo pipefail
+          mkdir -p variants
+          git show e72e23da7ab97c8d33c67f538b61f9e36c17af1c:models/v6_5.js > variants/candidate.js
+          git show 79a04dd01d58d441894d3cc95b86c1bf4f4a53f7:models/v6_5.js > variants/ExposedLead.js
+          echo '24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039  variants/candidate.js' | sha256sum -c -
+          echo 'e99d9d46e296e6c703927878df6d6ff22b93ecf1a1695676368f46ceb7685584  variants/ExposedLead.js' | sha256sum -c -
+          npm install --prefix "$RUNNER_TEMP/optimizer" --ignore-scripts --no-audit --no-fund binaryen@132.0.0
+          export WASM_OPT="$RUNNER_TEMP/optimizer/node_modules/.bin/wasm-opt"
+          node scripts/experiment_v6_5_static_context.cjs
+          node scripts/build_v6_5_native.cjs age-2way-close-proof
+          cp models/v6_5.js variants/StaticContext.js
+          echo 'd441059836c6671f49fbe4b95ca037e009318ad46f244af1491ba8593dd4d60c  variants/StaticContext.js' | sha256sum -c -
+          cp variants/candidate.js models/v6_5.js
+          git diff --exit-code -- models/v6_4.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defensive-transfer-variants
+          path: variants
+  games:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [v6.4, ExposedLead, StaticContext]
+        pair: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: defensive-transfer-variants
+          path: variants
+      - name: Natural color-balanced comparison
+        env:
+          STONEFISH_WORKERS: '2'
+          STONEFISH_OPENING_SPLIT: development
+          CONTROL: ${{ matrix.control }}
+          SHARD: ${{ matrix.pair }}
+        run: |
+          set -euo pipefail
+          cp variants/candidate.js models/v6_5.js
+          if [ "$CONTROL" != v6.4 ]; then
+            export STONEFISH_V65_CONTROL="variants/$CONTROL.js"
+            export STONEFISH_V65_CONTROL_NAME="$CONTROL"
+          fi
+          IDS=$(node -e 'const {games}=require("./benchmarks/v6_2_zero_100.cjs");const pairs=games.filter((g,i)=>i%2===0&&Math.floor(i/2)%4!==3);const primary=new Set(Array.from({length:8},(_,i)=>pairs[Math.floor((i+0.5)*pairs.length/8)].id));const rest=pairs.filter(g=>!primary.has(g.id));const count=process.env.CONTROL==="v6.4"?16:8;const chosen=Array.from({length:count},(_,i)=>rest[Math.floor((i+0.5)*rest.length/count)]);console.log(chosen.filter((g,i)=>i%8===Number(process.env.SHARD)).flatMap(g=>[g.id,g.id+1]).join(" "))')
+          node benchmarks/v6_5.cjs --mode default $IDS | tee pair-$SHARD.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defensive-transfer-${{ matrix.control }}-${{ matrix.pair }}
+          path: pair-*.jsonl
+  report:
+    needs: games
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        control: [v6.4, ExposedLead, StaticContext]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: defensive-transfer-${{ matrix.control }}-*
+          merge-multiple: true
+          path: results
+      - name: Pool same-control results
+        env:
+          CONTROL: ${{ matrix.control }}
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const {summarize}=require('./benchmarks/v6_5.cjs');
+          const rows=fs.readdirSync('results').flatMap(f=>fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse));
+          const games=rows.filter(r=>r.type==='game'),suites=rows.filter(r=>r.type==='suite');
+          const n=process.env.CONTROL==='v6.4'?32:16;
+          assert.equal(games.length,n);assert.equal(new Set(games.map(g=>g.id)).size,n);
+          assert.ok(games.every(g=>g.baseline===process.env.CONTROL&&!g.truncated));
+          assert.equal(suites.length,8);assert.ok(suites.every(s=>s.candidateHash==='24a851fea0a314f42500a34e50c63fa8abe0067cb04ff4bcf158da65cedac039'));
+          assert.equal(new Set(suites.map(s=>s.baselineHash)).size,1);
+          const report=JSON.stringify({baseline:process.env.CONTROL,summary:summarize(games,'default'),repetitions:games.filter(g=>g.termination==='repetition').length},null,2);
+          console.log(report);fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'    '+report.replaceAll('\n','\n    ')+'\n');
+          NODE
