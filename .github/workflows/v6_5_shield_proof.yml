@@ -1,0 +1,43 @@
+name: StoneFish v6.5 ShieldProof targeted conversion defense
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_shield_proof.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: probcut-gap-model
+          run-id: 48924974706
+          github-token: ${{ github.token }}
+          path: exact-parent
+      - run: |
+          set -euo pipefail
+          echo 'dcd743b4c69025b7dee3bc5f6b05bdddfa08d2851a84a28ac130f5445b6be7d8  exact-parent/v6_5.js' | sha256sum -c -
+          node scripts/experiment_v6_5_shield_proof.cjs --check
+          node scripts/experiment_v6_5_shield_proof.cjs exact-parent/v6_5.js models/v6_5.js
+          node --test tests/v6_5_cycle_exit.test.js tests/v6_5_pawn_geometry.test.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_shield_proof_replay.cjs exact-parent/v6_5.js models/v6_5.js | tee shield-replay.jsonl
+          sudo apt-get update -q && sudo apt-get install -y stockfish
+          for kind in parent candidate; do
+            node benchmarks/v6_5_oracle.cjs "$PWD/shield-oracle-$kind.json" | tee "shield-oracle-$kind.jsonl"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shield-proof-diagnostics
+          path: |
+            models/v6_5.js
+            shield-*.jsonl
