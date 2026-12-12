@@ -65,7 +65,7 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
-  if (isDevPage && !models.v65) models.v65 = { name: "Stonefish_v6.5 Dev Testunit", trait: "RazorRescue · experimental", subtitle: "Rechecks tactical threats before pruning shallow lines.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Continue searching when a tactical reply challenges the cutoff"], getMove: resolveModelMove("getStonefishV65Move") };
+  if (!models.v65) models.v65 = { name: "Stonefish_v6.5", trait: "RazorRescue · flagship", subtitle: "Rechecks tactical threats before pruning shallow lines.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Continue searching when a tactical reply challenges the cutoff"], getMove: resolveModelMove("getStonefishV65Move") };
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
@@ -122,7 +122,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = isDevPage ? 'v65' : 'v64';
+let selectedModel = 'v65';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -222,7 +222,7 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v64';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v65';
   const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
@@ -697,8 +697,8 @@ models.v62 = {
   getMove: resolveModelMove('getStonefishV62Move')
 };
 
-selectedModel = 'v64';
-modelSelect.value = 'v64';
+selectedModel = 'v65';
+modelSelect.value = 'v65';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1838,7 +1838,7 @@ if (sfClearTestModels) {
 }
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = isDevPage ? 'v65' : 'v64';
+selectedModel = 'v65';
 if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();

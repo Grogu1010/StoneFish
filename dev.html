@@ -30,7 +30,7 @@
 
     <section class="hero">
       <div class="hero-main">
-        <h1>Play <span id="hero-model">Stonefish_v6.5 Dev Testunit</span></h1>
+        <h1>Play <span id="hero-model">Stonefish_v6.5</span></h1>
         <p id="hero-subtitle" class="subtitle">Experimental engines, head-to-head exhibition matches, and parallel round-robin tournaments.</p>
       </div>
       <div class="hero-meta" aria-label="Workbench details">
@@ -109,7 +109,7 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v65" selected>Stonefish_v6.5 Dev Testunit</option>
+                <option value="v65" selected>Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -127,7 +127,7 @@
                 <option value="v1">Stonefish_v1</option>
               </select>
             </div>
-            <p id="bot-trait" class="bot-trait">RazorRescue · experimental</p>
+            <p id="bot-trait" class="bot-trait">RazorRescue · flagship</p>
           </div>
         </div>
 
@@ -137,7 +137,7 @@
             <span id="eval-readout" class="eval-readout" aria-live="polite">Eval 0.0</span>
           </div>
           <p id="status" class="status-text">Your move. You are White.</p>
-          <p id="last-move" class="last-move">Stonefish_v6.5 Dev Testunit is waiting.</p>
+          <p id="last-move" class="last-move">Stonefish_v6.5 is waiting.</p>
         </div>
 
         <div class="game-actions panel-section">
@@ -167,7 +167,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v65" selected>Stonefish_v6.5 Dev Testunit</option>
+                <option value="v65" selected>Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -188,7 +188,7 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
-                <option value="v65">Stonefish_v6.5 Dev Testunit</option>
+                <option value="v65">Stonefish_v6.5</option>
                 <option value="v64" selected>Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62">Stonefish_v6.2</option>
@@ -207,7 +207,7 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.5 Dev Testunit vs Stonefish_v6.4</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.5 vs Stonefish_v6.4</button>
           <p class="helper-text">Pick any two models to watch an automated exhibition match at 3 seconds per move.</p>
         </div>
 
@@ -220,10 +220,10 @@
 
     <section class="dev-notice" aria-label="Development status">
       <div class="dev-notice-copy">
-        <strong>Current Dev Testunit: RazorRescue</strong>
-        <p>RazorRescue checks tactical replies before cutting a line short. It scored 17 wins, 28 draws and 3 losses in 48 development games against v6.4. Home still uses v6.4.</p>
+        <strong>Released baseline: RazorRescue</strong>
+        <p>RazorRescue checks tactical replies before cutting a line short. It scored 17 wins, 28 draws and 3 losses in 48 development games against v6.4. Home now uses this released v6.5.</p>
       </div>
-      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/48897905241">View the development benchmark</a>
+      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/48936428640">View the development benchmark</a>
     </section>
 
     <section class="dev-tournament" aria-labelledby="tournament-title">
@@ -256,7 +256,7 @@
           <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
           <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
           <label><input type="checkbox" name="test-model" value="v63" /> Stonefish_v6.3</label>
-          <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5 Dev Testunit</label>
+          <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5</label>
           <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
         </div>
 
@@ -322,6 +322,6 @@
   <script src="models/v6_3.js"></script>
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
-  <script src="app.js?v=9af1cef8"></script>
+  <script src="app.js?v=release65"></script>
 </body>
 </html>

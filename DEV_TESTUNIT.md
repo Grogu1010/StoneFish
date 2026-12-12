@@ -1,6 +1,6 @@
-# StoneFish v6.5 Dev Testunit
+# StoneFish v6.5 — RazorRescue
 
-**RazorRescue** is the experimental v6.5 model for the Dev tab, browser tournament worker and `v65` API preview. Home uses released v6.4.
+**RazorRescue** is the released v6.5 model and Home default, also available in the Dev tab, browser tournament worker and `v65` API. v6.4 remains available.
 
 RazorRescue checks a tactical search before pruning at depth one. If the result beats alpha, ordinary search continues.
 
