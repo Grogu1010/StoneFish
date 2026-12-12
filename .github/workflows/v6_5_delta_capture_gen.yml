@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build and verify candidate
+      - name: Build and verify candidate with signed promotion mask
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/optimizer" --ignore-scripts --no-audit --no-fund binaryen@132.0.0
