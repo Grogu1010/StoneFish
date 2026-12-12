@@ -1,0 +1,93 @@
+name: StoneFish v6.5 RazorRescue WinOnly development screen
+on:
+  push:
+    branches: ['dev/v6.5']
+    paths: ['.github/workflows/v6_5_win_only.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: razor-rescue-model
+          run-id: 48935255141
+          github-token: ${{ github.token }}
+          path: models
+      - name: Verify exact screened artifact
+        run: |
+          echo '9af1cef84db4b911093eeddbb3f7d894c944d4ad4cfae7e9abab3ea239477e5d  models/v6_5.js' | sha256sum -c -
+          git diff --exit-code -- models/v6_4.js
+          node scripts/experiment_v6_5_win_only.cjs models/v6_5.js models/v6_5.js
+          echo "5df4b223403eb2c07268a600a14cc7920a94e61d7ce009ef118d5250fae0ac90  models/v6_5.js" | sha256sum -c -
+          node benchmarks/v6_5_win_only.cjs models/v6_5.js
+          node benchmarks/v6_5_repetition_contract.cjs models/v6_5.js
+          node benchmarks/v6_5_mate_draw_clock_contract.cjs models/v6_5.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-only-model
+          path: models/v6_5.js
+  games:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        pair: [0,1,2,3,4,5,6,7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-only-model
+          path: models
+      - name: Two default games with reversed colours
+        env:
+          STONEFISH_WORKERS: '2'
+          STONEFISH_OPENING_SPLIT: development
+        run: |
+          set -euo pipefail
+          node benchmarks/v6_5.cjs --mode default --count 16 --shard ${{ matrix.pair }}/8 | tee pair-${{ matrix.pair }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-only-pair-${{ matrix.pair }}
+          path: pair-*.jsonl
+  report:
+    needs: games
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: win-only-pair-*
+          merge-multiple: true
+          path: results
+      - name: Pool games and count repetitions
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs'), assert = require('node:assert/strict');
+          const {summarize} = require('./benchmarks/v6_5.cjs');
+          const games = fs.readdirSync('results').flatMap(f => fs.readFileSync('results/'+f,'utf8').trim().split('\n').map(JSON.parse).filter(r => r.type === 'game'));
+          assert.equal(games.length,16);
+          assert.equal(new Set(games.map(g=>g.id)).size,16);
+          assert.ok(games.every(g=>!g.truncated));
+          const summary = summarize(games,'default');
+          const repetitions = games.filter(g=>g.termination==='repetition').length;
+          const report = JSON.stringify({summary,repetitions},null,2);
+          console.log(report);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, '    '+report.replaceAll('\n','\n    ')+'\n');
+          NODE
