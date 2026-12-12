@@ -46,9 +46,8 @@ function build(input, output) {
         if (shouldReviewCycle({adaptive, explicitDepth: options.depth !== undefined, rootInCheck,
           halfmove: game.halfmove, staticScore, depth: lastFullDepth, completedDepth,
           score: prevScore, mateBound: MATE_BOUND, remaining: searchDeadline - now,
-          hasHistory: cycleReplyTarget(game) || [...game.positionCounts].some(([key,count]) =>
-            count >= 2 && key.charAt(0) !== (game.side === 1 ? 'w' : 'b')),
-          attempted: reserveAttempted})) {
+          hasHistory: true, attempted: reserveAttempted}) &&
+          [...game.positionCounts.values()].some(count => count >= 2)) {
           const moves = Array.from(memI32.subarray(rootMoveBase, rootMoveBase + rootLen));
           const target = cycleReplyTarget(game);
           const classify = (g,m) => classifyCycleFast(g,m,target);
