@@ -65,6 +65,14 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
+  if (typeof globalThis.getStonefishV66Move === 'function' && !models.v66) {
+    models.v66 = {
+      name: 'Stonefish_v6.6', trait: 'ReplyGuard · Dev',
+      subtitle: 'Tests defensive moves against a deeper reply and checks quiet retreats with a fresh search.',
+      logic: ['Check tactical replies', 'Compare a retreat with a fresh alternative', 'Shorten stable searches'],
+      getMove: resolveModelMove('getStonefishV66Move')
+    };
+  }
   if (!models.v65) models.v65 = { name: "Stonefish_v6.5", trait: "RazorRescue · flagship", subtitle: "Rechecks tactical threats before pruning shallow lines.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Continue searching when a tactical reply challenges the cutoff"], getMove: resolveModelMove("getStonefishV65Move") };
   if (!models.v63) {
     models.v63 = {

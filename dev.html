@@ -109,6 +109,7 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
+                <option value="v66">Stonefish_v6.6 · Dev</option>
                 <option value="v65" selected>Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
@@ -167,6 +168,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
+                <option value="v66">Stonefish_v6.6 · Dev</option>
                 <option value="v65" selected>Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
@@ -188,6 +190,7 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
+                <option value="v66">Stonefish_v6.6 · Dev</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64" selected>Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
@@ -220,6 +223,8 @@
 
     <section class="dev-notice" aria-label="Development status">
       <div class="dev-notice-copy">
+        <strong>v6.6 · ReplyGuard candidate</strong>
+        <p>Checks quiet retreats from the opponent’s side and spends less time on lopsided positions. Compare against v6.5 below.</p>
         <strong>Released baseline: RazorRescue</strong>
         <p>RazorRescue checks tactical replies before cutting a line short. It scored 17 wins, 28 draws and 3 losses in 48 development games against v6.4. Home now uses this released v6.5.</p>
       </div>
@@ -256,6 +261,7 @@
           <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
           <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
           <label><input type="checkbox" name="test-model" value="v63" /> Stonefish_v6.3</label>
+          <label><input type="checkbox" name="test-model" value="v66" /> Stonefish_v6.6 · Dev</label>
           <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5</label>
           <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
         </div>
@@ -322,7 +328,8 @@
   <script src="models/v6_3.js"></script>
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
-  <script src="app.js?v=release65"></script>
-  <script src="diagnostics.js?v=selfplay2"></script>
+  <script src="models/v6_6.js?v=reply66"></script>
+  <script src="app.js?v=reply66"></script>
+  <script src="diagnostics.js?v=reply66"></script>
 </body>
 </html>

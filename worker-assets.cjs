@@ -25,6 +25,7 @@ const manifest=Object.freeze({
   "models/v6_3.js",
   "models/v6_4.js",
   "models/v6_5.js",
+  "models/v6_6.js",
   "models/dev/closeproof.js",
   "models/dev/packed-v4.js"
 ]),
