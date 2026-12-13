@@ -67,18 +67,18 @@ const models = {
 function ensureLatestModelsRegistered() {
   if (typeof globalThis.getStonefishV66Move === 'function' && !models.v66) {
     models.v66 = {
-      name: 'Stonefish_v6.6', trait: 'ReplyGuard · Dev',
-      subtitle: 'Tests defensive moves against a deeper reply and checks quiet retreats with a fresh search.',
-      logic: ['Check tactical replies', 'Compare a retreat with a fresh alternative', 'Shorten stable searches'],
+      name: 'Stonefish_v6.6', trait: 'ReplyGuard · flagship',
+      subtitle: 'Uses self-play training to judge piece placement and checks defensive replies before moving.',
+      logic: ['Evaluate piece placement using learned scores', 'Check tactical replies', 'Compare quiet retreats with alternatives'],
       getMove: resolveModelMove('getStonefishV66Move')
     };
   }
-  if (!models.v65) models.v65 = { name: "Stonefish_v6.5", trait: "RazorRescue · flagship", subtitle: "Rechecks tactical threats before pruning shallow lines.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Continue searching when a tactical reply challenges the cutoff"], getMove: resolveModelMove("getStonefishV65Move") };
+  if (!models.v65) models.v65 = { name: "Stonefish_v6.5", trait: "RazorRescue · previous flagship", subtitle: "Rechecks tactical threats before pruning shallow lines.", logic: ["Live WebAssembly search", "Check for threefold repetition and drawing replies", "Continue searching when a tactical reply challenges the cutoff"], getMove: resolveModelMove("getStonefishV65Move") };
   if (!models.v63) {
     models.v63 = {
       name: 'Stonefish_v6.3',
-      trait: 'Previous flagship · ARMX 1.5 Ultra',
-      subtitle: 'The previous flagship Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
+      trait: 'ARMX 1.5 Ultra',
+      subtitle: 'Stonefish engine with adaptive native search, guarded convergence, and exact basic endgames.',
       logic: ['Search with the Stonefish evaluator', 'Verify the leading move as depth increases', 'Solve basic endgames exactly'],
       getMove: resolveModelMove('getStonefishV63Move')
     };
@@ -86,8 +86,8 @@ function ensureLatestModelsRegistered() {
   if (!models.v64) {
     models.v64 = {
       name: 'Stonefish_v6.4',
-      trait: 'Flagship WebAssembly search · ARMX 1.5 Ultra',
-      subtitle: 'Flagship engine with optimized live WebAssembly search, 2-way transposition table, correction history, and ARMX 1.5 Ultra.',
+      trait: 'WebAssembly search · ARMX 1.5 Ultra',
+      subtitle: 'Optimized engine with live WebAssembly search, 2-way transposition table, correction history, and ARMX 1.5 Ultra.',
       logic: ['Search faster with compact WebAssembly and inline 2-way TT', 'Refine evaluation with correction and capture history', 'Control search depth and time with ARMX 1.5 Ultra'],
       getMove: (game, opts) => sfGetV64Move(game, opts)
     };
@@ -130,7 +130,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v65';
+let selectedModel = 'v66';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -230,7 +230,7 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v65';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v66';
   const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
@@ -705,8 +705,8 @@ models.v62 = {
   getMove: resolveModelMove('getStonefishV62Move')
 };
 
-selectedModel = 'v65';
-modelSelect.value = 'v65';
+selectedModel = 'v66';
+modelSelect.value = 'v66';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1834,7 +1834,7 @@ if (sfSelectFlagships) {
   sfSelectFlagships.addEventListener('click', () => {
     if (testing) return;
     document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => {
-      box.checked = ['v63', 'v64', 'v65'].includes(box.value);
+      box.checked = ['v63', 'v64', 'v65', 'v66'].includes(box.value);
     });
   });
 }
@@ -1846,7 +1846,7 @@ if (sfClearTestModels) {
 }
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v65';
+selectedModel = 'v66';
 if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();

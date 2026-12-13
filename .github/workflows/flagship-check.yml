@@ -1,0 +1,57 @@
+name: Check flagship release
+on:
+  push:
+    branches: [release/v66-38cc229c]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: test "$(git hash-object models/v6_6.js)" = 38cc229c90dc0b6654e89097752e968a430e953a
+      - run: npm install --prefix "$RUNNER_TEMP/flagship" playwright-core@1.51.1
+      - name: Check Home, Dev, browser and Node
+        run: |
+          python3 -m http.server 8391 --bind 127.0.0.1 &
+          NODE_PATH="$RUNNER_TEMP/flagship/node_modules" node <<'JS'
+          const assert=require('node:assert/strict');
+          const api=require('./stonefish-node.cjs');
+          const {chromium}=require('playwright-core');
+          (async()=>{
+            for(const id of [undefined,'v65','v66']){
+              const reply=api.getMove(id,api.createGame());
+              assert.equal(reply.model,id||'v66');
+              assert.ok(reply.move.uci);
+              console.log('Node',reply.model,reply.move.uci);
+            }
+            const browser=await chromium.launch({channel:'chrome'});
+            try {
+              for(const file of ['index.html','dev.html']){
+                const page=await browser.newPage();
+                page.on('pageerror',e=>console.log(e.message));
+                await page.goto('http://127.0.0.1:8391/'+file);
+                assert.equal(await page.inputValue('#model-select'),'v66');
+                assert.equal(await page.inputValue('#watch-white'),'v66');
+                assert.equal(await page.textContent('#hero-model'),'Stonefish_v6.6');
+                for(const v of ['v65','v66']){
+                  await page.selectOption('#model-select',v);
+                  assert.equal(await page.textContent('#hero-model'),'Stonefish_v6.'+v[2]);
+                }
+                console.log(file,'passed');
+                await page.close();
+              }
+              const page=await browser.newPage();
+              await page.goto('http://127.0.0.1:8391/StonefishChess.js');
+              await page.addScriptTag({url:'http://127.0.0.1:8391/stonefish-api.js'});
+              const result=await page.evaluate(async()=>StonefishAPI.getMove(undefined,[]));
+              assert.equal(result.model,'v66');
+              assert.ok(result.move.uci);
+              console.log('Browser',result.model,result.move.uci);
+            } finally { await browser.close() }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - run: node --test tests/v6_6.test.cjs

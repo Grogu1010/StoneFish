@@ -2,7 +2,7 @@
 
 Open the site's Dev page, scroll below Round-Robin Tournament, and find **Self-play & Match Diagnostics**. The default is v6.6 vs v6.5, 100 games, one worker, varied opening indices 0–49 with colours reversed in each pair. Try 1 game first to confirm the browser can load the worker and produce a report.
 
-- Choose experimental v6.6, v6.5 or v6.4 independently for each side. Identical models get distinct seeded opening indices; different models alternate colors on paired opening indices (an odd final game is unpaired).
+- Choose v6.6, v6.5 or v6.4 independently for each side. Identical models get distinct seeded opening indices; different models alternate colors on paired opening indices (an odd final game is unpaired).
 - Natural search settings are used for play. No match clock or externally imposed equal time. Each side owns its own engine instance, reset between games.
 - The opening generator is the same as the tournament; the 10 opening plies are recorded but excluded from timing/evaluation-loss calculations. Standard starts are available, but deterministic games may repeat. Distinct openings and move sequences are reported.
 - A third isolated v6.5 reviewer replays the game with full repetition history and uses the same requested fixed node budget on each nonterminal position. This review is performed after timed gameplay. Its estimates are not ground truth. Comparing successive positions can expose possible mistakes, but search noise, contempt, forced moves and mate scores can affect the result. A stronger independent reviewer would improve validation.
@@ -11,7 +11,11 @@ Open the site's Dev page, scroll below Round-Robin Tournament, and find **Self-p
 
 For engine improvement, send the full .txt and .json reports. Prefer the same opening indices and hardware/browser settings when comparing versions. Keep the tab active and avoid concurrent benchmarks. The timing results measure the machine running the browser, not an abstract engine speed.
 
-## v6.6 ReplyGuard development notes
+## v6.6 flagship
+
+The [released build](https://github.com/Grogu1010/StoneFish/actions/runs/49071976050) scored 55 wins, 22 draws and 23 losses against v6.5. Its average was 852.9 ms per move against 1,283.0 ms on the same runners. Its learned evaluation can still choose 30.Nc3 in the Game 3 regression below. The retreat correction is a separate development build.
+
+## Earlier ReplyGuard development notes
 
 The December 13 self-play sample contained 55 completed games and 8,375 timed moves. In 22 of the 40 decisive games the losing engine's first timed evaluation was already at least 200 cp behind. The opening generator can produce large disadvantages. Compare both colours of each opening before drawing conclusions about strength.
 

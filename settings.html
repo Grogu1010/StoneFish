@@ -239,7 +239,7 @@
           <div class="code-block-wrap">
             <pre><code>await StonefishAPI.ready;
 const game = await StonefishAPI.createGame(['e2e4', 'e7e5', 'g1f3']);
-const reply = await StonefishAPI.playBestMove('v64', game);
+const reply = await StonefishAPI.playBestMove('v66', game);
 console.log(reply.move.uci);</code></pre>
             <button class="copy-code-btn" type="button">Copy</button>
           </div>
@@ -267,7 +267,7 @@ console.log(reply.move.uci);</code></pre>
 
           <div class="api-reference">
             <p><code>StonefishAPI.ready</code> — Resolves once all supported engine dependencies finish loading.</p>
-            <p><code>StonefishAPI.listModels()</code> — Returns supported model IDs and display names (including opt-in <code>v65</code> preview).</p>
+            <p><code>StonefishAPI.listModels()</code> — Returns supported model IDs and display names (default <code>v66</code>).</p>
             <p><code>StonefishAPI.createGame(input?)</code> — Creates a game from start position, FEN, UCI array, or <code>{ fen, moves }</code>.</p>
             <p><code>StonefishAPI.getMove(modelId, state?)</code> — Calculates a move without mutating the game state.</p>
             <p><code>StonefishAPI.playMove(game, move)</code> — Applies a legal UCI string or <code>{ from, to, promotion }</code> object.</p>
@@ -296,7 +296,8 @@ console.log(reply.move.uci);</code></pre>
             <span><code>v62zero</code> Stonefish_v6.2 Zero</span>
             <span><code>v63</code> Stonefish_v6.3</span>
             <span><code>v64</code> Stonefish_v6.4</span>
-            <span><code>v65</code> Dev Testunit</span>
+            <span><code>v65</code> Stonefish_v6.5</span>
+            <span><code>v66</code> Stonefish_v6.6 · flagship</span>
           </div>
         </div>
       </details>
