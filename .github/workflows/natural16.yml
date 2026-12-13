@@ -1,0 +1,19 @@
+name: Parallel diagnostics in Chrome
+on:
+  push:
+    branches: [test/v66-natural16]
+permissions:
+  contents: read
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix "$RUNNER_TEMP/diag" playwright-core@1.51.1
+      - run: |
+          python3 -m http.server 8391 --bind 127.0.0.1 &
+          NODE_PATH="$RUNNER_TEMP/diag/node_modules" node tests/parallel-diagnostics.cjs
