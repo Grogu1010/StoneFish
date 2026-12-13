@@ -9,6 +9,13 @@ edit('function createEngineInstance(customWasmB64) {','function createEngineInst
 edit('if (sharedStaticSnapshot) {','if (sharedStaticSnapshot && !priorOnly) {');
 edit('if (!customWasmB64) {','if (!customWasmB64 && !priorOnly) {');
 edit('for(let t=1;t<=6;t++) for(let sq=0;sq<64;sq++){','if (!priorOnly) for(let t=1;t<=6;t++) for(let sq=0;sq<64;sq++){');
+// Restore the released v6.5 evaluation as the independent judge.
+edit('[0, 0, 12, 26, 55, 102, 180, 0]', 'priorOnly ? [0, 0, 16, 34, 68, 125, 215, 0] : [0, 0, 12, 26, 55, 102, 180, 0]');
+edit('r * r * 2 + fCenter', 'r * r * (priorOnly ? 5 : 2) + fCenter');
+edit('nMg -= 23', 'nMg -= (priorOnly ? 16 : 23)');
+edit('bMg -= 22', 'bMg -= (priorOnly ? 16 : 22)');
+edit('cScore * 13', 'cScore * (priorOnly ? 10 : 13)');
+edit('kingAtkScale: 115', 'kingAtkScale: priorOnly ? 100 : 115');
 edit('let replyEngine;', 'let replyEngine, priorReviewer;');
 edit('const challenge = move => {','const challenge = (move, priorOnly=false) => {');
 edit('replyEngine ||= createEngineInstance();','const reviewer = priorOnly ? (priorReviewer ||= createEngineInstance(undefined,true)) : (replyEngine ||= createEngineInstance());');
