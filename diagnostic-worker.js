@@ -1,6 +1,6 @@
 /* Diagnostic matches use the same opening generator and chess implementation
    as the existing tournament. Do not change the tournament protocol. */
-importScripts('./test-worker.js?v=38cc229c');
+importScripts('./test-worker.js?v=natural16');
 
 const engines = {};
 function engineFor(slot, key) {
@@ -38,22 +38,11 @@ function playLegal(game, move) {
 function scoreWhite(search, side) {
   return Number.isFinite(search?.score) ? Math.round(search.score * side) : null;
 }
-function reviewPosition(game, reviewer, nodes) {
-  const end = terminal(game);
-  if (end) return { score: end.result === '1/2-1/2' ? 0 : null, terminal: end.result, best: null };
-  const fen = game.fen(), side = game.side;
-  const best = reviewer.move(game, {nodes});
-  const search = reviewer.search();
-  if (game.fen() !== fen || game.side !== side) throw new Error('Reviewer changed the position');
-  return {score: scoreWhite(search, side), best: best ? uci(best) : null,
-    depth: search?.depth ?? null, nodes: search?.nodes ?? null};
-}
 function phase(ply) { return ply <= 20 ? 'early' : ply <= 60 ? 'middle' : 'late'; }
 async function diagnose(data) {
-  const {jobId, whiteModelKey, blackModelKey, openingIndex, varied, maxPlies, reviewNodes} = data;
+  const {jobId, whiteModelKey, blackModelKey, openingIndex, varied, maxPlies} = data;
   const white = engineFor('white', whiteModelKey), black = engineFor('black', blackModelKey);
-  const reviewer = engineFor('reviewer', 'v65');
-  white.reset(); black.reset(); reviewer.reset();
+  white.reset(); black.reset();
   const game = new Chess();
   if (varied) applyVariedOpening(game, openingIndex);
   const opening = game.historyStack.map(state => moveRecord(game, state.move));
@@ -82,32 +71,33 @@ async function diagnose(data) {
     }
   } finally { Math.random = oldRandom; }
   end = end || terminal(game) || {result: '*', reason: 'ply cap (unfinished)'};
-  // Replay all moves with their real repetition history. Review separately
-  // from timed play, using a third engine instance and the same node budget.
-  const replay = new Chess();
-  for (const m of opening) playLegal(replay, m);
-  replay.armxObservationStartPly = opening.length;
-  if (replay.fen() !== startFen) throw new Error('Opening replay mismatch');
-  let previous = moves.length ? reviewPosition(replay, reviewer, reviewNodes) : null;
+  // Reuse actual searches. Each score is from White's perspective.
+  const estimates = moves.map(m => ({
+    model: m.model, score: m.playerWhiteScore, depth: m.search?.depth ?? null,
+    nodes: m.search?.nodes ?? null, forced: m.legalMoves === 1
+  }));
+  estimates.push({
+    score: end.result === '1/2-1/2' ? 0 : null,
+    terminal: end.result === '*' ? null : end.result
+  });
   for (let i = 0; i < moves.length; i++) {
-    const record = moves[i];
-    if (replay.fen() !== record.fen) throw new Error('Replay mismatch at ply ' + record.ply);
-    playLegal(replay, {from:record.move.slice(0,2),to:record.move.slice(2,4),promotion:record.move[4]});
-    if (replay.fen() !== record.afterFen) throw new Error('Post-move replay mismatch');
-    const next = reviewPosition(replay, reviewer, reviewNodes);
-    record.reviewBefore = previous;
-    record.reviewAfter = next;
-    const sign = record.color === 'w' ? 1 : -1;
-    // Mate scores are not ordinary centipawns. Keep raw scores and flag
-    // mate transitions separately rather than reporting misleading CP losses.
-    const a = previous.score, b = next.score;
-    record.loss = Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) < 29000 && Math.abs(b) < 29000
-      ? sign * (a - b) : null;
-    previous = next;
-    self.postMessage({jobId, progress: {stage:'reviewing', ply:i+1, total:moves.length}});
+    const m = moves[i], sign = m.color === 'w' ? 1 : -1;
+    const before = estimates[i], after = estimates[i+1];
+    m.reviewBefore = before;
+    m.reviewAfter = after;
+    // Forced replies can return only a static score. Do not rank these
+    // swings as mistakes. Never turn a mate or an unfinished game into cp.
+    function change(next) {
+      if (!next || before.forced || next.forced || !Number.isFinite(before.score)
+          || !Number.isFinite(next.score) || Math.abs(before.score) >= 29000
+          || Math.abs(next.score) >= 29000) return null;
+      return sign * (before.score - next.score);
+    }
+    m.loss = change(after);
+    m.nextTurnLoss = i+2 < moves.length ? change(estimates[i+2]) : null;
   }
   return {jobId, white: whiteModelKey, black: blackModelKey, openingIndex, startFen,
-    opening: opening.map(uci), moves, ...end, finalFen: game.fen(), reviewNodes};
+    opening: opening.map(uci), moves, ...end, finalFen: game.fen(), scoreSource:'live-players'};
 }
 self.onmessage = async event => {
   const data = event.data;
