@@ -1,14 +1,22 @@
-name: Independent review of self-play decisions
+name: Positional trial - 100 games against v6.5
 on:
   push:
     branches: ['bench/v66-pawn-races']
-    paths: ['.github/workflows/replyguard100.yml','benchmarks/decisions.*','benchmarks/variants.cjs']
+    paths: ['.github/workflows/replyguard100.yml','benchmarks/replyguard100.cjs']
 permissions:
   contents: read
 jobs:
-  review:
+  regression:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/v6_6.test.cjs
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -18,5 +26,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
-      - run: node benchmarks/decisions.cjs ${{ matrix.shard }}
+      - run: node benchmarks/replyguard100.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+          retention-days: 14
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/replyguard100.cjs report

@@ -1,4 +1,4 @@
-// EXPERIMENTAL Stonefish v6.6 ReplyGuard: standalone 220-page WebAssembly engine with 2-way TT,
+// EXPERIMENTAL Stonefish v6.6 ReplyGuard positional trial: standalone 220-page WebAssembly engine with 2-way TT,
 // static-eval correction history, singular extensions, capture/2-ply continuation history,
 // and adaptive ARMX 1.5 Ultra root control.
 (function initStonefishV66(scope) {
@@ -208,7 +208,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       writeI32(M_SEE_VAL, [0, 100, 320, 335, 505, 975, 20000]);
       writeI32(M_PHASE_INC, [0, 0, 1, 1, 2, 4, 0]);
       writeI32(M_PASSED_MG, [0, 0, 10, 18, 36, 68, 115, 0]);
-      writeI32(M_PASSED_EG, [0, 0, 16, 34, 68, 125, 215, 0]);
+      writeI32(M_PASSED_EG, [0, 0, 12, 26, 55, 102, 180, 0]);
       writeI32(M_KNIGHT_DF, KNIGHT_DF);
       writeI32(M_KNIGHT_DR, KNIGHT_DR);
       writeI32(M_ALL_DF, ALL_DF);
@@ -331,10 +331,10 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         if (r === 1 && (f === 3 || f === 4)) pMg -= 14;
         if (r >= 3 && (f === 0 || f === 7)) pMg -= 8;
         memI32[mgBase + 64 + sq] = pMg;
-        memI32[egBase + 64 + sq] = r * r * 5 + fCenter;
+        memI32[egBase + 64 + sq] = r * r * 2 + fCenter;
 
         let nMg = Math.round(center * 4);
-        if (r === 0) nMg -= 16;
+        if (r === 0) nMg -= 23;
         if (f === 0 || f === 7) nMg -= 16;
         if (r === 1 && (f === 3 || f === 4)) nMg -= 12;
         if (r >= 2 && r <= 5 && f >= 2 && f <= 5) nMg += 12;
@@ -343,7 +343,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         memI32[egBase + 2 * 64 + sq] = Math.round(cScore * 6) - (f === 0 || f === 7 ? 10 : 0);
 
         let bMg = Math.round(center * 4) + r * 2;
-        if (r === 0) bMg -= 16;
+        if (r === 0) bMg -= 22;
         if ((f === 1 || f === 6) && r === 1) bMg += 12;
         if ((f === 2 || f === 5) && r === 3) bMg += 12;
         if ((f === 1 || f === 6) && r === 4) bMg += 10;
@@ -368,7 +368,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         else if (r === 0 && f === 7) kMg += 24;
         else if (r === 0 && (f === 3 || f === 5)) kMg -= 12;
         memI32[mgBase + 6 * 64 + sq] = kMg;
-        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * 10);
+        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * 13);
       }
 
       for (let s1 = 0; s1 < 64; s1 += 1) {
@@ -442,7 +442,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
     const rootMoveBase = M_ROOT_MOVE_BUF >>> 2;
     let estNodesPerMs = 550;
 
-    function loadFromGame(game, forceEvalCache, { kingAtkScale = 100, reduceRootMoves = true, rankRoot = 2, protectedRoots = 5, skipHistory = false } = {}) {
+    function loadFromGame(game, forceEvalCache, { kingAtkScale = 115, reduceRootMoves = true, rankRoot = 2, protectedRoots = 5, skipHistory = false } = {}) {
       memI8.set(game.boardState, M_BOARD);
       memI32[paramsBase + 0] = game.side;
       memI32[paramsBase + 1] = game.castling;
@@ -569,7 +569,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const evalHitsBefore = W.getEvalHits();
       const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
-      loadFromGame(game, 1, { kingAtkScale: 100, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
+      loadFromGame(game, 1, { kingAtkScale: 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
       const staticScore = W.evaluate();
       const phasePacked = W.getPhaseInfo();
       const phase = phasePacked & 255;
