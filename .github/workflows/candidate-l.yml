@@ -7,9 +7,33 @@ permissions:
   contents: read
   actions: read
 jobs:
-  fit:
+  missing:
     runs-on: ubuntu-latest
-    timeout-minutes: 24
+    timeout-minutes: 16
+    outputs:
+      slots: ${{ steps.check.outputs.slots }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=repos/$GITHUB_REPOSITORY/actions/runs/49174332437
+          for i in {1..60}; do
+            state=$(gh api "$url" --jq .status)
+            if [[ "$state" == completed ]]; then break; fi
+            sleep 12
+          done
+          test "$state" = completed
+          slots=$(gh api "$url/artifacts?per_page=100" | jq -c '[range(0;16)] - [.artifacts[].name | select(startswith("screen-")) | split("-")[1] | tonumber]')
+          echo "slots=$slots" >> "$GITHUB_OUTPUT"
+  screen:
+    needs: missing
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: ${{ fromJSON(needs.missing.outputs.slots) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,32 +42,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49170588750
-          name: fitted
-      - run: node benchmarks/buildL.cjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fitted
-          path: |
-            casesH.json
-            reserve.js
-            counter.js
-            sprint.js
-  screen:
-    needs: fit
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@v4
-        with:
+          run-id: 49174332437
           name: fitted
       - uses: actions/download-artifact@v4
         with:
@@ -64,7 +63,10 @@ jobs:
           run-id: 49173313120
           name: games-13
           path: sprint-games
-      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y stockfish
       - run: node benchmarks/screenL.cjs ${{ matrix.slot }}
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +83,15 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 49174332437
           name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49174332437
+          pattern: screen-*
+          merge-multiple: true
       - id: choose
         run: node benchmarks/selectL.cjs
       - uses: actions/upload-artifact@v4
