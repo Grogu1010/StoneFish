@@ -1,0 +1,43 @@
+name: Probe - exploratory natural match on fresh paired openings
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['models/dev/v6_7_n_probe.js','.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git hash-object models/dev/v6_7_n_probe.js)" = "6e10ec5883c172b862106e4df707a1e6fca7d3c2"
+          cp models/dev/v6_7_n_probe.js v6_7.js
+      - run: node benchmarks/matchN.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchN.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
