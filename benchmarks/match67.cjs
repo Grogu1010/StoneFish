@@ -29,7 +29,7 @@ function report(){
   else losses++;
   for(const m of g.moves)times[m.model].push(m.ms);
  }
- const lines=['## v6.7 against v6.6',wins+' wins, '+draws+' draws, '+losses+' losses, '+unfinished+' unfinished from v6.6’s perspective.',''];
+ const lines=['## v6.7 against v6.6',wins+' wins, '+draws+' draws, '+losses+' losses, '+unfinished+' unfinished from v6.7’s perspective.',''];
  for(const [key,t] of Object.entries(times)){
   t.sort((a,b)=>a-b);
   lines.push('- '+key+' over '+t.length+' moves averaged '+(t.reduce((a,b)=>a+b,0)/t.length).toFixed(1)+' ms, median '+t[Math.floor(t.length/2)]+' ms, 95th percentile '+t[Math.floor(t.length*.95)]+' ms.');
