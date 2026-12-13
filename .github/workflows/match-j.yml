@@ -1,0 +1,60 @@
+name: J - paired natural-speed match against v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/matchJ.cjs','.github/workflows/match-j.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Keep at most 16 games active across the two tournaments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..80}; do
+            state=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/49170588750 --jq .status)
+            if [[ "$state" == completed ]]; then exit 0; fi
+            sleep 15
+          done
+          exit 1
+  games:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          cp models/dev/v6_7_j_sprint.js v6_7.js
+          test "$(git hash-object v6_7.js)" = "db2b1738c446efe27db222404dc1915dc42a5910"
+      - run: node benchmarks/matchJ.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchJ.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
