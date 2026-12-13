@@ -1,0 +1,40 @@
+name: v6.6 self-play for v6.7
+on:
+  push:
+    branches: [bench/v67-selfplay-250]
+    paths: ['.github/workflows/selfplay250.yml','benchmarks/selfplay250.cjs']
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node benchmarks/selfplay250.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.slot }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/selfplay250.cjs report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v66-selfplay-100
+          path: selfplay-v66.json
