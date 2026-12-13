@@ -1,0 +1,31 @@
+name: Review missed chances in 13 opening pairs
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/audit-a.cjs','.github/workflows/audit-a.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [1,19,23,31,37,43,47,53,65,73,77,91,93]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49089529900
+          pattern: games-*
+          merge-multiple: true
+          path: data
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/audit-a.cjs ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audit-${{ matrix.first }}
+          path: audit-*.json
