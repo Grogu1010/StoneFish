@@ -1,4 +1,4 @@
-name: Verify queen count and pawn races
+name: Check offered queen exchanges
 on:
   push:
     branches: ['bench/v66-pawn-races']

@@ -757,11 +757,21 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         // A quiet reversal can look safe if the previous search expects
         // perpetual play. Find the best non-reversing alternative, then
         // let a fresh opponent search challenge both moves independently.
-        if (natural && rootGuard && prior && enemyQueen && !rootInCheck && game.halfmove >= 2
+        const retreat = prior && game.halfmove >= 2 && (bestMove & 63) === prior.to
+          && ((bestMove >>> 6) & 63) === prior.from && !game.boardState[prior.from];
+        const tradeOffer = () => {
+          if (!queensAndPawns || material.queens !== 2 ||
+              game.boardState[bestMove & 63] !== 5 * game.side) return false;
+          const raw = matchRawMove(game.fastMoves(),bestMove);
+          game.fastApply(raw);
+          try {
+            return game.fastMoves().some(r => r.to === raw.to && Math.abs(game.boardState[r.from]) === 5);
+          } finally { game.fastUndo(); }
+        };
+        if (natural && rootGuard && enemyQueen && !rootInCheck
           && lastFullDepth === 14 && completedDepth === 14 && completedRootRun >= 2
           && Math.abs(prevScore) <= 120 && memI32[rootMoveBase] === bestMove
-          && (bestMove & 63) === prior.to && ((bestMove >>> 6) & 63) === prior.from
-          && !game.boardState[prior.from] && curNodes + 2800000 < hardNodeLimit) {
+          && curNodes + 2800000 < hardNodeLimit && (retreat || tradeOffer())) {
           const limit = curNodes + 700000;
           let alt = 0, value = -INF;
           for (let i = 1; i < rootLen && W.getNodeCount() < limit; i++) {
@@ -786,7 +796,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
             const original = challenge(bestMove);
             if (original !== null && original <= prevScore - 45) {
               const alternative = challenge(alt);
-              reversal = {original, alternative};
+              reversal = {original, alternative, reason: retreat ? "retreat" : "queen trade"};
               if (alternative !== null && alternative >= original + 30 && alternative >= value - 45) {
                 bestMove = alt;
                 prevScore = alternative;
