@@ -1,39 +1,16 @@
 name: L - promotion threats and search recovery
 on:
+  workflow_dispatch:
   push:
     branches: [bench/v67-live]
-    paths: ['benchmarks/buildL.cjs','benchmarks/screenL.cjs','benchmarks/selectL.cjs','.github/workflows/candidate-l.yml']
+    paths: ['benchmarks/buildL.cjs','benchmarks/screenL.cjs','benchmarks/selectL.cjs']
 permissions:
   contents: read
   actions: read
 jobs:
-  missing:
+  fit:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
-    outputs:
-      slots: ${{ steps.check.outputs.slots }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          url=repos/$GITHUB_REPOSITORY/actions/runs/49174332437
-          for i in {1..60}; do
-            state=$(gh api "$url" --jq .status)
-            if [[ "$state" == completed ]]; then break; fi
-            sleep 12
-          done
-          test "$state" = completed
-          slots=$(gh api "$url/artifacts?per_page=100" | jq -c '[range(0;16)] - [.artifacts[].name | select(startswith("screen-")) | split("-")[1] | tonumber]')
-          echo "slots=$slots" >> "$GITHUB_OUTPUT"
-  screen:
-    needs: missing
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        slot: ${{ fromJSON(needs.missing.outputs.slots) }}
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,7 +19,32 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49174332437
+          run-id: 49170588750
+          name: fitted
+      - run: node benchmarks/buildL.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            casesH.json
+            reserve.js
+            counter.js
+            sprint.js
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
           name: fitted
       - uses: actions/download-artifact@v4
         with:
@@ -83,15 +85,7 @@ jobs:
           merge-multiple: true
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 49174332437
           name: fitted
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 49174332437
-          pattern: screen-*
-          merge-multiple: true
       - id: choose
         run: node benchmarks/selectL.cjs
       - uses: actions/upload-artifact@v4
