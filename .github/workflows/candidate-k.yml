@@ -1,0 +1,82 @@
+name: K - protect close and volatile middle games
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildK.cjs','benchmarks/screenK.cjs','benchmarks/selectK.cjs','.github/workflows/candidate-k.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170588750
+          name: fitted
+      - run: node benchmarks/buildK.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            casesH.json
+            steady.js
+            focus.js
+            drive.js
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166664314
+          pattern: games-*
+          merge-multiple: true
+          path: latest
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/screenK.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: screen-*.json
+  select:
+    needs: screen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/selectK.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-k
+          path: |
+            comparison.json
+            steady.js
+            focus.js
+            drive.js
