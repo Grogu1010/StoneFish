@@ -1,11 +1,20 @@
-name: ReplyGuard 100 games
+name: Pawn races - 100 fresh games
 on:
   push:
-    branches: ['bench/v66-replyguard-100']
+    branches: ['bench/v66-pawn-races']
     paths: ['.github/workflows/replyguard100.yml','benchmarks/replyguard100.cjs']
 permissions:
   contents: read
 jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/v6_6.test.cjs
+      - run: node benchmarks/replyguard100.cjs review
   games:
     runs-on: ubuntu-latest
     timeout-minutes: 180

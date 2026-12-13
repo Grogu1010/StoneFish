@@ -622,8 +622,21 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         : 1;
       // Preserve the full tactical allowance. Reduce the long tail when
       // material is lopsided or queens have left the board.
+      // Trading the last heavy pieces can leave a pawn race beyond the
+      // current horizon. Also watch pawns with a clear path to promotion.
+      const queensAndPawns = material.queens > 0 && material.phase === 4 * material.queens;
+      const advancedPawn = material.endgame && game.boardState.some((piece, sq) => {
+        if (Math.abs(piece) !== 1) return false;
+        const rank = piece > 0 ? sq >> 3 : 7 - (sq >> 3);
+        if (rank < 5) return false;
+        for (let i = sq + 8 * piece; i >= 0 && i < 64; i += 8 * piece) {
+          if (game.boardState[i]) return false;
+        }
+        return true;
+      });
+      const race = natural && (queensAndPawns || advancedPawn) && Math.abs(staticScore) < 450;
       const largeEdge = Math.abs(staticScore) >= 500 && !rootInCheck;
-      const fullMaxTimeMs = baseTimeMs * (!natural ? 1 : largeEdge ? 0.51 :
+      const fullMaxTimeMs = baseTimeMs * (!natural || race ? 1 : largeEdge ? 0.51 :
         material.queens === 0 ? 0.70 : exposed || rootInCheck ? 1 : 0.87);
       let maxTimeMs = fullMaxTimeMs * fastFraction;
       const softNodeLimit = nodeLimit ?? 9000000;
@@ -703,7 +716,8 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
 
         // Selective root reduction only once root PV has stabilized.
         const danger = natural && enemyQueen && prevScore > -400 && prevScore < 100;
-        const verifyLead = (exposed && prevScore >= 150) || replyFailures > 0
+        const verifyLead = (race && Math.abs(prevScore) < 250 && lastFullDepth < 22)
+          || (exposed && prevScore >= 150) || replyFailures > 0
           || (danger && exposed && lastFullDepth < 18);
         const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
@@ -1124,7 +1138,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const search = {
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
-        convergenceExit, reversal, extraNodes, replyChecks, replyFailures, forecastExit,
+        convergenceExit, race, reversal, extraNodes, replyChecks, replyFailures, forecastExit,
         reducedRootDepth,
         verifiedLeaderDepth,
         verifiedRivals,
