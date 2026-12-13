@@ -1,0 +1,33 @@
+name: Measure the value of additional search depth
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/depth-d.yml','benchmarks/instrumentD.cjs','benchmarks/traceD.cjs']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49086000173
+          name: games-${{ matrix.slot }}
+          path: data
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/traceD.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trace-${{ matrix.slot }}
+          path: trace-*.json
