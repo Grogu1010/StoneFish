@@ -16,5 +16,9 @@ jobs:
         with:
           node-version: 24
       - run: git show 6fbf7d0ebdb8ebaee0832e3f11d1dd0438f5fa14:models/v6_6.js > trained.js
-      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
-      - run: node benchmarks/trace-retreat.cjs
+      - run: node benchmarks/repair.cjs
+      - run: node --test tests/v6_6.test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checked-engine
+          path: models/v6_6.js
