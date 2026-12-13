@@ -1,0 +1,145 @@
+name: Candidate F - opening development and reply verification
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildF.cjs','models/dev/v6_7_d_fast.js','benchmarks/screenF.cjs','benchmarks/selectF.cjs','benchmarks/matchF.cjs','.github/workflows/candidate-f.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node benchmarks/buildF.cjs
+      - name: Wait for all 100 D games
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..80}; do
+            state=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/49166664314 --jq '.conclusion // .status')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == cancelled ]]; then exit 1; fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            fast.js
+            verify.js
+            develop.js
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49093507241
+          pattern: audit-*
+          merge-multiple: true
+          path: data
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49089529900
+          pattern: games-*
+          merge-multiple: true
+          path: positions
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166049394
+          pattern: review-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166664314
+          pattern: games-*
+          merge-multiple: true
+          path: latest
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/screenF.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: screen-*.json
+  select:
+    needs: screen
+    outputs:
+      play: ${{ steps.choose.outputs.play }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/selectF.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-f
+          path: |
+            v6_7.js
+            comparison.json
+  games:
+    needs: select
+    if: needs.select.outputs.play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-f
+      - run: node benchmarks/matchF.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchF.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
