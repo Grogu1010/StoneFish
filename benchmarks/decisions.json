@@ -1,0 +1,242 @@
+[
+  [
+    1,
+    "22...e5d4",
+    "4rb1r/pp4pp/2k5/4p1N1/P2P2PP/7R/1P6/R1BK4 b - - 0 22"
+  ],
+  [
+    2,
+    "80...e1c3",
+    "4r3/2B3k1/p5P1/P1p1pR2/4Q2P/8/1q6/4bK2 b - - 8 80"
+  ],
+  [
+    3,
+    "39.e2d2",
+    "r2r2k1/5p2/8/2q4p/p1Pb1p2/P7/1P2RPP1/2QR2K1 w - - 0 39"
+  ],
+  [
+    4,
+    "22.b4b5",
+    "2r2rk1/1p2nppp/3p4/3p1bq1/1P1Pn2b/3BPP2/1BN1Q1PP/2R2RK1 w - - 1 22"
+  ],
+  [
+    5,
+    "47.f3e5",
+    "6k1/6p1/1p3n1p/2p2P2/r1P5/5NPP/2R2K2/8 w - - 2 47"
+  ],
+  [
+    6,
+    "10...b7b5",
+    "rnb1k2r/pp1p2pp/2pq1p2/4p3/2B1P3/5N2/PPPB1PPP/1R1Q1RK1 b kq - 1 10"
+  ],
+  [
+    7,
+    "51.e1f3",
+    "8/1r4p1/n1k1p2r/p1p1Pp1p/2Pp1P1P/PP4P1/2K5/2RRN3 w - - 9 51"
+  ],
+  [
+    8,
+    "16...d8b6",
+    "1r1q1rk1/p3n3/2nppp1p/1p1p2p1/1P1PP3/P1NP1N2/5PPP/1R1Q1RK1 b - - 0 16"
+  ],
+  [
+    9,
+    "29...g8f7",
+    "6k1/3p2p1/1p1B1p1p/3n1N2/1P1P4/r6P/6P1/4R2K b - - 0 29"
+  ],
+  [
+    10,
+    "26...g8h7",
+    "4rrk1/1pq3p1/p1pb3p/3pNb2/1P1P1P2/3PB3/P2Q2BP/1R2R1K1 b - f3 0 26"
+  ],
+  [
+    11,
+    "41...d7f7",
+    "r6k/3q2pp/pr1pp3/R7/3PP3/2N4P/Q5P1/2R4K b - - 2 41"
+  ],
+  [
+    12,
+    "35.g4f5",
+    "1r1r3k/1b3p2/p1qp3p/2p1pnp1/p3P1P1/2P1BP1P/P4Q2/3RR1K1 w - - 0 35"
+  ],
+  [
+    13,
+    "28.c4e2",
+    "2r3k1/p1r2pp1/5qbp/Q1p1p3/1PB1n1P1/P3PN1P/5P2/R1R3K1 w - - 3 28"
+  ],
+  [
+    14,
+    "10...b7b5",
+    "1rbq1bkr/ppp4p/n2pp3/6p1/3PP3/2N3B1/PPP1P1PP/R2QKB1R b KQ - 1 10"
+  ],
+  [
+    15,
+    "13.c1a3",
+    "r2qk2r/pppb2b1/2n1p2p/3n1pp1/2BP4/1PP2N1P/P1Q2PP1/RNB1K2R w KQkq - 1 13"
+  ],
+  [
+    16,
+    "11.a2a4",
+    "rnb1k2r/pp2nppp/1qp5/2b5/3pR3/3B1N2/PPP2PPP/R1BQ2K1 w kq - 1 11"
+  ],
+  [
+    17,
+    "15...e8f6",
+    "r1bqnrk1/pp4pp/3pp3/5p2/3B4/P2BNQ2/P1P2PPP/1R3RK1 b - - 1 15"
+  ],
+  [
+    19,
+    "30.d3e4",
+    "3k4/p3b3/1p3rp1/1Pp4p/P5nP/2PBBp1R/3K1P2/8 w - - 3 30"
+  ],
+  [
+    20,
+    "71...a1e5",
+    "4k3/R5R1/5p2/1r6/5K2/8/8/b7 b - - 36 71"
+  ],
+  [
+    21,
+    "165...d5b7",
+    "2k5/2P5/8/3b4/8/4K3/8/8 b - - 70 165"
+  ],
+  [
+    22,
+    "22...d8d7",
+    "3q1rk1/4bppp/b2p1n2/1p6/pP1NPB2/P1rP4/2B2QPP/2R2K1R b - - 2 22"
+  ],
+  [
+    23,
+    "26...d6d5",
+    "2r3k1/2bb2pp/3pp3/p1P4q/P1Q2p2/BR3NP1/2PN1P1P/6K1 b - - 0 26"
+  ],
+  [
+    25,
+    "26.c3d5",
+    "r4r1k/pp4pp/8/4pP2/3pK3/2NB1Q2/PP1P3q/R1B5 w - - 2 26"
+  ],
+  [
+    26,
+    "33.e4c5",
+    "6k1/pB3npp/Pr2b3/8/4N3/4N3/5PPP/1r3RK1 w - - 11 33"
+  ],
+  [
+    27,
+    "53...e6f6",
+    "8/8/4k1P1/1R6/8/2pr1p2/5K2/8 b - - 0 53"
+  ],
+  [
+    28,
+    "57.e1f1",
+    "6k1/8/3N1p1p/6pP/6P1/5P2/r7/4K3 w - - 38 57"
+  ],
+  [
+    30,
+    "56...d8c7",
+    "R2k4/8/P7/7p/8/6P1/6K1/r7 b - - 6 56"
+  ],
+  [
+    31,
+    "7...h7h6",
+    "1rbqkb1r/p1pppppp/1p3n2/6N1/4P3/2N2Q2/PPPP1PPP/R1B1KB1R b KQk - 1 7"
+  ],
+  [
+    33,
+    "108...c4c3",
+    "2k5/4R3/8/K7/1Pp5/8/2r5/8 b - - 0 108"
+  ],
+  [
+    34,
+    "34.e1e3",
+    "6k1/2p3q1/2p5/r2p3p/3Pb3/P1P4P/5QP1/4R1K1 w - - 0 34"
+  ],
+  [
+    35,
+    "70...h1h2",
+    "8/4b3/5k2/7R/1p6/1P2KB1p/1P6/7r b - - 3 70"
+  ],
+  [
+    36,
+    "123...c4d6",
+    "2R5/7r/8/8/2n5/1K1k4/8/8 b - - 85 123"
+  ],
+  [
+    37,
+    "30...g1e1",
+    "8/4k2p/2p1p1r1/pp1p1p2/3P1P2/3BR2P/PPPK4/4R1r1 b - - 4 30"
+  ],
+  [
+    39,
+    "8.e2f3",
+    "1rb1kbnr/pppp1ppp/2n3q1/3P4/8/2P2p2/PP2PPPP/R1BQKB1R w KQk - 0 8"
+  ],
+  [
+    40,
+    "135...d7d8",
+    "8/3r4/7R/6n1/8/3k4/1K6/8 b - - 85 135"
+  ],
+  [
+    42,
+    "27...a7a5",
+    "3r2k1/pp1bR3/2p4p/5pp1/P1PP1P2/8/1P5P/5R1K b - a3 0 27"
+  ],
+  [
+    43,
+    "13.a2b3",
+    "r1b1kb1r/p3qppp/2p5/3pp2n/4P3/1nNPQ3/PPP2PPP/R1B1K2R w KQkq - 0 13"
+  ],
+  [
+    45,
+    "29.b2b3",
+    "3rk3/4n3/1Qp1q1p1/1p5p/5p2/3pPB2/PP3P1P/3RK3 w - h6 0 29"
+  ],
+  [
+    46,
+    "33.h3g4",
+    "7k/p2r4/1pp1p3/4P2p/P1PPr1p1/7P/3R1KP1/3R4 w - h6 0 33"
+  ],
+  [
+    47,
+    "24...d8d7",
+    "3r3r/1p2k2p/p1p3pb/8/1PPNPp2/7P/P5B1/1K1RR3 b - b3 0 24"
+  ],
+  [
+    48,
+    "30...d6e7",
+    "8/4Rp2/2pkr1p1/p2p2n1/P2B2P1/3B4/1P6/3K1R2 b - - 0 30"
+  ],
+  [
+    49,
+    "6...d8e7",
+    "1rbqk2r/pppp1ppp/5n2/4p3/1bB1P3/1Q6/PPPP1PPP/RNB1K1NR b KQk - 3 6"
+  ],
+  [
+    51,
+    "25.h2h3",
+    "4rrk1/pbp3pp/1p6/5p2/P4Pnb/2PN4/2P1N1PP/R1B2K1R w - - 1 25"
+  ],
+  [
+    52,
+    "10.f1e2",
+    "1rbq1rk1/ppp1bpp1/2np1n1p/3p4/3P4/1P2PN2/P1P2PPP/R1BQKB1R w KQ - 1 10"
+  ],
+  [
+    54,
+    "26.c4d3",
+    "3rn1k1/pq3pp1/2pP3p/p7/2B5/2P2N1P/2Q3P1/6KR w - - 3 26"
+  ],
+  [
+    55,
+    "52.a2c2",
+    "6k1/5p2/1p1p3p/1B1p2p1/P2Pn1P1/1q2P2P/R1r2P2/Q5K1 w - - 11 52"
+  ],
+  [
+    3,
+    "30.b5c3",
+    "r2r2k1/1p3p2/6p1/1Nq1np2/p1P4b/P2P3P/1PQ1RPP1/3R2K1 w - - 6 30"
+  ],
+  [
+    15,
+    "16.g2g4",
+    "1k1r3r/pppb2b1/2n1pq1p/3n1pp1/2BP4/BPP2N1P/P1QN1PP1/2KR3R w - - 7 16"
+  ]
+]
