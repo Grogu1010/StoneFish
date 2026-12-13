@@ -1,0 +1,18 @@
+name: Verify learned v6.6
+on:
+  push:
+    branches: ['dev/v66-learned-49071976050']
+    paths: ['models/v6_6.js','tests/v6_6.test.cjs','.github/workflows/verify-learned.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify the archived engine blob
+        run: test "$(git hash-object models/v6_6.js)" = "38cc229c90dc0b6654e89097752e968a430e953a"
+      - run: node --test tests/v6_6.test.cjs
