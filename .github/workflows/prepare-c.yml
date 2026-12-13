@@ -1,0 +1,46 @@
+name: Candidate C - kernel and fresh validation data
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/kernelC.cjs','benchmarks/labelC.cjs','.github/workflows/prepare-c.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y binaryen
+      - run: node benchmarks/kernelC.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel
+          path: |
+            kernel.js
+            kernel-results.json
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49089529900
+          name: games-${{ matrix.shard }}
+          path: data
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/labelC.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ matrix.shard }}
+          path: labels-*.json
