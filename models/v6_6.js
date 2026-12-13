@@ -544,6 +544,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       return {
         phase,
         nonKingPieces,
+        queens,
         endgame: (phase <= 8 && nonKingPieces <= 12) || (queens === 0 && phase <= 10 && nonKingPieces <= 18)
       };
     }
@@ -625,7 +626,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       // Trading the last heavy pieces can leave a pawn race beyond the
       // current horizon. Also watch pawns with a clear path to promotion.
       const queensAndPawns = material.queens > 0 && material.phase === 4 * material.queens;
-      const advancedPawn = material.endgame && game.boardState.some((piece, sq) => {
+      const advancedPawn = (material.endgame || material.queens === 0) && game.boardState.some((piece, sq) => {
         if (Math.abs(piece) !== 1) return false;
         const rank = piece > 0 ? sq >> 3 : 7 - (sq >> 3);
         if (rank < 5) return false;
@@ -637,7 +638,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const race = natural && (queensAndPawns || advancedPawn) && Math.abs(staticScore) < 450;
       const largeEdge = Math.abs(staticScore) >= 500 && !rootInCheck;
       const fullMaxTimeMs = baseTimeMs * (!natural || race ? 1 : largeEdge ? 0.51 :
-        material.queens === 0 ? 0.70 : exposed || rootInCheck ? 1 : 0.87);
+        material.queens === 0 ? 0.87 : exposed || rootInCheck ? 1 : 0.87);
       let maxTimeMs = fullMaxTimeMs * fastFraction;
       const softNodeLimit = nodeLimit ?? 9000000;
       const hardNodeLimit = nodeLimit ?? 12000000;

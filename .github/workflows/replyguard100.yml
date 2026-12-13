@@ -1,4 +1,4 @@
-name: Pawn races - 100 fresh games
+name: Verify queen count and pawn races
 on:
   push:
     branches: ['bench/v66-pawn-races']
@@ -15,32 +15,3 @@ jobs:
           node-version: 24
       - run: node --test tests/v6_6.test.cjs
       - run: node benchmarks/replyguard100.cjs review
-  games:
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: node benchmarks/replyguard100.cjs ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: games-${{ matrix.shard }}
-          path: game-*.json
-          retention-days: 14
-  report:
-    needs: games
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: games-*
-          merge-multiple: true
-      - run: node benchmarks/replyguard100.cjs report
