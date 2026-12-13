@@ -1,0 +1,52 @@
+const fs=require('node:fs'), vm=require('node:vm');
+const c=vm.createContext({atob,Buffer,console,performance,postMessage(){}});
+c.self=c;
+c.importScripts=()=>vm.runInContext(require('../worker-assets.cjs').buildWorkerBundle('test-worker.js'),c);
+vm.runInContext(fs.readFileSync('diagnostic-worker.js','utf8'),c);
+if(process.argv[2]!=='report')vm.runInContext(fs.readFileSync('v6_7.js','utf8'),c);
+async function run(){
+ const shard=Number(process.argv[2]);
+ for(let i=0;i<10;i++){
+  const openingIndex=350+shard*5+Math.floor(i/2), jobId=shard*10+i+1;
+  const swap=(i+openingIndex)%2;
+  const g=await c.diagnose({jobId,openingIndex,whiteModelKey:swap?'v66':'v67',blackModelKey:swap?'v67':'v66',varied:true,maxPlies:1000});
+  fs.writeFileSync('game-'+jobId+'.json',JSON.stringify(g));
+  console.log(jobId,g.white,g.result,g.reason,g.moves.length);
+ }
+}
+function report(){
+ let wins=0,losses=0,draws=0,unfinished=0;
+ const pairs=new Map();
+ const times={v66:[],v67:[]};
+ for(let i=1;i<=100;i++){
+  const g=JSON.parse(fs.readFileSync('game-'+i+'.json'));
+  const pair=pairs.get(g.openingIndex)||[];
+  pair.push(g);
+  pairs.set(g.openingIndex,pair);
+  if(g.result==='*') unfinished++;
+  else if(g.result==='1/2-1/2') draws++;
+  else if((g.result==='1-0'?g.white:g.black)==='v67') wins++;
+  else losses++;
+  for(const m of g.moves)times[m.model].push(m.ms);
+ }
+ const lines=['## v6.7 against v6.6',wins+' wins, '+draws+' draws, '+losses+' losses, '+unfinished+' unfinished from v6.6’s perspective.',''];
+ for(const [key,t] of Object.entries(times)){
+  t.sort((a,b)=>a-b);
+  lines.push('- '+key+' over '+t.length+' moves averaged '+(t.reduce((a,b)=>a+b,0)/t.length).toFixed(1)+' ms, median '+t[Math.floor(t.length/2)]+' ms, 95th percentile '+t[Math.floor(t.length*.95)]+' ms.');
+ }
+ const mean=t=>t.reduce((a,b)=>a+b,0)/t.length;
+ const speed=mean(times.v66)/mean(times.v67);
+ const split={won:0,tied:0,lost:0,incomplete:0};
+ if(pairs.size!==50)throw Error('Missing pair');
+ for(const pair of pairs.values()){
+  if(pair.length!==2||pair[0].white===pair[1].white||pair[0].startFen!==pair[1].startFen)throw Error('Bad pair');
+  if(pair.some(g=>g.result==='*')){split.incomplete++;continue}
+  const score=pair.reduce((s,g)=>s+(g.result==='1/2-1/2'?0.5:Number((g.result==='1-0')===(g.white==='v67'))),0);
+  split[score>1?'won':score<1?'lost':'tied']++;
+ }
+ lines.push('Paired results '+JSON.stringify(split),'Speed '+speed.toFixed(3)+'x',
+  'Targets met: '+(!unfinished && wins>0 && wins>=5*losses && speed>=2 && wins+draws/2>=70));
+ console.log(lines.join('\n'));
+ fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.join('\n')+'\n');
+}
+if(process.argv[2]==='report') report(); else run().catch(e=>{console.error(e);process.exitCode=1});

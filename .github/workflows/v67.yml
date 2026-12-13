@@ -1,0 +1,95 @@
+name: v6.7 candidate A - learn, check and play 100
+on:
+  push:
+    branches: ['bench/v67-live']
+    paths: ['benchmarks/*67.*','.github/workflows/v67.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49086000173
+          name: games-${{ matrix.shard }}
+          path: data
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/learn67.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: labels-${{ matrix.shard }}
+          path: labels-*.json
+  fit:
+    needs: label
+    runs-on: ubuntu-latest
+    outputs:
+      improved: ${{ steps.fit.outputs.improved }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: labels-*
+          merge-multiple: true
+      - id: fit
+        run: node benchmarks/learn67.cjs fit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learned-engine
+          path: |
+            v6_7.js
+            corrections.json
+  decisions:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: learned-engine
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/decisions67.cjs
+  games:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: learned-engine
+      - run: node benchmarks/match67.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/match67.cjs report
