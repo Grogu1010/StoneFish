@@ -1,0 +1,48 @@
+name: D fast - independent 100 game validation
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/validate-d.yml','benchmarks/validateD.cjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166220799
+          name: fitted
+      - run: cp fast.js v6_7.js && sha256sum v6_7.js
+      - run: node benchmarks/validateD.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/validateD.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
