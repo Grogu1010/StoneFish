@@ -1,0 +1,73 @@
+'use strict';
+const vm=require('node:vm');
+const fs=require('node:fs'),{spawn}=require('node:child_process');
+const models=['v66','guard','measured','selective'];
+const engines={};
+const base=fs.readFileSync('models/v6_6.js','utf8');
+for(const name of models){
+ const ctx=vm.createContext({atob,Buffer,console,performance});
+ const source=name==='v66'?base:name==='guard'?require('./buildB.cjs')(base,name):require('./buildC.cjs')(fs.readFileSync('fitted.js','utf8'),name);
+ for(const f of ['StonefishChess','ARMX/ARMX_1_5','ARMX/ARMX_1_5_Ultra'])vm.runInContext(fs.readFileSync(f+'.js','utf8'),ctx);
+ vm.runInContext(source,ctx);
+ const Chess=vm.runInContext('Chess',ctx),v=name==='v66'?'66':'67';
+ const e=ctx['createStonefishV'+v+'Engine']();
+ engines[name]=({fen,line})=>{
+   const game=line?new Chess():new Chess(fen);
+   if(line){
+    for (const m of line)if(!game.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]||'q'}))throw Error(m);
+    game.armxObservationStartPly=10;
+   }
+   if(game.fen()!==fen)throw Error('Invalid replay');
+   e['stonefishV'+v+'ResetSearch']();
+   const m=e['getStonefishV'+v+'Move'](game);
+   const {ms,depth,protectedSweeps,score}=e['SF'+v+'_LAST_SEARCH'];
+   if(game.fen()!==fen || !game.move(m))throw Error('Illegal move or changed root');
+   return {verifiedEvasion:!!e['SF'+v+'_LAST_SEARCH'].verifiedEvasion,move:m.from+m.to+(m.promotion||''),ms:Math.round(ms),depth,protectedSweeps,score};
+ };
+}
+const sf=spawn('/usr/games/stockfish',[],{stdio:['pipe','pipe','inherit']});
+const lines=require('node:readline').createInterface({input:sf.stdout})[Symbol.asyncIterator]();
+async function search(line,nodes,move){
+ sf.stdin.write('ucinewgame\nisready\nposition '+(line.line?'startpos moves '+line.line.join(' '):'fen '+line.fen)+'\ngo nodes '+nodes+(move?' searchmoves '+move:'')+'\n');
+ let score;
+ for(;;){
+  const {value:s,done}=await lines.next();
+  if(done)throw Error('Reviewer exited');
+  const m=s.match(/score (cp|mate) (-?\d+)/);
+  if(m)score=m[1]==='cp'?Number(m[2]):Math.sign(+m[2])*10000;
+  if(s.startsWith('bestmove ')){
+   if(!Number.isFinite(score)||move&&s.split(' ')[1]!==move)throw Error(s);
+   return {best:s.split(' ')[1],score};
+  }
+ }
+}
+
+(async()=>{
+ sf.stdin.write('uci\nsetoption name Threads value 1\n');
+ const examples=JSON.parse(fs.readFileSync('benchmarks/cases67.json')).map(([id,u,fen])=>({id:'file-'+id,fen,move:u.split('.').pop()}));
+ const comparison=fs.readdirSync('data').sort().flatMap(p=>JSON.parse(fs.readFileSync('data/'+p)))
+   .filter(r=>r.b-r.a>=90 && r.b>=-100 && r.a<=130);
+ const checks=[];
+ for(let i=1;i<=100&&checks.length<32;i+=2){
+  const game=JSON.parse(fs.readFileSync('positions/game-'+i+'.json'));
+  const index=game.moves.findIndex(m=>m.search?.rootInCheck && m.legalMoves>=2 && m.legalMoves<=6);
+  if(index<0)continue;
+  const m=game.moves[index];
+  checks.push({id:'check-'+i,fen:m.fen,move:m.move,ply:m.ply,line:[...game.opening,...game.moves.slice(0,index).map(m=>m.move)]});
+ }
+ const all=[...examples,...comparison,...checks];
+ const results=[];
+ for(let i=Number(process.argv[2]);i<all.length;i+=16){
+   const x=all[i],choices={},scores={};
+   for(let k=0;k<models.length;k++){
+    const name=models[(i+k)%models.length];
+    choices[name]=engines[name](x);
+   }
+   const best=(await search(x,400000)).best;
+   for(const m of new Set([best,x.move,...Object.values(choices).map(c=>c.move)]))scores[m]=(await search(x,400000,m)).score;
+   const row={i,id:x.id,ply:x.ply,played:x.move,choices,scores};
+   results.push(row);
+   console.log('Screen',JSON.stringify(row));
+ }
+ fs.writeFileSync('screen-'+process.argv[2]+'.json',JSON.stringify(results));
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>sf.kill());

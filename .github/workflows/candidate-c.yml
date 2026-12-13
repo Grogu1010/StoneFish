@@ -1,0 +1,154 @@
+name: Candidate C - held-out fit and tactical comparison
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/fitC.cjs','benchmarks/buildC.cjs','benchmarks/screenC.cjs','benchmarks/selectC.cjs','benchmarks/matchC.cjs','.github/workflows/candidate-c.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Wait for the existing data preparation run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in {1..60}; do
+            state=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/49094793911 --jq '.conclusion // .status')
+            if [[ "$state" == success ]]; then exit 0; fi
+            if [[ "$state" == failure || "$state" == cancelled ]]; then exit 1; fi
+            sleep 20
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49094793911
+          pattern: kernel
+          path: .
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49071976050
+          pattern: labels-*
+          path: old
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49089529900
+          pattern: labels-*
+          path: recent
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49094793911
+          pattern: validation-*
+          path: fresh
+          merge-multiple: true
+      - run: node benchmarks/fitC.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            fitted.js
+            fit.json
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49093507241
+          pattern: audit-*
+          merge-multiple: true
+          path: data
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49089529900
+          pattern: games-*
+          merge-multiple: true
+          path: positions
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/screenC.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: screen-*.json
+  select:
+    needs: screen
+    outputs:
+      play: ${{ steps.choose.outputs.play }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/selectC.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-c
+          path: |
+            v6_7.js
+            comparison.json
+  games:
+    needs: select
+    if: needs.select.outputs.play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-c
+      - run: node benchmarks/matchC.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchC.cjs report
