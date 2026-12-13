@@ -165,7 +165,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
   let sharedWasmModule = null;
   let sharedStaticSnapshot = null;
 
-  function createEngineInstance(customWasmB64) {
+  function createEngineInstance(customWasmB64, priorOnly = false) {
     const wasmModule = customWasmB64
       ? new WebAssembly.Module(decodeWasmBase64(customWasmB64))
       : (sharedWasmModule ||= new WebAssembly.Module(decodeWasmBase64(WASM_B64)));
@@ -185,7 +185,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
     let Z_SIDE_HI = sharedStaticSnapshot ? sharedStaticSnapshot.sideHi : 0;
     let Z_SIDE_LO = sharedStaticSnapshot ? sharedStaticSnapshot.sideLo : 0;
 
-    if (sharedStaticSnapshot) {
+    if (sharedStaticSnapshot && !priorOnly) {
       memU8.set(sharedStaticSnapshot.data, M_MG_VAL);
     } else {
       const writeI32 = (byteOff, arr) => {
@@ -208,7 +208,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       writeI32(M_SEE_VAL, [0, 100, 320, 335, 505, 975, 20000]);
       writeI32(M_PHASE_INC, [0, 0, 1, 1, 2, 4, 0]);
       writeI32(M_PASSED_MG, [0, 0, 10, 18, 36, 68, 115, 0]);
-      writeI32(M_PASSED_EG, [0, 0, 12, 26, 55, 102, 180, 0]);
+      writeI32(M_PASSED_EG, priorOnly ? [0, 0, 16, 34, 68, 125, 215, 0] : [0, 0, 12, 26, 55, 102, 180, 0]);
       writeI32(M_KNIGHT_DF, KNIGHT_DF);
       writeI32(M_KNIGHT_DR, KNIGHT_DR);
       writeI32(M_ALL_DF, ALL_DF);
@@ -331,10 +331,10 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         if (r === 1 && (f === 3 || f === 4)) pMg -= 14;
         if (r >= 3 && (f === 0 || f === 7)) pMg -= 8;
         memI32[mgBase + 64 + sq] = pMg;
-        memI32[egBase + 64 + sq] = r * r * 2 + fCenter;
+        memI32[egBase + 64 + sq] = r * r * (priorOnly ? 5 : 2) + fCenter;
 
         let nMg = Math.round(center * 4);
-        if (r === 0) nMg -= 23;
+        if (r === 0) nMg -= (priorOnly ? 16 : 23);
         if (f === 0 || f === 7) nMg -= 16;
         if (r === 1 && (f === 3 || f === 4)) nMg -= 12;
         if (r >= 2 && r <= 5 && f >= 2 && f <= 5) nMg += 12;
@@ -343,7 +343,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         memI32[egBase + 2 * 64 + sq] = Math.round(cScore * 6) - (f === 0 || f === 7 ? 10 : 0);
 
         let bMg = Math.round(center * 4) + r * 2;
-        if (r === 0) bMg -= 22;
+        if (r === 0) bMg -= (priorOnly ? 16 : 22);
         if ((f === 1 || f === 6) && r === 1) bMg += 12;
         if ((f === 2 || f === 5) && r === 3) bMg += 12;
         if ((f === 1 || f === 6) && r === 4) bMg += 10;
@@ -368,7 +368,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         else if (r === 0 && f === 7) kMg += 24;
         else if (r === 0 && (f === 3 || f === 5)) kMg -= 12;
         memI32[mgBase + 6 * 64 + sq] = kMg;
-        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * 13);
+        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * (priorOnly ? 10 : 13));
       }
 
       for (let s1 = 0; s1 < 64; s1 += 1) {
@@ -417,6 +417,13 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         }
       }
 
+      // Residual corrections trained on self-play, mirrored across files.
+      const correction = [0,0,0,0,-17,-2,-22,-22,-22,-22,-22,-22,-12,-22,-22,-22,-20,-22,-18,-9,-22,-8,-5,-17,0,4,-4,-3,0,0,0,0,2,22,-14,0,15,10,9,4,12,13,22,0,22,-2,-22,-17,1,22,11,22,14,8,6,-2,8,4,6,4,-13,1,0,-1,1,4,22,6,22,22,-15,22,22,22,-3,1,1,2,-22,7,-3,13,5,12,-7,5,2,-4,5,0,-5,-3,0,0,0,-1,7,15,-7,-9,-2,1,-1,1,10,-2,5,-3,-5,2,5,8,-3,14,4,-1,-4,1,21,3,-22,-7,-4,-9,3,0,-2,-1,-6,6,12,5,-3,-9,12,11,-22,7,6,-12,-3,5,7,1,-4,-5,5,-9,-4,-5,2,-2,3,1,-8,-2,-2,2,0,1,-18,-22,-9,22,0,11,-1,22,2,8,5,-2,-8,3,-2,0,0,-3,-4,-3,1,-1,2,0,1,1,1,-1,0,1,0,0,0,0,0,0,-12,-7,-1,-22,-22,-22,-22,2,-19,-22,-22,-22,3,-22,-22,-22,-22,-3,-11,-4,5,17,-10,-3,0,0,0,0,1,-10,-12,1,3,11,12,6,3,11,-22,-1,16,-11,-11,5,1,-4,3,-22,4,-4,4,2,3,8,2,1,8,5,1,-3,1,3,-15,15,-2,22,8,-22,22,22,0,18,-4,-2,21,7,-5,2,1,-6,1,11,-2,4,10,-3,-2,-3,0,1,0,-2,17,16,22,-6,7,-6,-12,-17,9,5,4,-11,1,-2,-1,9,8,22,5,2,-7,4,12,9,-11,-3,-13,-22,9,3,-8,1,-2,-9,9,-1,-5,-1,-3,-1,-2,-6,-6,1,-1,0,2,2,-6,1,2,-1,2,-3,3,1,1,2,-7,-2,-5,0,-1,0,3,-5,-20,12,22,14,11,-6,6,15,22,-4,-22,3,-15,1,-6,-9,-15,-7,3,-1,5,1,3,5,3,-6,0,3,-1,-1];
+      if (!priorOnly) for(let t=1;t<=6;t++) for(let sq=0;sq<64;sq++){
+        const j=(t-1)*32+(sq>>3)*4+Math.min(sq&7,7-(sq&7));
+        memI32[mgBase+64*t+sq]+=correction[j];
+        memI32[egBase+64*t+sq]+=correction[j+192];
+      }
       // Packed signed middlegame/endgame PST entries for native quiet moves.
       // Part of the shared static snapshot; no per-search construction.
       for (let i = 0; i < 7 * 64; i++) {
@@ -424,7 +431,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         memI32[(0xF800 >>> 2) + i] = (mg & 65535) | (eg << 16);
       }
 
-      if (!customWasmB64) {
+      if (!customWasmB64 && !priorOnly) {
         sharedStaticSnapshot = {
           data: memU8.slice(M_MG_VAL, 0x10000),
           pieceHi: Z_PIECE_HI, pieceLo: Z_PIECE_LO,
@@ -569,7 +576,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const evalHitsBefore = W.getEvalHits();
       const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
-      loadFromGame(game, 1, { kingAtkScale: 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
+      loadFromGame(game, 1, { kingAtkScale: priorOnly ? 100 : 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
       const staticScore = W.evaluate();
       const phasePacked = W.getPhaseInfo();
       const phase = phasePacked & 255;
@@ -782,22 +789,35 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
             }
           }
           if (alt && value >= prevScore - 80) {
-            const challenge = move => {
+            const challenge = (move, priorOnly=false) => {
               const raw = matchRawMove(game.fastMoves(), move);
               game._applyRaw(raw, true);
               try {
                 if (game.game_over()) return null;
-                replyEngine ||= createEngineInstance();
-                const result = replyEngine.getStonefishV66Move(game, { nodes: 1048576 });
+                const reviewer = priorOnly ? (priorReviewer ||= createEngineInstance(undefined,true)) : (replyEngine ||= createEngineInstance());
+                const result = reviewer.getStonefishV66Move(game, { nodes: 1048576 });
                 extraNodes += result.search.nodes;
                 return result.search.depth >= 8 ? -result.search.score : null;
               } finally { game._undoRaw(); }
             };
             const original = challenge(bestMove);
-            if (original !== null && original <= prevScore - 45) {
+            // A modest drop can hide a real refutation. In a close retreat
+            // require agreement across both the learned and original tables.
+            const closeRetreat = retreat && value >= prevScore - 35;
+            if (original !== null && original <= prevScore - (closeRetreat ? 20 : 45)) {
               const alternative = challenge(alt);
               reversal = {original, alternative, reason: retreat ? "retreat" : "queen trade"};
-              if (alternative !== null && alternative >= original + 30 && alternative >= value - 45) {
+              let accept = original <= prevScore - 45 && alternative !== null
+                && alternative >= original + 30 && alternative >= value - 45;
+              if (!accept && closeRetreat && alternative !== null && alternative >= original + 10
+                && alternative >= value - 20 && Math.abs(original) < MATE_BOUND
+                && W.getNodeCount() + extraNodes + 2097152 <= hardNodeLimit) {
+                const before = challenge(bestMove,true), after = challenge(alt,true);
+                reversal.prior = {before,after};
+                accept = before !== null && after !== null && after >= before + 10
+                  && (after - before) + (alternative - original) >= 40;
+              }
+              if (accept) {
                 bestMove = alt;
                 prevScore = alternative;
                 convergenceExit = true;
@@ -1208,7 +1228,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
     };
   }
 
-  let replyEngine;
+  let replyEngine, priorReviewer;
   let timedEngine;
   let fixedEngine;
 
