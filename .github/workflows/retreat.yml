@@ -1,0 +1,20 @@
+name: Verify learned retreat
+on:
+  push:
+    branches: ['bench/v66-pawn-races']
+    paths: ['.github/workflows/retreat.yml','benchmarks/trace-retreat.cjs','benchmarks/repair.cjs']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git show 6fbf7d0ebdb8ebaee0832e3f11d1dd0438f5fa14:models/v6_6.js > trained.js
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - run: node benchmarks/trace-retreat.cjs
