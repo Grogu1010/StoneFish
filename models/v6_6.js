@@ -1,4 +1,4 @@
-// EXPERIMENTAL Stonefish v6.6 ReplyGuard: standalone 220-page WebAssembly engine with 2-way TT,
+// EXPERIMENTAL Stonefish v6.6 ReplyGuard positional trial: standalone 220-page WebAssembly engine with 2-way TT,
 // static-eval correction history, singular extensions, capture/2-ply continuation history,
 // and adaptive ARMX 1.5 Ultra root control.
 (function initStonefishV66(scope) {
@@ -208,7 +208,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       writeI32(M_SEE_VAL, [0, 100, 320, 335, 505, 975, 20000]);
       writeI32(M_PHASE_INC, [0, 0, 1, 1, 2, 4, 0]);
       writeI32(M_PASSED_MG, [0, 0, 10, 18, 36, 68, 115, 0]);
-      writeI32(M_PASSED_EG, [0, 0, 16, 34, 68, 125, 215, 0]);
+      writeI32(M_PASSED_EG, [0, 0, 12, 26, 55, 102, 180, 0]);
       writeI32(M_KNIGHT_DF, KNIGHT_DF);
       writeI32(M_KNIGHT_DR, KNIGHT_DR);
       writeI32(M_ALL_DF, ALL_DF);
@@ -331,10 +331,10 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         if (r === 1 && (f === 3 || f === 4)) pMg -= 14;
         if (r >= 3 && (f === 0 || f === 7)) pMg -= 8;
         memI32[mgBase + 64 + sq] = pMg;
-        memI32[egBase + 64 + sq] = r * r * 5 + fCenter;
+        memI32[egBase + 64 + sq] = r * r * 2 + fCenter;
 
         let nMg = Math.round(center * 4);
-        if (r === 0) nMg -= 16;
+        if (r === 0) nMg -= 23;
         if (f === 0 || f === 7) nMg -= 16;
         if (r === 1 && (f === 3 || f === 4)) nMg -= 12;
         if (r >= 2 && r <= 5 && f >= 2 && f <= 5) nMg += 12;
@@ -343,7 +343,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         memI32[egBase + 2 * 64 + sq] = Math.round(cScore * 6) - (f === 0 || f === 7 ? 10 : 0);
 
         let bMg = Math.round(center * 4) + r * 2;
-        if (r === 0) bMg -= 16;
+        if (r === 0) bMg -= 22;
         if ((f === 1 || f === 6) && r === 1) bMg += 12;
         if ((f === 2 || f === 5) && r === 3) bMg += 12;
         if ((f === 1 || f === 6) && r === 4) bMg += 10;
@@ -368,7 +368,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         else if (r === 0 && f === 7) kMg += 24;
         else if (r === 0 && (f === 3 || f === 5)) kMg -= 12;
         memI32[mgBase + 6 * 64 + sq] = kMg;
-        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * 10);
+        memI32[egBase + 6 * 64 + sq] = Math.round(cScore * 13);
       }
 
       for (let s1 = 0; s1 < 64; s1 += 1) {
@@ -417,6 +417,13 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         }
       }
 
+      // Residual corrections trained on self-play, mirrored across files.
+      const correction = [0,0,0,0,-17,-2,-22,-22,-22,-22,-22,-22,-12,-22,-22,-22,-20,-22,-18,-9,-22,-8,-5,-17,0,4,-4,-3,0,0,0,0,2,22,-14,0,15,10,9,4,12,13,22,0,22,-2,-22,-17,1,22,11,22,14,8,6,-2,8,4,6,4,-13,1,0,-1,1,4,22,6,22,22,-15,22,22,22,-3,1,1,2,-22,7,-3,13,5,12,-7,5,2,-4,5,0,-5,-3,0,0,0,-1,7,15,-7,-9,-2,1,-1,1,10,-2,5,-3,-5,2,5,8,-3,14,4,-1,-4,1,21,3,-22,-7,-4,-9,3,0,-2,-1,-6,6,12,5,-3,-9,12,11,-22,7,6,-12,-3,5,7,1,-4,-5,5,-9,-4,-5,2,-2,3,1,-8,-2,-2,2,0,1,-18,-22,-9,22,0,11,-1,22,2,8,5,-2,-8,3,-2,0,0,-3,-4,-3,1,-1,2,0,1,1,1,-1,0,1,0,0,0,0,0,0,-12,-7,-1,-22,-22,-22,-22,2,-19,-22,-22,-22,3,-22,-22,-22,-22,-3,-11,-4,5,17,-10,-3,0,0,0,0,1,-10,-12,1,3,11,12,6,3,11,-22,-1,16,-11,-11,5,1,-4,3,-22,4,-4,4,2,3,8,2,1,8,5,1,-3,1,3,-15,15,-2,22,8,-22,22,22,0,18,-4,-2,21,7,-5,2,1,-6,1,11,-2,4,10,-3,-2,-3,0,1,0,-2,17,16,22,-6,7,-6,-12,-17,9,5,4,-11,1,-2,-1,9,8,22,5,2,-7,4,12,9,-11,-3,-13,-22,9,3,-8,1,-2,-9,9,-1,-5,-1,-3,-1,-2,-6,-6,1,-1,0,2,2,-6,1,2,-1,2,-3,3,1,1,2,-7,-2,-5,0,-1,0,3,-5,-20,12,22,14,11,-6,6,15,22,-4,-22,3,-15,1,-6,-9,-15,-7,3,-1,5,1,3,5,3,-6,0,3,-1,-1];
+      for(let t=1;t<=6;t++) for(let sq=0;sq<64;sq++){
+        const j=(t-1)*32+(sq>>3)*4+Math.min(sq&7,7-(sq&7));
+        memI32[mgBase+64*t+sq]+=correction[j];
+        memI32[egBase+64*t+sq]+=correction[j+192];
+      }
       // Packed signed middlegame/endgame PST entries for native quiet moves.
       // Part of the shared static snapshot; no per-search construction.
       for (let i = 0; i < 7 * 64; i++) {
@@ -442,7 +449,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
     const rootMoveBase = M_ROOT_MOVE_BUF >>> 2;
     let estNodesPerMs = 550;
 
-    function loadFromGame(game, forceEvalCache, { kingAtkScale = 100, reduceRootMoves = true, rankRoot = 2, protectedRoots = 5, skipHistory = false } = {}) {
+    function loadFromGame(game, forceEvalCache, { kingAtkScale = 115, reduceRootMoves = true, rankRoot = 2, protectedRoots = 5, skipHistory = false } = {}) {
       memI8.set(game.boardState, M_BOARD);
       memI32[paramsBase + 0] = game.side;
       memI32[paramsBase + 1] = game.castling;
@@ -544,6 +551,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       return {
         phase,
         nonKingPieces,
+        queens,
         endgame: (phase <= 8 && nonKingPieces <= 12) || (queens === 0 && phase <= 10 && nonKingPieces <= 18)
       };
     }
@@ -568,7 +576,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const evalHitsBefore = W.getEvalHits();
       const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
-      loadFromGame(game, 1, { kingAtkScale: 100, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
+      loadFromGame(game, 1, { kingAtkScale: 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: 5 });
       const staticScore = W.evaluate();
       const phasePacked = W.getPhaseInfo();
       const phase = phasePacked & 255;
@@ -622,9 +630,22 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         : 1;
       // Preserve the full tactical allowance. Reduce the long tail when
       // material is lopsided or queens have left the board.
+      // Trading the last heavy pieces can leave a pawn race beyond the
+      // current horizon. Also watch pawns with a clear path to promotion.
+      const queensAndPawns = material.queens > 0 && material.phase === 4 * material.queens;
+      const advancedPawn = (material.endgame || material.queens === 0) && game.boardState.some((piece, sq) => {
+        if (Math.abs(piece) !== 1) return false;
+        const rank = piece > 0 ? sq >> 3 : 7 - (sq >> 3);
+        if (rank < 5) return false;
+        for (let i = sq + 8 * piece; i >= 0 && i < 64; i += 8 * piece) {
+          if (game.boardState[i]) return false;
+        }
+        return true;
+      });
+      const race = natural && (queensAndPawns || advancedPawn) && Math.abs(staticScore) < 450;
       const largeEdge = Math.abs(staticScore) >= 500 && !rootInCheck;
-      const fullMaxTimeMs = baseTimeMs * (!natural ? 1 : largeEdge ? 0.51 :
-        material.queens === 0 ? 0.70 : exposed || rootInCheck ? 1 : 0.87);
+      const fullMaxTimeMs = baseTimeMs * (!natural || race ? 1 : largeEdge ? 0.51 :
+        material.queens === 0 ? 0.87 : exposed || rootInCheck ? 1 : 0.87);
       let maxTimeMs = fullMaxTimeMs * fastFraction;
       const softNodeLimit = nodeLimit ?? 9000000;
       const hardNodeLimit = nodeLimit ?? 12000000;
@@ -703,7 +724,8 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
 
         // Selective root reduction only once root PV has stabilized.
         const danger = natural && enemyQueen && prevScore > -400 && prevScore < 100;
-        const verifyLead = (exposed && prevScore >= 150) || replyFailures > 0
+        const verifyLead = (race && Math.abs(prevScore) < 250 && lastFullDepth < 22)
+          || (exposed && prevScore >= 150) || replyFailures > 0
           || (danger && exposed && lastFullDepth < 18);
         const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
@@ -742,11 +764,21 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
         // A quiet reversal can look safe if the previous search expects
         // perpetual play. Find the best non-reversing alternative, then
         // let a fresh opponent search challenge both moves independently.
-        if (natural && rootGuard && prior && enemyQueen && !rootInCheck && game.halfmove >= 2
+        const retreat = prior && game.halfmove >= 2 && (bestMove & 63) === prior.to
+          && ((bestMove >>> 6) & 63) === prior.from && !game.boardState[prior.from];
+        const tradeOffer = () => {
+          if (!queensAndPawns || material.queens !== 2 ||
+              game.boardState[bestMove & 63] !== 5 * game.side) return false;
+          const raw = matchRawMove(game.fastMoves(),bestMove);
+          game.fastApply(raw);
+          try {
+            return game.fastMoves().some(r => r.to === raw.to && Math.abs(game.boardState[r.from]) === 5);
+          } finally { game.fastUndo(); }
+        };
+        if (natural && rootGuard && enemyQueen && !rootInCheck
           && lastFullDepth === 14 && completedDepth === 14 && completedRootRun >= 2
           && Math.abs(prevScore) <= 120 && memI32[rootMoveBase] === bestMove
-          && (bestMove & 63) === prior.to && ((bestMove >>> 6) & 63) === prior.from
-          && !game.boardState[prior.from] && curNodes + 2800000 < hardNodeLimit) {
+          && curNodes + 2800000 < hardNodeLimit && (retreat || tradeOffer())) {
           const limit = curNodes + 700000;
           let alt = 0, value = -INF;
           for (let i = 1; i < rootLen && W.getNodeCount() < limit; i++) {
@@ -771,7 +803,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
             const original = challenge(bestMove);
             if (original !== null && original <= prevScore - 45) {
               const alternative = challenge(alt);
-              reversal = {original, alternative};
+              reversal = {original, alternative, reason: retreat ? "retreat" : "queen trade"};
               if (alternative !== null && alternative >= original + 30 && alternative >= value - 45) {
                 bestMove = alt;
                 prevScore = alternative;
@@ -1124,7 +1156,7 @@ function defensiveProofEligible({sharp,depth,run,score,previous,staticScore,mate
       const search = {
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
-        convergenceExit, reversal, extraNodes, replyChecks, replyFailures, forecastExit,
+        convergenceExit, race, reversal, extraNodes, replyChecks, replyFailures, forecastExit,
         reducedRootDepth,
         verifiedLeaderDepth,
         verifiedRivals,

@@ -1,6 +1,6 @@
 /* Diagnostic matches use the same opening generator and chess implementation
    as the existing tournament. Do not change the tournament protocol. */
-importScripts('./test-worker.js?v=reply66');
+importScripts('./test-worker.js?v=38cc229c');
 
 const engines = {};
 function engineFor(slot, key) {

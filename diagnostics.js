@@ -10,8 +10,8 @@
     <div class="developer-panel">
       <p class="developer-note">Run natural-speed matches with separate engine instances. A third v6.5 engine reviews every played position at a fixed node budget after each game. No equal-time match limits. Different models alternate colours on identical openings; self-play uses a fresh opening index every game.</p>
       <div class="test-controls">
-        <div class="test-control-group"><label for="diag-a">Model A</label><select id="diag-a" class="model-select"><option value="v66">Stonefish_v6.6 · Dev</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
-        <div class="test-control-group"><label for="diag-b">Model B</label><select id="diag-b" class="model-select"><option value="v66">Stonefish_v6.6 · Dev</option><option value="v65" selected>Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-a">Model A</label><select id="diag-a" class="model-select"><option value="v66">Stonefish_v6.6</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-b">Model B</label><select id="diag-b" class="model-select"><option value="v66">Stonefish_v6.6</option><option value="v65" selected>Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
         <div class="test-control-group"><label for="diag-count">Games</label><input id="diag-count" type="number" min="1" max="1000" value="100"></div>
         <div class="test-control-group"><label for="diag-start">Starting opening index</label><input id="diag-start" type="number" min="0" max="1000000" value="0"></div>
         <div class="test-control-group"><label for="diag-opening">Starting position</label><select id="diag-opening" class="model-select"><option value="varied">Varied seeded openings (10 plies)</option><option value="standard">Standard initial position</option></select></div>
@@ -184,7 +184,7 @@
     games=[];runError=null;stop=false;cancel=false;get('report').value='';get('range-start').value='1';get('range-end').value='';get('export-status').textContent='';
     setBusy(true);exportsEnabled();get('progress').max=count;get('progress').value=0;
     try{
-      worker=new Worker('diagnostic-worker.js?v=reply66');
+      worker=new Worker('diagnostic-worker.js?v=38cc229c');
       for(let i=0;i<count&&!stop;i++){
         const same=config.a===config.b, swap=!same&&i%2===1;
         const job={jobId:i+1,whiteModelKey:swap?config.b:config.a,blackModelKey:swap?config.a:config.b,
