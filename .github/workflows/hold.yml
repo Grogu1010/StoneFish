@@ -1,0 +1,43 @@
+name: Hold - independent 100-game trial against v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['models/dev/v6_7_u_hold.js','.github/workflows/hold.yml']
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          test "$(git hash-object models/dev/v6_7_u_hold.js)" = "e6c56bfa8b252778a4cafce89bc8d5fee29c0962"
+          cp models/dev/v6_7_u_hold.js v6_7.js
+      - run: node benchmarks/matchU.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchU.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
