@@ -74,7 +74,7 @@ async function search(line,nodes,move){
       pool.push({m,i,game});
    });
  }
- for(const kind of ['swing','tail','stop']){
+ for(const kind of ['swing','tail','extraSlow']){
    const key=kind==='swing'?'nextTurnLoss':'ms';
    const used=new Set();
    for(const {m,i,game} of pool.sort((a,b)=>b.m[key]-a.m[key])){
