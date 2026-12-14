@@ -1,0 +1,38 @@
+'use strict';
+const fs=require('node:fs');
+require('./buildAM.cjs');
+const original=fs.readFileSync('glide.js','utf8');
+for(const name of ['glide','reserve','shift']){
+ let code=original;
+ function edit(a,b){if(code.split(a).length!==2)throw Error(a);code=code.replace(a,b);}
+ if(name==='glide'){
+  // Diagnostics only. Do not alter search policy or include the trace in match engines.
+  edit('let rangeExit=false;', 'const history=[]; let rangeExit=false;');
+  edit('const now = performance.now();\n        const elapsed = now - startTime;',`const now = performance.now();
+        const elapsed = now - startTime;
+        if(natural && completedDepth>=10)history.push([completedDepth,bestMove,prevScore,completedRootRun,Math.round(elapsed),secondBestGap,+rootInCheck,+race,+unsettled,+sharp,+exposed,lastFullDepth]);`);
+  edit('rangeExit, stableTried,','history:history.concat([[completedDepth,bestMove,prevScore]]), rangeExit, stableTried,');
+ }else{
+  code=code.replaceAll('am-glide','ap-'+name).replace('AM glide','AP '+name);
+  edit('let rangeExit=false;', 'let costExit=false, rangeExit=false;');
+  edit('rangeExit, stableTried,','costExit, rangeExit, stableTried,');
+  // Keep the full search available in check, in pawn races, after
+  // instability or when a moderate edge may conceal a tactical reply.
+  edit('const curAfterProbe = performance.now();',`const protectedRoot=rootInCheck || race || unsettled || replyFailures ||
+          (material.endgame && (prevScore< -70 || (prevScore>=75 && prevScore<=210)));
+        const threshold=sharp || exposed || prevScore< -70 ? 15:13;
+        const allowance=fullMaxTimeMs*(sharp || exposed ? ${name==='reserve'?0.42:0.28}:${name==='reserve'?0.31:0.19});
+        const coherent=completedRootRun>=3 && Math.abs(prevScore-prevPrevScore)<=22;
+        if(natural && !protectedRoot && !retreat && game.halfmove<80 &&
+          completedDepth===lastFullDepth && lastFullDepth>=threshold &&
+          Math.abs(prevScore)<MATE_BOUND && memI32[rootMoveBase]===bestMove &&
+          ((coherent && elapsed>=140 && elapsed+forecastMs>allowance) ||
+            (completedRootRun>=2 && elapsed>allowance && Math.abs(prevScore-prevPrevScore)<35))){
+          costExit=convergenceExit=true;
+          break;
+        }
+        const curAfterProbe = performance.now();`);
+  edit('!rootInCheck && !retreat && game.halfmove<70','!rootInCheck && !retreat && !(material.endgame && prevScore>=75 && prevScore<=210) && game.halfmove<70');
+ }
+ fs.writeFileSync(name+'.js',code);
+}
