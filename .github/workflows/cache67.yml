@@ -1,0 +1,32 @@
+name: Measure v6.6 evaluation cache and CPU profile
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/cache67.cjs','.github/workflows/cache67.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git ls-files | grep -Ei '(wasm|kernel|v6_5|v65|v6_6|v66)' | head -120
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170588750
+          name: fitted
+      - run: node --cpu-prof --cpu-prof-name=search.cpuprofile benchmarks/cache67.cjs
+      - run: |
+          node -e "console.log(JSON.parse(require('fs').readFileSync('search.cpuprofile')).nodes.sort((a,b)=>b.hitCount-a.hitCount).slice(0,18).map(n=>[n.callFrame.functionName,n.hitCount]))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measurements
+          path: |
+            search.cpuprofile
+            parity.json
