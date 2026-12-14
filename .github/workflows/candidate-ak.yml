@@ -1,0 +1,113 @@
+name: AK - Measure search inlining costs
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/kernelAK.cjs','.github/workflows/candidate-ak.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170588750
+          name: fitted
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund binaryen@132.0.0
+      - run: node benchmarks/kernelAK.cjs build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            casesH.json
+            I?.js
+            *.wasm
+      - run: node --cpu-prof --cpu-prof-name=anchor.cpuprofile benchmarks/kernelAK.cjs trace
+      - run: node benchmarks/kernelAK.cjs profile
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - run: node benchmarks/kernelAK.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: kernel-*.json
+  select:
+    needs: screen
+    outputs:
+      play: ${{ steps.choose.outputs.play }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/kernelAK.cjs report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-ak
+          path: |
+            kernel.json
+            v6_7.js
+  games:
+    needs: select
+    if: needs.select.outputs.play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-ak
+      - run: node benchmarks/matchAK.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchAK.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
