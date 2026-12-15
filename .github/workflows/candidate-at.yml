@@ -1,0 +1,143 @@
+name: AT - Paired positional learning vs Challenge and v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildAT.cjs','benchmarks/screenAT.cjs','benchmarks/selectAT.cjs','.github/workflows/candidate-at.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170588750
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170404482
+          pattern: labels-*
+          merge-multiple: true
+      - run: node benchmarks/buildAT.cjs
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          apt-get "${opts[@]}" download stockfish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            casesH.json
+            stockfish*.deb
+            control.js
+            prefer.js
+            temper.js
+            challenge.js
+            weights.json
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166049394
+          pattern: review-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49420646520
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: dpkg-deb -x stockfish*.deb reviewer
+      - run: node benchmarks/screenAT.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: screen-*.json
+  select:
+    needs: screen
+    outputs:
+      play: ${{ steps.choose.outputs.play }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/selectAT.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-at
+          path: |
+            comparison.json
+            v6_7.js
+            control.js
+            prefer.js
+            temper.js
+            challenge.js
+            weights.json
+  games:
+    needs: select
+    if: needs.select.outputs.play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-at
+      - run: node benchmarks/matchAT.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchAT.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
