@@ -1,0 +1,135 @@
+name: AS - Selective reductions vs Challenge and v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildAS.cjs','benchmarks/screenAS.cjs','benchmarks/selectAS.cjs','.github/workflows/candidate-as.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49170588750
+          name: fitted
+      - run: node benchmarks/buildAS.cjs
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          apt-get "${opts[@]}" download stockfish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitted
+          path: |
+            casesH.json
+            stockfish*.deb
+            control.js
+            sieve.js
+            narrow.js
+            challenge.js
+  screen:
+    needs: fit
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49166049394
+          pattern: review-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49420646520
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: dpkg-deb -x stockfish*.deb reviewer
+      - run: node benchmarks/screenAS.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: screen-*.json
+  select:
+    needs: screen
+    outputs:
+      play: ${{ steps.choose.outputs.play }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitted
+      - id: choose
+        run: node benchmarks/selectAS.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-as
+          path: |
+            comparison.json
+            v6_7.js
+            control.js
+            sieve.js
+            narrow.js
+            challenge.js
+  games:
+    needs: select
+    if: needs.select.outputs.play == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-as
+      - run: node benchmarks/matchAS.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchAS.cjs report | tee result.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: result.txt
