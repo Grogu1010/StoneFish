@@ -1,0 +1,34 @@
+name: BA - WebAssembly kernel fixed-work equivalence and throughput
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/kernelBA.cjs','.github/workflows/kernel-ba.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50170693211
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y binaryen
+          wasm-opt --version
+      - run: node benchmarks/kernelBA.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: throughput
+          path: timings.json
