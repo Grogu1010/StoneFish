@@ -1,0 +1,25 @@
+name: Compare reversible history at fixed work
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/historyAY.cjs','.github/workflows/history-ay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49175890123
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/historyAY.cjs
