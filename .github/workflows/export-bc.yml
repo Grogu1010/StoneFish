@@ -1,0 +1,31 @@
+name: BC - check fitted table bounds and export coefficients
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/export-bc.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50185412352
+          name: fitted-tables
+          path: fitted
+      - run: |
+          node <<'NODE'
+          const a=require('./fitted/tables-1.json');
+          const s=require('node:fs').readFileSync('models/dev/v6_7_n_probe.js','utf8');
+          const base=JSON.parse(s.match(/const correction = (\[[^\]]+\]);/)[1]);
+          if(a.length!==384||a.some((v,i)=>!Number.isInteger(v)||Math.abs(v-base[i])>12))throw Error('Table mismatch');
+          console.log('Weights',JSON.stringify(a));
+          NODE
