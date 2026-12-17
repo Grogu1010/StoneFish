@@ -1,0 +1,42 @@
+name: BA - matched endgame search
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildBA.cjs','benchmarks/screenBA.cjs','benchmarks/reportBA.cjs','.github/workflows/screen-ba.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50170693211
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/buildBA.cjs && node benchmarks/screenBA.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-${{ matrix.slot }}
+          path: sample-*.json
+  report:
+    needs: sample
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sample-*
+          merge-multiple: true
+      - run: node benchmarks/reportBA.cjs
