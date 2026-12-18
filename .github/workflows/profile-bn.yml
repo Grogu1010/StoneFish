@@ -1,0 +1,21 @@
+name: Deep Verify time distribution
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/profile-bn.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50232031528
+          pattern: games-verify-*
+          merge-multiple: true
+      - run: node benchmarks/profileBN.cjs
