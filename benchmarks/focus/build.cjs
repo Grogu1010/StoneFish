@@ -11,7 +11,7 @@ function build(bonus){
  const source=original.replace(anchor,
   'const focus=natural && !race && Math.abs(staticScore)<=200 ? (rootInCheck || riskFactor===1.32 ? 1 : Math.abs(staticScore)<=90 ? 0.5 : 0) : 0;\n        const extraEffort=natural ? (1+focus*'+bonus+')*');
  const binary=Buffer.from(source.match(/__WASM_B64_START__ \*\/ '([^']+)'/)[1],'base64');
- const checks=require('./check.cjs')(source,binary,true);
+ const checks=require('../ten/check.cjs')(source,binary,true);
  console.log('PanoramaFocus',bonus,checks);
  return source;
 }

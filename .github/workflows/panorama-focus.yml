@@ -1,4 +1,4 @@
-name: Check Panorama selective search
+name: Check Panorama selective search bounds
 on:
   push:
     branches: [bench/v67-live]
