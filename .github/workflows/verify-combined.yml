@@ -1,0 +1,54 @@
+name: BT - verify Diagonal Development and parent scores
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/verify-combined.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50388135236
+          pattern: games-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50384974791
+          pattern: games-*
+          merge-multiple: true
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          name: scheduled-field
+          path: field
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const fs=require('node:fs'), {execFileSync}=require('node:child_process');
+            const items=await github.paginate(github.rest.actions.listWorkflowRunArtifacts,{
+              ...context.repo,run_id:50273464389,per_page:100
+            });
+            const files=items.filter(x=>/^records-r11-\d+$/.test(x.name));
+            if(files.length!==16)throw Error('Missing reference');
+            fs.mkdirSync('development',{recursive:true});
+            async function extract(){
+              while(files.length){
+                const a=files.pop(),file=a.id+'.zip';
+                const res=await github.rest.actions.downloadArtifact({...context.repo,artifact_id:a.id,archive_format:'zip'});
+                fs.writeFileSync(file,Buffer.from(res.data));
+                execFileSync('unzip',['-oq',file,'slot-*.jsonl','-d','development']);
+                fs.unlinkSync(file);
+              }
+            }
+            await Promise.all(Array.from({length:4},extract));
+      - run: node benchmarks/match16.cjs report && node benchmarks/diagonal-audit.cjs && node benchmarks/pairedBT.cjs
