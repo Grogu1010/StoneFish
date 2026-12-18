@@ -1,0 +1,54 @@
+name: Harbor family - verify matched results and timing
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/familyBL.cjs','.github/workflows/family-bl.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50217721655
+          pattern: games-*
+          merge-multiple: true
+          path: harbor
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50227833127
+          pattern: games-*
+          merge-multiple: true
+          path: plus
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50229814399
+          pattern: games-*
+          merge-multiple: true
+          path: deep
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50232031528
+          pattern: games-guard-*
+          merge-multiple: true
+          path: guard
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50232031528
+          pattern: games-verify-*
+          merge-multiple: true
+          path: verify
+      - run: node benchmarks/familyBL.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: summary.json
