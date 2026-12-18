@@ -1,0 +1,29 @@
+name: BS - compare full Diagonal strategy on natural searches
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/armx-combined.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50241337118
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/armx-combined.cjs
