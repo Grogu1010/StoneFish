@@ -1,0 +1,23 @@
+name: Check Panorama selective search
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/panorama-focus.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403099597
+          name: ten-models
+          path: field
+      - run: node benchmarks/focus/build.cjs check
