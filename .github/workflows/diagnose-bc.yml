@@ -1,0 +1,38 @@
+name: Atlas live scores and paired comparison with Focus
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/diagnose-bc.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50187946944
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50185222688
+          pattern: games-*
+          merge-multiple: true
+          path: focus
+      - run: node benchmarks/pairedBC.cjs && node benchmarks/diagnoseAY.cjs && node benchmarks/phasesBA.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnosis
+          path: |
+            diagnosis.json
+            pairs.json
