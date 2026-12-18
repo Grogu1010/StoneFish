@@ -1,0 +1,116 @@
+name: BU - Ten ARMX 1.6 models vs v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/ten-cup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403099597
+          name: ten-models
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  Development16:
+    needs: prepare
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm1'
+      ids: '1'
+  Panorama:
+    needs: Development16
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm6'
+      ids: '6'
+  Mobilise:
+    needs: Panorama
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm2'
+      ids: '2'
+  Hunter:
+    needs: Mobilise
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm7'
+      ids: '7'
+  Sanctuary:
+    needs: Hunter
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm3'
+      ids: '3'
+  Spear:
+    needs: Sanctuary
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm8'
+      ids: '8'
+  Centre:
+    needs: Spear
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm4'
+      ids: '4'
+  Anchor:
+    needs: Centre
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm9'
+      ids: '9'
+  Connection:
+    needs: Anchor
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm5'
+      ids: '5'
+  Crosswind:
+    needs: Connection
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'm10'
+      ids: '10'
+  rank:
+    needs: Crosswind
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-m*
+          merge-multiple: true
+          path: scores
+      - id: standings
+        run: node benchmarks/ten/rank.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standings
+          path: standings.json
+    outputs:
+      winner: ${{ steps.standings.outputs.winner }}
+  confirmation:
+    needs: rank
+    if: needs.rank.outputs.winner != ''
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: 'confirmation'
+      ids: ${{ needs.rank.outputs.winner }}
+      phase: confirm
