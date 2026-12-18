@@ -1,0 +1,24 @@
+name: Inspect Stonefish search and evaluation layout
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/layout-bf.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+          node <<'NODE'
+          const fs=require('fs'),s=fs.readFileSync('models/dev/v6_7_n_probe.js','utf8');
+          fs.writeFileSync('engine.wasm',Buffer.from(s.match(/__WASM_B64_START__ \*\/ '([^']+)'/)[1],'base64'));
+          NODE
+          wasm2wat engine.wasm -o engine.wat
+          gzip -c engine.wat | base64 -w 3000 | sed 's/^/WAT /'
+          awk '/^  \(func /{p=1} /^  \(table |^  \(memory /{p=0} p && (/^  \(func / || /i32.const [0-9]{5,}/ || /call [0-9]/){print}' engine.wat | head -n 4000
