@@ -1,0 +1,83 @@
+name: BT - Diagonal Development ARMX 1.6 vs v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/combined-match.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            for(let i=0;i<165;i++){
+              const {data}=await github.rest.actions.getWorkflowRun({...context.repo,run_id:50385862088});
+              if(data.status==='completed')return;
+              await new Promise(resolve=>setTimeout(resolve,60000));
+            }
+            core.setFailed('The ARMX control is still running.');
+  games:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50387963682
+          name: diagonal-development
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          name: scheduled-field
+          path: field
+      - run: node benchmarks/match16.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          name: scheduled-field
+          path: field
+      - run: node benchmarks/match16.cjs report && node benchmarks/diagonal-audit.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50384974791
+          pattern: games-*
+          merge-multiple: true
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          pattern: records-r10-*
+          merge-multiple: true
+          path: development
+      - run: node benchmarks/pairedBT.cjs
