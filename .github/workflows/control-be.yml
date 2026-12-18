@@ -1,0 +1,42 @@
+name: BE control - Precision vs v6.6 (100 games)
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/control-be.yml']
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node benchmarks/buildBA.cjs && cp precision.js v6_7.js && node --check v6_7.js
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 0
+        with:
+          name: control-be
+          path: v6_7.js
+      - run: node benchmarks/matchBE.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: game-*.json
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: node benchmarks/matchBE.cjs report
