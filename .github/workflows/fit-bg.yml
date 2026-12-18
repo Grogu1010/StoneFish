@@ -1,0 +1,53 @@
+name: BG - evaluate king and pawn geometry
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/fitBG.cjs','benchmarks/geometryBG.cjs','.github/workflows/fit-bg.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50167700660
+          pattern: games-*
+          merge-multiple: true
+          path: ay
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50170693211
+          pattern: games-*
+          merge-multiple: true
+          path: az
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50180413207
+          pattern: games-*
+          merge-multiple: true
+          path: ba
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50185222688
+          pattern: games-*
+          merge-multiple: true
+          path: bb
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50208414163
+          pattern: games-*
+          merge-multiple: true
+          path: be
+      - run: node benchmarks/fitBG.cjs
