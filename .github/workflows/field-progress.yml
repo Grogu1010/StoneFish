@@ -1,0 +1,33 @@
+name: Stonefish field progress and shared opening analysis
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/field-progress.yml','benchmarks/field-progress.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  progress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          pattern: scores-r*
+          path: scores
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273464389
+          pattern: records-r*
+          path: records
+      - run: node benchmarks/field-progress.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standings
+          path: progress.json
