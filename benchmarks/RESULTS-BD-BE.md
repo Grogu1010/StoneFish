@@ -26,4 +26,10 @@ Sentinel uses Precision as its base. [The timing audit](https://github.com/Grogu
 | 1.00 | 3492 | 233 | 16 / 2929 |
 | 1.32 | 943 | 631 | 67 / 937 |
 
-These figures show that the predictor separates risk levels. Measuring how much the extra time helps requires a matched Precision control on the same openings.
+These figures show that the predictor separates risk levels. The matched control below compares the entire time allocation policy.
+
+## Matched Precision control
+
+[Precision on indices 3100–3149](https://github.com/Grogu1010/StoneFish/actions/runs/50211316582) finished 27/20/53 against v6.6 and scored 37 points at 3.482× speed (282.1 ms versus 982.4 ms). Sentinel scored 44 on the same schedule. The seven-point gain came from three more wins, eight more draws and eleven fewer losses. Sentinel spent 25.3 ms more per move on average.
+
+[Verification](https://github.com/Grogu1010/StoneFish/actions/runs/50213811887) confirmed the colours and starting positions matched across both runs. All 100 games per build count. The 50 opening pairs contained 49 distinct starting FENs. Sentinel improved on 15 distinct starts, tied on 25 and declined on 9. A two-sided sign-flip test grouping both colours and duplicate FENs together gave p = 0.104. The observed difference warrants further testing and does not establish a reliable strength gain. Neither build qualifies for release.
