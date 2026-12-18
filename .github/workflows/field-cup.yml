@@ -1,0 +1,128 @@
+name: BR - 50 candidates vs v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/field-cup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273128924
+          name: field
+          path: field
+      - run: node benchmarks/field/play.cjs schedule
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  round1:
+    needs: schedule
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r1'
+      ids: '43'
+  round2:
+    needs: round1
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r2'
+      ids: '3,26,36,9'
+  round3:
+    needs: round2
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r3'
+      ids: '2,28,42,13,37'
+  round4:
+    needs: round3
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r4'
+      ids: '1,27,41,18,46'
+  round5:
+    needs: round4
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r5'
+      ids: '4,29,40,14,47'
+  round6:
+    needs: round5
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r6'
+      ids: '5,30,38,15,48'
+  round7:
+    needs: round6
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r7'
+      ids: '6,31,39,16,49'
+  round8:
+    needs: round7
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r8'
+      ids: '7,32,44,17,50'
+  round9:
+    needs: round8
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r9'
+      ids: '8,33,45,19,25'
+  round10:
+    needs: round9
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r10'
+      ids: '10,34,20,21,22'
+  round11:
+    needs: round10
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'r11'
+      ids: '11,35,12,23,24'
+  rank:
+    needs: round11
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-r*
+          merge-multiple: true
+          path: scores
+      - id: result
+        run: node benchmarks/field/report.cjs rank
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leaderboard
+          path: leaderboard.json
+    outputs:
+      winner: ${{ steps.result.outputs.winner }}
+  confirmation:
+    needs: rank
+    if: needs.rank.outputs.winner != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: 'confirmation'
+      ids: ${{ needs.rank.outputs.winner }}
+      phase: confirm

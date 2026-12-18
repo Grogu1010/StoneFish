@@ -1,0 +1,72 @@
+name: Stonefish batch
+on:
+  workflow_call:
+    inputs:
+      batch:
+        type: string
+        required: true
+      ids:
+        type: string
+        required: true
+      phase:
+        type: string
+        default: test
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - name: Play pairs
+        env:
+          IDS: ${{ inputs.ids }}
+          STAGE: ${{ inputs.phase }}
+        run: node benchmarks/field/play.cjs "$IDS" ${{ matrix.slot }} "$STAGE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: records-${{ inputs.batch }}-${{ matrix.slot }}
+          path: played/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: records-${{ inputs.batch }}-*
+          merge-multiple: true
+          path: logs
+      - id: result
+        env:
+          IDS: ${{ inputs.ids }}
+          STAGE: ${{ inputs.phase }}
+          BATCH: ${{ inputs.batch }}
+        run: node benchmarks/field/report.cjs batch "$BATCH" "$IDS" "$STAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ inputs.batch }}-${{ steps.result.outputs.tag }}
+          path: results-*.json
+          if-no-files-found: error
