@@ -1,0 +1,39 @@
+name: First changed move vs Select
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/compare-bq.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50241337118
+          pattern: games-*
+          merge-multiple: true
+          path: select
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50263258550
+          pattern: games-*
+          merge-multiple: true
+          path: hold
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50266024731
+          pattern: games-*
+          merge-multiple: true
+          path: counter
+      - run: node benchmarks/divergeBQ.cjs
