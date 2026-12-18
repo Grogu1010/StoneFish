@@ -13,7 +13,7 @@ for(const dir of fs.readdirSync('records')){
   }
  }
 }
-const table=['# Stonefish standings','','| Candidate | W/D/L | Points | Speed | Pass |','|---|---|---|---|---|'];
+const table=[completed.length===50?'# Stonefish final standings':'# Stonefish standings','','| Candidate | W/D/L | Points | Speed | Pass |','|---|---|---|---|---|'];
 const stats={completed:completed.length,finishedGames:completed.reduce((n,r)=>n+r.w+r.d+r.l,0),
  speed:completed.filter(r=>r.speed>=3).length,parity:completed.filter(r=>r.points>=50).length,
  both:completed.filter(r=>r.pass).length};
