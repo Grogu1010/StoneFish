@@ -1,7 +1,9 @@
 'use strict';
 const fs=require('node:fs');
+const originalArg=process.argv[2];
 process.argv[2]='select';
 require('./buildBN.cjs');
+process.argv[2]=originalArg;
 const source=fs.readFileSync('v6_7.js','utf8');
 fs.writeFileSync('select.js',source);
 const encoded=source.match(/__WASM_B64_START__ \*\/ '([^']+)'/)[1];

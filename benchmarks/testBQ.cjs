@@ -31,4 +31,4 @@ for(let i=1+Number(process.argv[2]);i<=100;i+=4){
  }
 }
 console.log('Parity',JSON.stringify({n,changed,ms,depth}));
-if(changed===0)throw Error('No effect');
+if(n!==75||changed===0)throw Error('No effect');

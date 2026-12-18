@@ -2,7 +2,7 @@ name: BQ - checking capture parity
 on:
   push:
     branches: [bench/v67-live]
-    paths: ['.github/workflows/parity-bq.yml']
+    paths: ['benchmarks/buildBQ.cjs','benchmarks/testBQ.cjs','.github/workflows/parity-bq.yml']
 permissions:
   contents: read
   actions: read
