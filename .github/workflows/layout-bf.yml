@@ -20,4 +20,4 @@ jobs:
           fs.writeFileSync('engine.wasm',Buffer.from(s.match(/__WASM_B64_START__ \*\/ '([^']+)'/)[1],'base64'));
           NODE
           wasm2wat engine.wasm -o engine.wat
-          grep -B 7 -A 7 -E '(131071|6291456|10485760|4194304)' engine.wat
+          sed -n '/^  (func (;32;)/,/^  (func (;33;)/p' engine.wat | sed 's/^ *//;s/  ;;.*//'
