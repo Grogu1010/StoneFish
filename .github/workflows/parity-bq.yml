@@ -1,0 +1,28 @@
+name: BQ - checking capture parity
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/parity-bq.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        shard: [0,1,2,3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50241337118
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/testBQ.cjs ${{ matrix.shard }}
