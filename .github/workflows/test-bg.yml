@@ -1,0 +1,25 @@
+name: Harbor evaluation parity
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/buildBG.cjs','benchmarks/testBG.cjs','.github/workflows/test-bg.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50208414163
+          pattern: games-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/testBG.cjs
