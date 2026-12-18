@@ -14,9 +14,9 @@ const binary=fs.readFileSync('strategy.wasm');
 if(!WebAssembly.validate(binary))throw Error('Invalid native strategy');
 let code=base.replace(token,binary.toString('base64'));
 function change(a,b){if(code.split(a).length!==2)throw Error(a);code=code.replace(a,b)}
-change('const ultraPlan = typeof scope.ARMX_1_5_ULTRA',`const ultraPlan = scope.ARMX_1_6?.plan ?
+change('const ultraPlan = scope.ARMX_1_5_ULTRA && typeof scope.ARMX_1_5_ULTRA',`const ultraPlan = scope.ARMX_1_6?.plan ?
         scope.ARMX_1_6.plan(game,{phase,pieces},staticScore) :
-        typeof scope.ARMX_1_5_ULTRA`);
+        scope.ARMX_1_5_ULTRA && typeof scope.ARMX_1_5_ULTRA`);
 change('W.orderRootMoves(phase);',`W.orderRootMoves(phase);
       const strategyChanges=natural && ultraPlan?.version==='1.6' ?
         scope.ARMX_1_6.order(game,ultraPlan,memI32,rootMoveBase,M_ROOT_SCORE_BUF>>>2,rootLen) : 0;`);
