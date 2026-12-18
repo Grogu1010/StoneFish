@@ -1,4 +1,4 @@
-name: Check Panorama selective search bounds
+name: Panorama Focus after ten-model tournament
 on:
   push:
     branches: [bench/v67-live]
@@ -6,9 +6,14 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      play: ${{ steps.focus.outputs.play }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,4 +25,23 @@ jobs:
           run-id: 50403099597
           name: ten-models
           path: field
-      - run: node benchmarks/focus/build.cjs check
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403398632
+          name: standings
+          path: prior
+      - id: focus
+        run: node benchmarks/focus/build.cjs
+      - uses: actions/upload-artifact@v4
+        if: steps.focus.outputs.play == 'yes'
+        with:
+          name: scheduled-field
+          path: field/
+  match:
+    needs: check
+    if: needs.check.outputs.play == 'yes'
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      ids: '6'
+      batch: 'focus'
