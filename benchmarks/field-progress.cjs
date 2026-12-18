@@ -14,6 +14,11 @@ for(const dir of fs.readdirSync('records')){
  }
 }
 const table=['# Stonefish standings','','| Candidate | W/D/L | Points | Speed | Pass |','|---|---|---|---|---|'];
+const stats={completed:completed.length,finishedGames:completed.reduce((n,r)=>n+r.w+r.d+r.l,0),
+ speed:completed.filter(r=>r.speed>=3).length,parity:completed.filter(r=>r.points>=50).length,
+ both:completed.filter(r=>r.pass).length};
+console.log('Totals',JSON.stringify(stats));
+table.splice(1,0,'',stats.completed+' candidates, '+stats.finishedGames+' finished games. '+stats.speed+' reached 3× speed, '+stats.parity+' reached 50 points, '+stats.both+' qualified.');
 const pairs=new Map(),partial=[];
 for(const r of completed){
  const rows=all.get(r.id);
@@ -40,5 +45,5 @@ for(let i=1;i<=100;i++)if(completed.every(r=>{
  return ['1-0','0-1'].includes(g.result)&&(g.result==='1-0')!==(g.white==='v67');
 }))common.neverTiedOrWonGames++;
 console.log('Common',JSON.stringify(common),'Partial',JSON.stringify(partial));
-fs.writeFileSync('progress.json',JSON.stringify({completed,common,partial},null,2));
+fs.writeFileSync('progress.json',JSON.stringify({stats,completed,common,partial},null,2));
 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,table.join('\n'));
