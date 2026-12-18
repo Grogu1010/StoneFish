@@ -1,0 +1,30 @@
+name: Profile ARMX 1.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/armx-lab.yml','benchmarks/armx-lab/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403099597
+          name: ten-models
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403398632
+          name: records-m1-0
+          path: samples
+      - run: node benchmarks/armx-lab/profile.cjs
