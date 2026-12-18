@@ -2,7 +2,7 @@ name: Sentinel and Precision matched comparison
 on:
   push:
     branches: [bench/v67-live]
-    paths: ['.github/workflows/paired-be.yml']
+    paths: ['benchmarks/pairedBE.cjs','.github/workflows/paired-be.yml']
 permissions:
   contents: read
   actions: read

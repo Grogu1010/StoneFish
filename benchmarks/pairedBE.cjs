@@ -26,7 +26,13 @@ fs.writeFileSync('pairs.json',JSON.stringify({results,diffs},null,2));
 // Treat both colours as one unit. Enumerate the null distribution of
 // the total paired score by swapping the two builds within each pair.
 let dist=new Map([[0,1]]);
-for(const d of diffs){
+const starts=new Map();
+diffs.forEach((d,i)=>{
+ const fen=results[2*i].fen;
+ starts.set(fen,(starts.get(fen)||0)+d);
+});
+console.log('Matched distinct starts',count([...starts.values()]));
+for(const d of starts.values()){
  const next=new Map();
  for(const [s,p] of dist)for(const x of [s-d,s+d])next.set(x,(next.get(x)||0)+p/2);
  dist=next;
