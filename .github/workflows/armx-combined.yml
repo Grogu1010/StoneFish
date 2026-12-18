@@ -2,7 +2,7 @@ name: BS - compare full Diagonal strategy on natural searches
 on:
   push:
     branches: [bench/v67-live]
-    paths: ['.github/workflows/armx-combined.yml']
+    paths: ['benchmarks/armx-combined.cjs','.github/workflows/armx-combined.yml']
 permissions:
   contents: read
   actions: read

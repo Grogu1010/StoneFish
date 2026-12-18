@@ -17,7 +17,7 @@ function player(name){
 }
 require('node:child_process').execFileSync(process.execPath,['benchmarks/buildBN.cjs','select']);
 fs.writeFileSync('original16.js',fs.readFileSync('v6_7.js','utf8').replace('const pace=0.43*riskFactor;','const pace=0.38*riskFactor;'));
-const players=['control16','v6_7'].map(player),rows=[];
+const players=['original16','diagonal16'].map(player),rows=[];
 for(let i=1;i<=100;i++){
  const g=JSON.parse(fs.readFileSync('games/game-'+i+'.json'));
  const set=g.moves.filter(m=>m.legalMoves>1&&m.ply>=15&&m.fen.split(' ')[0].includes(m.color==='w'?'B':'b'));
