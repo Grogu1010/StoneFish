@@ -1,0 +1,35 @@
+name: Fit quiet move priorities from v6.6 decisions
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/ordering/train.cjs','.github/workflows/order-fit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403398632
+          pattern: records-m*
+          merge-multiple: true
+          path: train
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439792721
+          pattern: screen-*
+          merge-multiple: true
+          path: test
+      - run: node benchmarks/ordering/train.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quiet-weights
+          path: weights.json
