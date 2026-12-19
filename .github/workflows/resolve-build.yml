@@ -2,7 +2,7 @@ name: Build and verify Development search candidates
 on:
   push:
     branches: [bench/v67-live]
-    paths: ['benchmarks/resolve/cache.cjs','benchmarks/resolve/build.cjs','.github/workflows/resolve-build.yml']
+    paths: ['benchmarks/resolve/schedule.cjs','benchmarks/resolve/cache.cjs','benchmarks/resolve/build.cjs','.github/workflows/resolve-build.yml']
 permissions:
   contents: read
   actions: read
