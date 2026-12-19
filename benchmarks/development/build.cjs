@@ -17,7 +17,7 @@ assert.equal(uncertainty(55,true,5),0.24);
 assert.equal(uncertainty(75,false,42),0.24);
 let tuned=base;
 function edit(a,b){assert.equal(tuned.split(a).length,2,a);tuned=tuned.replace(a,b)}
-edit('let lastFullDepth = 0;', 'let lastFullDepth = 0, decisionExtraMs=0, decisionDepth=0;\\n'+uncertainty.toString());
+edit('let lastFullDepth = 0;', 'let lastFullDepth = 0, decisionExtraMs=0, decisionDepth=0;\n'+uncertainty.toString());
 edit('const budget=extraEffort*',`// Only spend extra after a completed, unrestricted root iteration.
     if(natural && full && !decisionExtraMs && !recovery && !race && !critical &&
        !largeEdge && !recurring && game.halfmove<90 && Math.abs(prevScore)<300 &&
