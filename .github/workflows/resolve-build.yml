@@ -1,0 +1,32 @@
+name: Build and verify Development search candidates
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/resolve/cache.cjs','benchmarks/resolve/build.cjs','.github/workflows/resolve-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50436251405
+          name: evaluation
+          path: field
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+          node benchmarks/resolve/build.cjs
+          node benchmarks/resolve/schedule.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolve
+          path: field/
