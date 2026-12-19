@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),z=require('node:zlib');
-const games=fs.readdirSync('logs').filter(f=>f.endsWith('.gz')).map(f=>JSON.parse(z.gunzipSync(fs.readFileSync('logs/'+f)))));
+const games=fs.readdirSync('logs').filter(f=>f.endsWith('.gz')).map(f=>JSON.parse(z.gunzipSync(fs.readFileSync('logs/'+f))));
 const moves=games.flatMap(g=>g.moves.filter(m=>m.legalMoves>1));
 const sample=moves.find(m=>m.model==='v67');
 console.log('Audit games',games.length,JSON.stringify(sample.search));
