@@ -1,0 +1,28 @@
+name: Verify original Development and extra search time
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/development/build.cjs','.github/workflows/development-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50273128924
+          name: field
+          path: archive
+      - run: node benchmarks/development/build.cjs
+      - run: node benchmarks/field/play.cjs schedule
+      - uses: actions/upload-artifact@v4
+        with:
+          name: development-pair
+          path: field/
