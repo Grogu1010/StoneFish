@@ -1,0 +1,63 @@
+name: Development search budget vs v6.6
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/development-pair.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431564137
+          name: development-pair
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  DevelopmentFocus:
+    needs: prepare
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: deeper
+      ids: '2'
+  Original:
+    needs: DevelopmentFocus
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: original
+      ids: '1'
+  compare:
+    needs: Original
+    runs-on: ubuntu-latest
+    outputs:
+      best: ${{ steps.result.outputs.best }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: scores
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: records-*
+          path: records
+      - id: result
+        run: node benchmarks/development/compare.cjs
+  confirm:
+    needs: compare
+    if: needs.compare.outputs.best != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: confirm
+      ids: ${{ needs.compare.outputs.best }}
+      phase: confirm
