@@ -1,0 +1,100 @@
+name: Resolve screening and independent matches
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/resolve-games.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50436467546
+          name: resolve
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  games:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - run: node benchmarks/resolve/play.cjs ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ matrix.slot }}
+          path: played/
+          retention-days: 14
+  decide:
+    needs: games
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.pick.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-*
+          path: logs
+          merge-multiple: true
+      - id: pick
+        run: node benchmarks/resolve/score.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assessment
+          path: screen.json
+  match:
+    needs: decide
+    if: needs.decide.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: resolve
+      ids: ${{ needs.decide.outputs.ids }}
+  select:
+    needs: match
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.pick.outputs.id }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-resolve-*
+          path: results
+          merge-multiple: true
+      - id: pick
+        run: |
+          node -e "const best=require('./results/results-resolve.json').find(r=>r.pass);require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'id='+(best?.id||'')+'\n')"
+  confirm:
+    needs: select
+    if: needs.select.outputs.id != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: confirm
+      ids: ${{ needs.select.outputs.id }}
+      phase: confirm
