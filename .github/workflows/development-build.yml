@@ -20,6 +20,12 @@ jobs:
           run-id: 50273128924
           name: field
           path: archive
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403398632
+          name: records-m1-0
+          path: samples
       - run: node benchmarks/development/build.cjs
       - run: node benchmarks/field/play.cjs schedule
       - uses: actions/upload-artifact@v4
