@@ -1,0 +1,30 @@
+name: Audit search and root decisions
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/resolve/audit.cjs','.github/workflows/resolve-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          pattern: records-deeper-*
+          merge-multiple: true
+          path: logs
+      - run: node benchmarks/resolve/audit.cjs
