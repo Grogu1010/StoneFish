@@ -1,0 +1,68 @@
+name: Tempo Swing and Base paired 100-game trials
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/tempo-depth.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50476894463
+          name: tempo-depth
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  swing:
+    needs: prepare
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: '1,2'
+      batch: swing
+  base:
+    needs: swing
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: '3,4'
+      batch: base
+  compare:
+    needs: base
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.compare.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: scores
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: records-*
+          path: logs
+          merge-multiple: true
+      - id: compare
+        run: node benchmarks/tempo-depth/compare.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-comparison
+          path: comparisons.json
+  repeat:
+    needs: compare
+    if: needs.compare.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: ${{ needs.compare.outputs.ids }}
+      batch: repeat
+      phase: confirm
