@@ -1,0 +1,33 @@
+name: Fit Development evaluation from archived v6.6 searches
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/resolve/fit.cjs','.github/workflows/resolve-fit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50403398632
+          pattern: records-m*
+          path: logs
+      - run: node benchmarks/resolve/fit.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation
+          path: field/
