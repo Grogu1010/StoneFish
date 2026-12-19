@@ -1,4 +1,4 @@
-name: Profile ARMX 1.6
+name: ARMX 1.6 controller trials
 on:
   push:
     branches: [bench/v67-live]
@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
 jobs:
   profile:
     runs-on: ubuntu-latest
@@ -34,3 +37,59 @@ jobs:
           name: standings
           path: prior
       - run: node benchmarks/armx-lab/profile.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: |
+            field/1.js
+            field/2.js
+            field/3.js
+            field/models.json
+            field/schedule.json
+  Stream:
+    needs: profile
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: stream
+      ids: '1'
+  Pulse:
+    needs: Stream
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: pulse
+      ids: '2'
+  CentrePulse:
+    needs: Pulse
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: centre
+      ids: '3'
+  rank:
+    needs: CentrePulse
+    runs-on: ubuntu-latest
+    outputs:
+      best: ${{ steps.pick.outputs.best }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: scores
+          merge-multiple: true
+      - id: pick
+        run: |
+          node <<'JS'
+          const fs=require('node:fs');
+          const rows=['stream','pulse','centre'].flatMap(n=>require('./scores/results-'+n+'.json'));
+          if(rows.length!==3 || rows.some((r,i)=>r.id!==i+1 || r.w+r.d+r.l+r.u!==100)) throw Error('Missing results');
+          const best=rows.filter(r=>r.pass).sort((a,b)=>b.points-a.points||b.speed-a.speed)[0];
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'best='+(best?.id||'')+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,rows.map(r=>'- '+r.name+' '+r.points+' points, '+r.speed.toFixed(3)+'×').join('\n'));
+          JS
+  confirm:
+    needs: rank
+    if: needs.rank.outputs.best != ''
+    uses: ./.github/workflows/ten-game.yml
+    with:
+      batch: confirm
+      ids: ${{ needs.rank.outputs.best }}
+      phase: confirm

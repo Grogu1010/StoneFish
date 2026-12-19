@@ -24,7 +24,7 @@ function activity(b,s,white){
   for(const d of [7,9])if(Math.abs(((a+d)&7)-(a&7))===1&&b[a+d]===pawn)links++;
  return {mobility,pressure,major,wings:wings===3,links};
 }
-const t={id:+id,name:models[id-1].name,turns:0,choices:0,directTrades:0,chainGames:0,
+const t={extensions:0,early:0,repeatSearches:0,depthSum:0,id:+id,name:models[id-1].name,turns:0,choices:0,directTrades:0,chainGames:0,
  lone:0,reach:0,king:0,major:0,wings:0,links:0,pushes:0,opposite:0,afterTrade:0,afterReach:0,activeChain:0};
 for(let i=1;i<=100;i++){
  const g=JSON.parse(zlib.gunzipSync(fs.readFileSync('logs/'+id+'-'+i+'.json.gz')));
@@ -35,6 +35,10 @@ for(let i=1;i<=100;i++){
   const z=m.search,b=board(m.fen),from=square(m.move),to=square(m.move.slice(2));
   assert.equal(z.armxVersion,'1.6');
   t.turns++;
+  t.extensions+=Number(z.armxSpent>0);
+  t.early+=Number(!!z.armxSaved);
+  t.repeatSearches+=z.aspirationResearches||0;
+  t.depthSum+=z.fullRootDepth||0;
   if(z.tradeSquare>=0){
    t.choices++;
    const reply=g.moves[ix+1];
@@ -62,8 +66,10 @@ for(let i=1;i<=100;i++){
  t.chainGames+=+linked;t.activeChain+=+combined;
 }
 function ratio(a,b){return b?+(a/b).toFixed(3):null}
-const summary={...t,meanReach:ratio(t.reach,t.lone),postTradeReach:ratio(t.afterReach,t.afterTrade),kingRate:ratio(t.king,t.lone),majorRate:ratio(t.major,t.lone),bothWings:ratio(t.wings,t.lone),meanLinks:ratio(t.links,t.lone),preferredPawnRate:ratio(t.opposite,t.pushes)};
+const summary={...t,meanFullDepth:ratio(t.depthSum,t.turns),meanReach:ratio(t.reach,t.lone),postTradeReach:ratio(t.afterReach,t.afterTrade),kingRate:ratio(t.king,t.lone),majorRate:ratio(t.major,t.lone),bothWings:ratio(t.wings,t.lone),meanLinks:ratio(t.links,t.lone),preferredPawnRate:ratio(t.opposite,t.pushes)};
 console.log('Activity',JSON.stringify(summary));
 fs.writeFileSync('results-'+batch+'-activity.txt',JSON.stringify(summary));
 fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\nBishop activity on non-forced turns\n\n'+
  'Mean reach '+summary.meanReach+' squares. Direct exchanges '+t.directTrades+'. Games with a later chain push '+t.chainGames+'. Games with the linked chain and at least five reachable squares after the exchange '+t.activeChain+'.\n');
+
+fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\nARMX extensions '+t.extensions+', early exits under the new rule '+t.early+', aspiration retries '+t.repeatSearches+', mean full depth '+summary.meanFullDepth+' over '+t.turns+' non-forced moves.\n');
