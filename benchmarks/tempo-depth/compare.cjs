@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),z=require('node:zlib'),assert=require('node:assert/strict');
-const rows=['swing','base'].flatMap(k=>require('../../scores/results-'+k+'.json')).sort((a,b)=>a.id-b.id);
+const rows=['deep','controls'].flatMap(k=>require('../../scores/results-'+k+'.json')).sort((a,b)=>a.id-b.id);
 assert.deepEqual(rows.map(r=>r.id),[1,2,3,4]);
 const summary=['# Extra search time against v6.6','','| Engine | W / D / L | Points | Speed | ms per move | Mean full depth | Boosted moves |','|---|---|---|---|---|---|---|'];
 const data=rows.map(r=>{

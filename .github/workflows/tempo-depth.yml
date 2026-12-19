@@ -1,13 +1,13 @@
-name: Tempo Swing and Base paired 100-game trials
+name: Isolated Tempo Deep trials
 on:
   push:
-    branches: [bench/v67-live]
+    branches: [bench/tempo-depth-isolated]
     paths: ['.github/workflows/tempo-depth.yml']
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: stonefish-field-tournament
+  group: stonefish-tempo-depth-isolated
   cancel-in-progress: false
 jobs:
   prepare:
@@ -23,20 +23,40 @@ jobs:
         with:
           name: scheduled-field
           path: field/
-  swing:
+  check_queue:
     needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Retire only the unstarted duplicate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          path="repos/Grogu1010/StoneFish/actions/runs/50477005890"
+          state=$(gh api "$path" --jq '[.head_sha,.status,.conclusion] | join(" ")')
+          case "$state" in
+            "7fc00043ef66ee2df8d9a7acd8dcee59bc2cd3c6 pending"*)
+              test "$(gh api "$path/jobs" --jq .total_count)" = 0
+              gh api --method POST "$path/cancel" ;;
+            "7fc00043ef66ee2df8d9a7acd8dcee59bc2cd3c6 completed cancelled") ;;
+            *) echo "Original no longer pending. Stop to avoid duplicating games. $state"; exit 1 ;;
+          esac
+  deep:
+    needs: check_queue
     uses: ./.github/workflows/field-wave.yml
     with:
-      ids: '1,2'
-      batch: swing
-  base:
-    needs: swing
+      ids: '1,3'
+      batch: deep
+  controls:
+    needs: deep
     uses: ./.github/workflows/field-wave.yml
     with:
-      ids: '3,4'
-      batch: base
+      ids: '2,4'
+      batch: controls
   compare:
-    needs: base
+    needs: controls
     runs-on: ubuntu-latest
     outputs:
       ids: ${{ steps.compare.outputs.ids }}
