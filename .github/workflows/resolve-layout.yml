@@ -1,0 +1,26 @@
+name: Inspect native search layout
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/resolve/layout.cjs','.github/workflows/resolve-layout.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: field
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y wabt binaryen
+          node benchmarks/resolve/layout.cjs
