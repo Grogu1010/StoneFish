@@ -1,0 +1,33 @@
+name: Compare all decision policies and inspect quiet ordering
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/ordering/inspect.cjs','.github/workflows/order-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439792721
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439792721
+          pattern: assessment-*
+          path: summary
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+          node benchmarks/ordering/inspect.cjs
