@@ -1,0 +1,109 @@
+name: Tempo search round
+on:
+  workflow_call:
+    inputs:
+      group:
+        type: number
+        required: true
+    outputs:
+      qualified:
+        value: ${{ jobs.verify.outputs.qualified }}
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - run: node benchmarks/resolve/round-play.cjs ${{ matrix.slot }} ${{ inputs.group }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-${{ inputs.group }}-${{ matrix.slot }}
+          path: played/
+          retention-days: 14
+  decide:
+    needs: games
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.pick.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screen-${{ inputs.group }}-*
+          path: logs
+          merge-multiple: true
+      - id: pick
+        run: node benchmarks/resolve/round-score.cjs ${{ inputs.group }}
+      - run: node benchmarks/ordering/compare.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assessment-${{ inputs.group }}
+          path: |
+            screen.json
+            tempo.json
+  match:
+    needs: decide
+    if: needs.decide.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: r${{ inputs.group }}
+      ids: ${{ needs.decide.outputs.ids }}
+  select:
+    needs: match
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.pick.outputs.id }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-r${{ inputs.group }}-*
+          path: results
+          merge-multiple: true
+      - id: pick
+        run: |
+          node -e "const best=require('./results/results-r${{ inputs.group }}.json').find(r=>r.pass);require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'id='+(best?.id||'')+'\n')"
+  confirm:
+    needs: select
+    if: needs.select.outputs.id != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      batch: c${{ inputs.group }}
+      ids: ${{ needs.select.outputs.id }}
+      phase: confirm
+  verify:
+    needs: [decide,match,select,confirm]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    outputs:
+      qualified: ${{ steps.check.outputs.qualified }}
+    steps:
+      - if: contains(needs.*.result, 'failure')
+        run: exit 1
+      - uses: actions/download-artifact@v4
+        if: needs.confirm.result == 'success'
+        with:
+          pattern: scores-c${{ inputs.group }}-*
+          path: results
+          merge-multiple: true
+      - id: check
+        if: needs.confirm.result == 'success'
+        run: |
+          node -e "const row=require('./results/results-c${{ inputs.group }}.json')[0];require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,'qualified='+row.pass+'\n')"
