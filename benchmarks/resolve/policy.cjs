@@ -37,7 +37,7 @@ const methods={};
 require('../field/search.cjs')((name,desc,kind,make)=>methods[name]=make);
 const configs=[
  ['Measure',learned,['Disputed','Volatility']],
- ['Shelter',learned,['Scarcity','Recapture']],
+ ['Shelter',learned,['Scarcity','Disputed']],
  ['Surge',learned,['Elastic','Momentum']],
  ['Counter',learned,['Recheck','FullBoard']],
  ['Survey',original,['Disputed','RootShare']],
@@ -45,7 +45,7 @@ const configs=[
  ['Exchange',original,['Recapture','Volatility']],
  ['Initiative',original,['Elastic','Recheck']],
  ['Precision',learned,['FullBoard','Disputed','Momentum']],
- ['Tension',learned,['RootShare','Recapture','Deadlock']],
+ ['Tension',learned,['RootShare','Recapture','WideRetry']],
  ['Judgement',learned,['MaterialOdds','Recheck','Volatility']],
  ['Tempo',learned,['Scarcity','Momentum','Trust']]
 ];
