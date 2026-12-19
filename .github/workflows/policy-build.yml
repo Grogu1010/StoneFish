@@ -1,0 +1,33 @@
+name: Verify Development decision policies
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/resolve/policy*.cjs','.github/workflows/policy-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50436467546
+          name: resolve
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: original
+      - run: node benchmarks/resolve/policy.cjs && node benchmarks/resolve/policy-boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: policies
+          path: field/
