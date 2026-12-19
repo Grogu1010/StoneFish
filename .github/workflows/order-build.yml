@@ -1,0 +1,50 @@
+name: Verify native learned move ordering
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/ordering/build.cjs','benchmarks/ordering/boards.cjs','.github/workflows/order-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50436467546
+          name: resolve
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439792721
+          name: scheduled-field
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50474788302
+          name: quiet-weights
+          path: weights
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+          node benchmarks/ordering/build.cjs
+          node benchmarks/ordering/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordered
+          path: field/
