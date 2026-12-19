@@ -1,0 +1,39 @@
+name: Verify Tempo Swing and Base search increases
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['benchmarks/tempo-depth/build.cjs','benchmarks/tempo-depth/boards.cjs','.github/workflows/tempo-depth-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50474931921
+          name: ordered
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50431687648
+          name: scheduled-field
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439792721
+          name: scheduled-field
+          path: archive
+      - run: node benchmarks/tempo-depth/build.cjs && node benchmarks/tempo-depth/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tempo-depth
+          path: field/
