@@ -1,0 +1,42 @@
+name: Development policy trials with fresh confirmation
+on:
+  push:
+    branches: [bench/v67-live]
+    paths: ['.github/workflows/policy-games.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-field-tournament
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50439685969
+          name: policies
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  first:
+    needs: prepare
+    uses: ./.github/workflows/policy-round.yml
+    with:
+      group: 0
+  second:
+    needs: first
+    if: always() && !cancelled() && needs.first.result == 'success' && needs.first.outputs.qualified != 'true'
+    uses: ./.github/workflows/policy-round.yml
+    with:
+      group: 1
+  third:
+    needs: second
+    if: always() && !cancelled() && needs.second.result == 'success' && needs.second.outputs.qualified != 'true'
+    uses: ./.github/workflows/policy-round.yml
+    with:
+      group: 2
