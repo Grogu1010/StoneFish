@@ -1,0 +1,38 @@
+name: Verify native tactical search trials
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/core/tactical.cjs','benchmarks/core/boards.cjs','.github/workflows/tactical-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50567875716
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50567875716
+          name: records-paired-3
+          path: samples
+      - run: |
+          opts=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+          sudo apt-get "${opts[@]}" update -qq
+          sudo apt-get "${opts[@]}" install -y wabt
+          node benchmarks/core/tactical.cjs
+          node benchmarks/core/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tactical
+          path: field/
