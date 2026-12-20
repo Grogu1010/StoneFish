@@ -48,13 +48,13 @@ code=change(code,'let lastFullDepth = 0;',`let lastFullDepth = 0;
 code=change(code,'const disputedChoice=',`// Use elapsed time from previous searches only. Charge the full grant
     // even if search stops early. Never increase explicit search limits.
     const shallowChoice=bestMove!==prevBestMove || Math.abs(prevScore-prevPrevScore)>=30;
-    if(natural && bank>=24 && !reserveMs && !race && !critical && !largeEdge &&
-       completedDepth===lastFullDepth && lastFullDepth>=10 && lastFullDepth<=16 &&
-       Math.abs(prevScore)<=225 && elapsed<maxTimeMs && elapsed>=fullMaxTimeMs*0.30 &&
-       (retried || (lastFullDepth<15 && shallowChoice))){
+    if(natural && bank>=16 && !reserveMs && !race && !critical && !largeEdge &&
+       completedDepth===lastFullDepth && lastFullDepth>=9 && lastFullDepth<=17 &&
+       Math.abs(prevScore)<=225 && elapsed<maxTimeMs && elapsed>=fullMaxTimeMs*0.08 &&
+       (retried || (aspirationResearches>0 && completedRootRun<3) || (lastFullDepth<15 && shallowChoice))){
       reserveMs=Math.min(bank,110,fullMaxTimeMs*0.20);
       reserveDepth=lastFullDepth;
-      reserveReason=retried?'retry':'unsettled';
+      reserveReason=(retried || aspirationResearches>0)?'retry':'unsettled';
       fullMaxTimeMs+=reserveMs;
       maxTimeMs+=reserveMs;
       searchDeadline=startTime+maxTimeMs;
@@ -88,6 +88,7 @@ for(const f of fs.readdirSync('samples').filter(x=>/^3-.*gz$/.test(x)).sort()){
    const fen=game.fen(),move=e.getStonefishV67Move(game),s=e.SF67_LAST_SEARCH;
    assert.equal(fen,game.fen());assert(new Chess(fen).move(move));
    assert(s.reserveMs>=0&&s.reserveMs<=110&&s.reserveMs<=s.bank);
+   if(n<12)console.log("Probe detail",n,s.bank,s.reserveMs,s.fullRootDepth,s.aspirationResearches,s.score);
    if(s.reserveMs){extended++;granted+=s.reserveMs}
    time+=s.ms;n++;
    assert(granted<=time*0.02+0.001);
