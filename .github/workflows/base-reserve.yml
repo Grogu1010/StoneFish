@@ -1,0 +1,62 @@
+name: Base Reserve vs unchanged Base Deep
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['.github/workflows/base-reserve.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-tempo-depth-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50567778969
+          name: reserve-engines
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  paired:
+    needs: prepare
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: '1,2'
+      batch: paired
+  compare:
+    needs: paired
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.compare.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-*
+          path: scores
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: records-*
+          path: logs
+          merge-multiple: true
+      - id: compare
+        run: node benchmarks/reserve/compare.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-comparison
+          path: comparisons.json
+  repeat:
+    needs: compare
+    if: needs.compare.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: ${{ needs.compare.outputs.ids }}
+      batch: repeat
+      phase: confirm
