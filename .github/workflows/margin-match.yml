@@ -1,0 +1,35 @@
+name: Margin search validation vs v6.6
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['.github/workflows/margin-match.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-tempo-depth-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50572123584
+          name: tactical
+          path: prior
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node benchmarks/core/margin.cjs && node benchmarks/core/fresh.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  native:
+    needs: prepare
+    uses: ./.github/workflows/policy-round.yml
+    with:
+      group: 0
