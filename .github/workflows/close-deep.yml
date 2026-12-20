@@ -1,0 +1,80 @@
+name: Window Close Deep vs v6.6
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/close-deep/*.cjs','.github/workflows/close-deep.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-window-close-deep
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50596314612
+          name: scheduled-field
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50574290610
+          name: scheduled-field
+          path: previous
+      - run: |
+          node benchmarks/close-deep/build.cjs
+          node benchmarks/close-deep/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  CloseDeep:
+    needs: prepare
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w1'
+      ids: '1'
+  Close:
+    needs: CloseDeep
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w2'
+      ids: '2'
+  rank:
+    needs: [CloseDeep, Close]
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.rank.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-w*
+          merge-multiple: true
+          path: scores
+      - id: rank
+        run: node benchmarks/close-deep/rank.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-standings
+          path: standings.json
+  repeat:
+    needs: rank
+    if: needs.rank.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: ${{ needs.rank.outputs.ids }}
+      batch: confirmation
+      phase: confirm
