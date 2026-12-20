@@ -1,0 +1,143 @@
+name: Window family — 12 full matches vs v6.6
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['.github/workflows/window-cup.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-tempo-depth-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50596188841
+          name: window-engines
+          path: field
+      - run: |
+          node --check benchmarks/window/play.cjs
+          node --check benchmarks/window/metrics.cjs
+          node --check benchmarks/window/rank.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  Window:
+    needs: prepare
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w1'
+      ids: '1'
+  WindowDeep:
+    needs: [prepare, Window]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w2'
+      ids: '2'
+  WindowClose:
+    needs: [prepare, WindowDeep]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w3'
+      ids: '3'
+  WindowSwitch:
+    needs: [prepare, WindowClose]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w4'
+      ids: '4'
+  WindowDefence:
+    needs: [prepare, WindowSwitch]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w5'
+      ids: '5'
+  WindowEnding:
+    needs: [prepare, WindowDefence]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w6'
+      ids: '6'
+  WindowPressure:
+    needs: [prepare, WindowEnding]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w7'
+      ids: '7'
+  WindowFloor:
+    needs: [prepare, WindowPressure]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w8'
+      ids: '8'
+  WindowEven:
+    needs: [prepare, WindowFloor]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w9'
+      ids: '9'
+  WindowNarrow:
+    needs: [prepare, WindowEven]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w10'
+      ids: '10'
+  WindowReset:
+    needs: [prepare, WindowNarrow]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w11'
+      ids: '11'
+  WindowReview:
+    needs: [prepare, WindowReset]
+    if: always() && !cancelled() && needs.prepare.result == 'success'
+    uses: ./.github/workflows/window-wave.yml
+    with:
+      batch: 'w12'
+      ids: '12'
+  rank:
+    needs: [Window, WindowDeep, WindowClose, WindowSwitch, WindowDefence, WindowEnding, WindowPressure, WindowFloor, WindowEven, WindowNarrow, WindowReset, WindowReview]
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.rank.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scores-w*
+          merge-multiple: true
+          path: scores
+      - id: rank
+        run: node benchmarks/window/rank.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-standings
+          path: standings.json
+  repeat:
+    needs: rank
+    if: needs.rank.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: ${{ needs.rank.outputs.ids }}
+      batch: confirmation
+      phase: confirm

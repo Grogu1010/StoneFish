@@ -1,0 +1,80 @@
+name: Window 100 games
+on:
+  workflow_call:
+    inputs:
+      batch:
+        type: string
+        required: true
+      ids:
+        type: string
+        required: true
+      phase:
+        type: string
+        default: test
+permissions:
+  contents: read
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - id: part0
+        run: node benchmarks/window/play.cjs ${{ matrix.slot }} ${{ inputs.ids }} 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: records-${{ inputs.batch }}-${{ matrix.slot }}-0-${{ steps.part0.outputs.tag }}
+          path: played/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - run: mv played completed-0
+      - id: part1
+        run: node benchmarks/window/play.cjs ${{ matrix.slot }} ${{ inputs.ids }} 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: records-${{ inputs.batch }}-${{ matrix.slot }}-1-${{ steps.part1.outputs.tag }}
+          path: played/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - run: mv played completed-1
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: records-${{ inputs.batch }}-*
+          merge-multiple: true
+          path: logs
+      - id: result
+        env:
+          IDS: ${{ inputs.ids }}
+          STAGE: ${{ inputs.phase }}
+          BATCH: ${{ inputs.batch }}
+        run: node benchmarks/field/report.cjs batch "$BATCH" "$IDS" "$STAGE"
+      - run: node benchmarks/window/metrics.cjs ${{ inputs.batch }} ${{ inputs.ids }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ inputs.batch }}-${{ steps.result.outputs.tag }}
+          path: results-*.json
+          if-no-files-found: error
