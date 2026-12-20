@@ -1,0 +1,49 @@
+name: Trace turning points and identical-position disagreements
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/pivot/audit.cjs','.github/workflows/pivot-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50596314612
+          pattern: records-w3-*
+          merge-multiple: true
+          path: close
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50596314612
+          pattern: records-w5-*
+          merge-multiple: true
+          path: defence
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50602561891
+          pattern: records-w1-*
+          merge-multiple: true
+          path: deep
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50602561891
+          pattern: records-w2-*
+          merge-multiple: true
+          path: repeat
+      - run: node benchmarks/pivot/audit.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: turning-points
+          path: audit.json
