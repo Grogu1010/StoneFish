@@ -40,6 +40,15 @@ const manifest=Object.freeze({
   "ARMX/ARMX_1_5_Ultra.js",
   "models/v6_3.js",
   "models/v6_4.js"
+]),
+  'coach-worker.js':Object.freeze([
+  "StonefishChess.js",
+  "ARMX/ARMX-preview.js",
+  "ARMX/ARMX.js",
+  "ARMX/ARMX_1_1.js",
+  "ARMX/ARMX_1_5.js",
+  "ARMX/ARMX_1_5_Ultra.js",
+  "models/v6_6.js"
 ])
 });
 const marker='// END WORKER IMPORTS';

@@ -294,6 +294,7 @@ function startWatching() {
   renderBoard();
   updateWatchStatus();
   if (typeof sfRefreshPositionUi === 'function') sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onPositionChanged) sfCoach.onPositionChanged({ resetReview: true, force: true });
   watchTimer = window.setTimeout(playWatchMove, 3000);
 }
 
@@ -344,6 +345,7 @@ async function playWatchMove() {
   renderBoard();
   updateWatchStatus();
   if (typeof sfRefreshPositionUi === 'function') sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onPositionChanged) sfCoach.onPositionChanged({ force: true });
   if (watchMode && !game.game_over()) watchTimer = window.setTimeout(playWatchMove, 3000);
 }
 
@@ -1390,7 +1392,15 @@ function sfRefreshPositionUi() {
 
 function sfRecordMove(playedMove, color, moveNumber) {
   if (!playedMove) return;
-  sfMoveLog.push({ color, number: moveNumber, san: playedMove.san || `${playedMove.from}${playedMove.to}` });
+  sfMoveLog.push({
+    color,
+    number: moveNumber,
+    san: playedMove.san || `${playedMove.from}${playedMove.to}`,
+    from: playedMove.from || null,
+    to: playedMove.to || null,
+    promotion: playedMove.promotion || null,
+    uci: playedMove.from && playedMove.to ? `${playedMove.from}${playedMove.to}${playedMove.promotion || ''}` : null
+  });
 }
 
 function sfBoardFiles() {
@@ -1539,6 +1549,7 @@ function sfAttemptHumanMove(from, to, promotion = null) {
 
 function sfCommitHumanRaw(raw) {
   if (!raw || !sfCanHumanMove()) return;
+  const coachPre = typeof sfCoach !== 'undefined' && sfCoach.onBeforeHumanMove ? sfCoach.onBeforeHumanMove() : null;
   const moveNumber = game.fullmove;
   const playedMove = stonefishUiCommitKnownRaw(game, raw);
   lastMoveSquares = [playedMove.from, playedMove.to];
@@ -1549,6 +1560,10 @@ function sfCommitHumanRaw(raw) {
   const ended = updateStatus();
   renderBoard();
   sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onAfterHumanMove) sfCoach.onAfterHumanMove(playedMove, coachPre, sfPlayerColor);
+  if (ended && typeof sfCoach !== 'undefined' && sfCoach.onGameEnded) {
+    sfCoach.onGameEnded(sfDescribeGameOutcome());
+  }
   if (!ended) sfScheduleBotMove();
 }
 
@@ -1610,9 +1625,13 @@ makeSelectedBotMove = async function() {
     lastMoveElement.textContent = `${model.name} played ${playedMove.san}.`;
   }
   botThinking = false;
-  updateStatus();
+  const ended = updateStatus();
   renderBoard();
   sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onPositionChanged) sfCoach.onPositionChanged({ force: true });
+  if (ended && typeof sfCoach !== 'undefined' && sfCoach.onGameEnded) {
+    sfCoach.onGameEnded(sfDescribeGameOutcome());
+  }
 };
 
 updateStatus = function() {
@@ -1663,6 +1682,30 @@ updateStatus = function() {
   return false;
 };
 
+function sfDescribeGameOutcome() {
+  if (sfResigned) {
+    return { reason: 'resign', winner: 'opponent', resultLabel: `You resigned · ${models[selectedModel].name} won` };
+  }
+  const inCheck = game.in_check();
+  if (!game.fastHasLegalMove()) {
+    if (inCheck) {
+      const playerWon = game.turn() !== sfPlayerColor;
+      return {
+        reason: 'checkmate',
+        winner: playerWon ? 'player' : 'opponent',
+        resultLabel: playerWon ? 'Checkmate · You won' : `Checkmate · ${models[selectedModel].name} won`
+      };
+    }
+    return { reason: 'draw', winner: 'draw', resultLabel: 'Draw by stalemate' };
+  }
+  if (game.halfmove >= 100) return { reason: 'draw', winner: 'draw', resultLabel: 'Draw by 50-move rule' };
+  if (game._insufficientMaterial()) return { reason: 'draw', winner: 'draw', resultLabel: 'Draw by insufficient material' };
+  if ((game.positionCounts.get(game.fastPositionKey()) || 0) >= 3) {
+    return { reason: 'draw', winner: 'draw', resultLabel: 'Draw by repetition' };
+  }
+  return { reason: 'finished', winner: 'draw', resultLabel: 'Game complete' };
+}
+
 resetGame = function() {
   if (sfBotTimer) window.clearTimeout(sfBotTimer);
   sfBotTimer = null;
@@ -1681,6 +1724,7 @@ resetGame = function() {
   renderBoard();
   updateStatus();
   sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onPositionChanged) sfCoach.onPositionChanged({ resetReview: true, force: true });
   sfScheduleBotMove();
 };
 
@@ -1720,6 +1764,7 @@ function sfLoadFen() {
     renderBoard();
     updateStatus();
     sfRefreshPositionUi();
+    if (typeof sfCoach !== 'undefined' && sfCoach.onPositionChanged) sfCoach.onPositionChanged({ resetReview: true, force: true });
     sfScheduleBotMove();
   } catch (error) {
     sfFenMessage.textContent = `Could not load FEN: ${error.message}`;
@@ -1745,6 +1790,7 @@ sfFlipBoardButton.addEventListener('click', () => {
   sfBoardOrientation = sfBoardOrientation === 'w' ? 'b' : 'w';
   renderBoard();
   sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.renderArrows) sfCoach.renderArrows();
 });
 sfCopyFenButton.addEventListener('click', sfCopyFen);
 sfLoadFenButton.addEventListener('click', sfLoadFen);
@@ -1764,6 +1810,9 @@ sfResignButton.addEventListener('click', () => {
   updateStatus();
   renderBoard();
   sfRefreshPositionUi();
+  if (typeof sfCoach !== 'undefined' && sfCoach.onGameEnded) {
+    sfCoach.onGameEnded(sfDescribeGameOutcome());
+  }
 });
 sfPromotionButtons.forEach(button => button.addEventListener('click', () => {
   if (!sfPendingPromotion) return;
@@ -1876,3 +1925,4 @@ sfConsoleTabs.forEach(tab => {
 renderBoard();
 updateStatus();
 sfRefreshPositionUi();
+if (typeof sfCoach !== 'undefined' && sfCoach.init) sfCoach.init();

@@ -53,6 +53,7 @@
             </div>
           </div>
           <div class="toolbar-utilities">
+            <button id="coach-toggle" class="toolbar-button coach-toggle-button" type="button" aria-pressed="false">Coach Mode</button>
             <a class="toolbar-button" href="settings.html">Themes</a>
             <button id="sound-toggle" class="toolbar-button" type="button" aria-pressed="true">Sound On</button>
             <button id="flip-board" class="text-button" type="button">Flip Board</button>
@@ -80,7 +81,12 @@
             <span id="eval-bar-bottom-label" class="eval-bar-score bottom" aria-hidden="true">0.0</span>
             <span id="eval-bar-label" class="sr-only">0.0</span>
           </div>
-          <div class="board-frame"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+          <div class="board-frame">
+            <div class="board-stage">
+              <div id="board" class="board" role="grid" aria-label="Chess board"></div>
+              <svg id="coach-overlay" class="coach-overlay" viewBox="0 0 100 100" aria-hidden="true"></svg>
+            </div>
+          </div>
         </div>
 
         <div class="position-tools">
@@ -148,6 +154,7 @@
 
         <div class="console-tabs-bar" role="tablist" aria-label="Match panels">
           <button class="console-tab" type="button" role="tab" aria-selected="true" aria-controls="panel-moves" data-console-tab="moves">Moves</button>
+          <button class="console-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-coach" data-console-tab="coach">Coach</button>
           <button class="console-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-botlab" data-console-tab="botlab">Bot Lab</button>
           <button class="console-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-logic" data-console-tab="logic">How It Thinks</button>
         </div>
@@ -160,6 +167,10 @@
           <div id="move-history" class="move-history" aria-live="polite">
             <p class="history-empty">Moves will appear here.</p>
           </div>
+        </div>
+
+        <div id="panel-coach" class="console-tab-panel panel-section coach-card" role="tabpanel" hidden>
+          <div id="coach-content" class="coach-content" aria-live="polite"></div>
         </div>
 
         <div id="panel-botlab" class="console-tab-panel panel-section lab-card" role="tabpanel" hidden>
@@ -266,6 +277,7 @@
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
   <script src="models/v6_6.js?v=38cc229c"></script>
+  <script src="coach.js"></script>
   <script src="app.js?v=38cc229c"></script>
 </body>
 </html>
