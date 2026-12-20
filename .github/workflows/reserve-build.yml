@@ -1,0 +1,33 @@
+name: Verify Base Deep selective reserve
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/reserve/build.cjs','.github/workflows/reserve-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50479814719
+          name: scheduled-field
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50479814719
+          name: records-deep-0
+          path: samples
+      - run: node benchmarks/reserve/build.cjs && node benchmarks/reserve/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reserve-engines
+          path: field/
