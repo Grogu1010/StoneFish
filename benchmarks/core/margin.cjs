@@ -52,7 +52,7 @@ function adapt(code){
         }`);
 }
 function guard(code){
- return change(code,gate,'const reducedRoot = !retried && !sharp && secondBestGap>=32 && completedRootRun>=3 && natural && rootGuard');
+ return change(code,gate,'const reducedRoot = aspirationResearches===retriesAtLastDepth && !sharp && completedRootRun>=3 && natural && rootGuard');
 }
 function quiet(code){
  return change(code,'const carefulLMR=normalLMR.slice();',`

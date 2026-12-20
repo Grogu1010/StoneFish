@@ -2,7 +2,7 @@ name: Margin search validation vs v6.6
 on:
   push:
     branches: [bench/tempo-depth-isolated]
-    paths: ['.github/workflows/margin-match.yml']
+    paths: ['benchmarks/core/margin.cjs','.github/workflows/margin-match.yml']
 permissions:
   contents: read
   actions: read
