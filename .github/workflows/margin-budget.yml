@@ -1,0 +1,40 @@
+name: Validate Margin search budgets
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/margin/*.cjs','.github/workflows/margin-budget.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50572123584
+          name: tactical
+          path: prior
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50573797481
+          name: scheduled-field
+          path: previous
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50572222753
+          pattern: screen-0-*-Margin-*
+          merge-multiple: true
+          path: samples
+      - run: node benchmarks/margin/build.cjs && node benchmarks/margin/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: margin-budget
+          path: field/
