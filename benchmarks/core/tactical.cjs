@@ -59,8 +59,9 @@ function exchange(w){
  return edit(w,34,p=>{
   // Check an apparently losing capture one more time when it recaptures
   // on the opponent's last destination at a principal node.
-  const a='i32.const -50000 i32.const 40 i32.const 95 local.get 8';
-  return replace(p,a,'i32.const -50600 i32.const -50000 local.get 16 local.get 5 i32.eqz i32.eqz i32.and local.get 5 local.get 0 i32.xor i32.const 4032 i32.and i32.eqz i32.and select i32.const 40 i32.const 95 local.get 8');
+  p=replace(p,'i64) local.get 0 i32.const 0 i32.le_s if local.get 1 local.get 2 local.get 3 i32.const 7 call 32','i64) (local $replyTo i32) local.get 5 local.set $replyTo local.get 0 i32.const 0 i32.le_s if local.get 1 local.get 2 local.get 3 i32.const 7 call 32');
+  const a='i32.load offset=131072 i32.const -50000 i32.const 40 i32.const 95 local.get 8';
+  return replace(p,a,'i32.load offset=131072 i32.const -50600 i32.const -50000 local.get 16 local.get $replyTo i32.eqz i32.eqz i32.and local.get $replyTo local.get 0 i32.xor i32.const 4032 i32.and i32.eqz i32.and select i32.const 40 i32.const 95 local.get 8');
  });
 }
 const configurations=[
