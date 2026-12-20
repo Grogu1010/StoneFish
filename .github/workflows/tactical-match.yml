@@ -1,0 +1,30 @@
+name: Native search trials vs v6.6
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['.github/workflows/tactical-match.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-tempo-depth-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50572123584
+          name: tactical
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  native:
+    needs: prepare
+    uses: ./.github/workflows/core-round.yml
+    with:
+      group: 0
