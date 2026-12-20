@@ -11,7 +11,7 @@ function edit(s,n,fn){
  const p=s.slice(a,b).replace(/;;[^\n]*/g,'').replace(/\s+/g,' ');
  const q=fn(p);
  assert.notEqual(q,p);
- return s.slice(0,a)+q+'\n'+s.slice(b);
+ return s.slice(0,a)+'  '+q.trim()+'\n'+s.slice(b);
 }
 function binary(w,opt){
  fs.writeFileSync('trial.wat',w);
