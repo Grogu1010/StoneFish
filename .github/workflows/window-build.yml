@@ -1,0 +1,33 @@
+name: Verify twelve Window engines
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/window/build.cjs','benchmarks/window/boards.cjs','.github/workflows/window-build.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50573797481
+          name: scheduled-field
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50574290610
+          name: scheduled-field
+          path: previous
+      - run: node benchmarks/window/build.cjs && node benchmarks/window/boards.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: window-engines
+          path: field/
