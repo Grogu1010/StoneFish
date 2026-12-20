@@ -1,0 +1,123 @@
+name: Margin focus and general budget trials vs v6.6
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['.github/workflows/margin-100.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: stonefish-tempo-depth-isolated
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50574133007
+          name: margin-budget
+          path: field
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scheduled-field
+          path: field/
+  games:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      max-parallel: 16
+      fail-fast: false
+      matrix:
+        slot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - id: batch0
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 0 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-0-${{ matrix.slot }}-${{ steps.batch0.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-0
+      - id: batch1
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 0 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-1-${{ matrix.slot }}-${{ steps.batch1.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-1
+      - id: batch2
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 0 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-2-${{ matrix.slot }}-${{ steps.batch2.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-2
+      - id: batch3
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 1 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-3-${{ matrix.slot }}-${{ steps.batch3.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-3
+      - id: batch4
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 1 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-4-${{ matrix.slot }}-${{ steps.batch4.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-4
+      - id: batch5
+        run: node benchmarks/core/margin-play.cjs ${{ matrix.slot }} 1 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-5-${{ matrix.slot }}-${{ steps.batch5.outputs.tag }}
+          path: played/
+          retention-days: 14
+      - run: mv played completed-5
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.compare.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: scheduled-field
+          path: field
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+          path: logs
+      - id: result
+        run: node benchmarks/field/report.cjs batch margin 1,2,3 test
+      - id: compare
+        run: node benchmarks/core/margin-compare.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scores-${{ steps.result.outputs.tag }}
+          path: results-*.json
+  repeat:
+    needs: report
+    if: needs.report.outputs.ids != ''
+    uses: ./.github/workflows/field-wave.yml
+    with:
+      ids: ${{ needs.report.outputs.ids }}
+      batch: repeat
+      phase: confirm
