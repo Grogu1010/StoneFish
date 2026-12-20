@@ -1,0 +1,30 @@
+name: Audit Base Deep search decisions
+on:
+  push:
+    branches: [bench/tempo-depth-isolated]
+    paths: ['benchmarks/reserve/audit.cjs','.github/workflows/reserve-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50479814719
+          name: scheduled-field
+          path: prior
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50479814719
+          pattern: records-deep-*
+          merge-multiple: true
+          path: logs
+      - run: node benchmarks/reserve/audit.cjs
