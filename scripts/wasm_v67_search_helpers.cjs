@@ -164,7 +164,9 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchHelperFuncs(b, vectorPicker = true, forge = false) {
+function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = false) {
+  const policy = compass ? require('./compass.cjs') : null;
+  if (policy) policy.build(b);
   if (forge) b.addFunc('learnQuietSwing', [['move',T_I32],['parent',T_I32],['child',T_I32]],T_VOID,
     [['idx',T_I32],['old',T_I32],['delta',T_I32]],()=>d.seq(
       d.if_(d.and(d.lt(d.abs32(d.get('parent')),d.i32(1500)),d.lt(d.abs32(d.get('child')),d.i32(1500))),[
@@ -513,12 +515,13 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false) {
   ));
 
   // 7. scoreQuietMoves(ply, count, contBase, cont2Base) -> posEnd | (anyNeg << 16)
-  b.addFunc('scoreQuietMoves', [['ply', T_I32], ['count', T_I32], ['contBase', T_I32], ['cont2Base', T_I32]], T_I32, [
+  b.addFunc('scoreQuietMoves', [['ply', T_I32], ['count', T_I32], ['contBase', T_I32], ['cont2Base', T_I32], ...(policy ? [['depth',T_I32]] : [])], T_I32, [
     ['base', T_I32], ['sideIdx', T_I32], ['i', T_I32], ['j', T_I32], ['m', T_I32],
-    ['from', T_I32], ['to', T_I32], ['hv', T_I32], ['posEnd', T_I32], ['anyNeg', T_I32]
+    ['from', T_I32], ['to', T_I32], ['hv', T_I32], ...(policy ? [['usePrior',T_I32],['control',T_I64],['hostile',T_I64],['cover',T_I64]] : []), ['posEnd', T_I32], ['anyNeg', T_I32]
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('sideIdx', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(4096))),
+    ...(policy ? policy.init() : []),
     d.set('posEnd', d.i32(0)),
     d.set('anyNeg', d.i32(0)),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
@@ -535,6 +538,7 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false) {
       d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
         d.set('hv', d.add(d.get('hv'), d.i32(6000)))
       ]),
+      ...(policy ? policy.apply() : []),
       d.if_(d.gt(d.get('hv'), d.i32(0)), [
         d.if_(d.lt(d.get('posEnd'), d.get('i')), [
           h.st32A(M.moveBuf, d.add(d.get('base'), d.get('i')), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('posEnd')))),

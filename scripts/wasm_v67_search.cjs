@@ -21,8 +21,8 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true, forge = false) {
-  addSearchHelperFuncs(b, vectorPicker, forge);
+function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false) {
+  addSearchHelperFuncs(b, vectorPicker, forge, compass);
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
   b.addFunc('alphaBeta', [
@@ -520,7 +520,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false) {
         d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
           d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
         d.if_(d.and(d.eqz(d.get('fastCheckOnly')), d.gt(d.get('qLen'), d.i32(0))), [
-          d.set('qPack', d.call('scoreQuietMoves', d.get('ply'), d.get('qLen'), d.get('contBase'), d.get('cont2Base'))),
+          d.set('qPack', d.call('scoreQuietMoves', d.get('ply'), d.get('qLen'), d.get('contBase'), d.get('cont2Base'), ...(compass ? [d.get('depth')] : []))),
           d.set('qPosEnd', d.and(d.get('qPack'), d.i32(0xFFFF))),
           d.set('qAnyNeg', d.shru(d.get('qPack'), d.i32(16)))
         ])
@@ -537,7 +537,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false) {
             d.set('fastCheckOnly', d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))),
               d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))))),
             d.if_(d.eqz(d.get('fastCheckOnly')), [
-              d.set('qPack', d.call('scoreQuietMoves', d.get('ply'), d.get('qLen'), d.get('contBase'), d.get('cont2Base'))),
+              d.set('qPack', d.call('scoreQuietMoves', d.get('ply'), d.get('qLen'), d.get('contBase'), d.get('cont2Base'), ...(compass ? [d.get('depth')] : []))),
               d.set('qPosEnd', d.and(d.get('qPack'), d.i32(0xFFFF))),
               d.set('qAnyNeg', d.shru(d.get('qPack'), d.i32(16)))
             ]),

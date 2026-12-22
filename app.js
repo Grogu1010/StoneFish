@@ -81,6 +81,14 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67ForgeMove')
     };
   }
+  if (typeof globalThis.getStonefishV67CompassMove === 'function' && !models.v67compass) {
+    models.v67compass = {
+      name: 'Stonefish_v6.7 Compass', trait: 'Experimental',
+      subtitle: 'Ranks quiet moves using learned square safety and game phase.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67CompassMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',

@@ -1,0 +1,56 @@
+name: Compass against v6.6 and Forge
+on:
+  push:
+    branches: [v67-compass]
+    paths: ['benchmarks/compass.cjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  openings:
+    runs-on: ubuntu-latest
+    outputs:
+      ids: ${{ steps.pick.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: pick
+        run: node benchmarks/compass.cjs select
+  match:
+    needs: openings
+    env:
+      OPENINGS: ${{ needs.openings.outputs.ids }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/compass.test.cjs tests/forge.test.cjs tests/vanguard.test.cjs tests/kpk_v67.test.cjs tests/v6_7.test.cjs
+      - run: node benchmarks/compass.cjs ${{ matrix.shard }} direct
+      - run: node benchmarks/compass.cjs ${{ matrix.shard }} parent
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compass-${{ matrix.shard }}
+          path: compass-*.jsonl
+  report:
+    needs: [openings, match]
+    env:
+      OPENINGS: ${{ needs.openings.outputs.ids }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: compass-*
+          merge-multiple: true
+      - shell: bash
+        run: node --unhandled-rejections=strict benchmarks/compass.cjs report compass-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
