@@ -1,0 +1,30 @@
+# Stonefish v7 native candidate
+
+This branch keeps the v6.7 chess logic and weights. The C++20 backend translates the embedded v6.7 module into native functions at build time. It uses SSE intrinsics for vector operations. The resulting addon runs move generation, evaluation, the transposition table and recursive search without a Wasm runtime. Node still handles the game, iterative deepening, adaptive time management and public move format.
+
+## Build and play
+
+Use Linux x86-64 with SSE4.1, Node with development headers and a C++20 compiler. The default compiler is g++. Set NODE_INCLUDE to the directory containing node_api.h if the headers are outside the Node installation prefix. Build on the target CPU because the compiler uses -march=native.
+
+From the repository root, run `node native/v7/build.cjs`. This generates engine.cpp and engine.node. Use the candidate from Node as follows.
+
+```js
+const api = require('./stonefish-node.cjs');
+const v7 = require('./native/v7/index.cjs');
+const game = api.createGame();
+v7.reset();
+const move = v7.move(game);
+console.log(move, v7.last);
+```
+
+Use one active game per worker and reset between games. The addon assumes trusted engine code and valid Stonefish game state. It uses native memory without WebAssembly bounds checks. Keep the low-level addon private. Rebuild whenever the underlying engine changes.
+
+Normal play scales the adaptive clock by 4.44 to target roughly three times the actual thinking time, including early-stop and verification thresholds. Forced moves, solved positions, search stability and existing node caps can change the realised ratio. Explicit nodes, depth or timeMs options retain their original units. The browser release remains v6.7.
+
+## Measurement
+
+The GitHub Actions workflow builds on each of 16 runners. Each runner compares move, promotion, score, completed depth and node count on 16 positions with a 300,000-node request. The first four warm up both engines. The remaining 12 alternate order, with resets outside timing. Throughput gain is total v6.7 wall time divided by total v7 wall time for matched work. All runners repeat the same positions.
+
+The match uses the existing test worker with 50 distinct seeded openings, both colours, normal adaptive play and no ply cap. Artifacts contain fixed-work measurements and game records. Each move records coordinate notation, nodes, depth, score and elapsed milliseconds. Scores count draws as half a point. The approximate 95% interval uses the 50 opening-pair totals as observations. This measures the combined effect of native execution and extra time.
+
+The [initial match](https://github.com/Grogu1010/StoneFish/actions/runs/51087792813) with 3x budgets measured 2.25x actual time, 2.21x nodes per move and 1.038x fixed-work throughput. It scored 52 wins, 17 draws and 31 losses. The calibrated run repeats those openings, so these are related tests.
