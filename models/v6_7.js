@@ -581,6 +581,44 @@
       };
     }
 
+    // v7 ARMX. Reconstruct the observations from committed moves on every
+    // call, so undo, game changes and reused workers cannot leak a profile.
+    // This is the only search controller. There is no second move selector.
+    function opponentEvidence(game, material) {
+      const history = game.historyStack || [];
+      const start = Math.max(history.length - 24, game.armxObservationStartPly || 0, 0);
+      const values = [0, 100, 320, 335, 510, 930, 0];
+      let seen = 0, total = 0, captures = 0, forcing = 0;
+      let pressure = 0, exchanges = 0, quiet = 0;
+      for (let i = history.length - 1; i >= start; i--) {
+        const state = history[i], m = state?.move;
+        if (!m || state.side !== -game.side) continue;
+        const weight = history.length - i <= 6 ? 2 : 1;
+        const king = game.side === 1 ? state.kingW : state.kingB;
+        const near = Number.isInteger(king) && king >= 0 && king < 64 && m.piece !== 6
+          && Math.abs((m.to & 7) - (king & 7)) <= 2
+          && Math.abs((m.to >> 3) - (king >> 3)) <= 2;
+        seen++;
+        total += weight;
+        if (near) pressure += weight;
+        if (m.captured) captures += weight;
+        if (m.captured > 1 && m.piece > 1 &&
+            Math.abs(values[m.piece] - values[m.captured]) <= 180) exchanges += weight;
+        if (m.captured || m.promotion || near) forcing += weight;
+        else if (!(m.flags & 12)) quiet += weight;
+      }
+      // ARMX 1.5 rates and Ultra recency weighting, shrunk for sparse history.
+      const denom = Math.max(8, total);
+      const aggression = (0.55*captures + 0.35*forcing + 0.65*pressure - 0.45*quiet)/denom;
+      const passivity = (0.85*quiet - 0.40*captures - 0.35*forcing - 0.30*pressure)/denom;
+      const threatened = !material.endgame && pressure*5 >= denom;
+      const tactical = seen >= 2 && (forcing*20 > 7*denom || aggression > 0.18);
+      const trading = exchanges*3 > denom;
+      return { seen, captures, pressure, exchanges, forcing, quiet, total, threatened, tactical, trading,
+        drawAdjustment: Math.round(7*Math.max(0,passivity) - 4*Math.max(0,aggression)),
+        protectedRoots: threatened ? 12 : tactical ? 10 : trading ? 8 : 6 };
+    }
+
     function search(game, options = {}) {
       if (!game || game.game_over()) return { move: null, search: null };
       // v7 normal play uses completed iterations, not a wall-clock budget.
@@ -597,6 +635,8 @@
       const nodeLimit = requestedNodes === undefined ? null : Math.floor(requestedNodes / 256) * 256;
       const started = performance.now();
       const material = inspectMaterial(game);
+      // Explicit limits are reserved for controlled kernel diagnostics.
+      const armx = confidence ? opponentEvidence(game, material) : null;
 
       if (nodeLimit !== null) {
         W.clearSearchTables();
@@ -606,7 +646,7 @@
       const evalHitsBefore = W.getEvalHits();
       const ttEvalBefore = W.getTTEvalHits?.() ?? 0;
       const evalMissesBefore = W.getEvalMisses();
-      loadFromGame(game, 1, { kingAtkScale: 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: 6 });
+      loadFromGame(game, 1, { kingAtkScale: 115, reduceRootMoves: true, rankRoot: 2, protectedRoots: armx?.protectedRoots ?? 6 });
       const staticScore = W.evaluate();
       const phasePacked = W.getPhaseInfo();
       const phase = phasePacked & 255;
@@ -616,7 +656,7 @@
       if (rootLen === 1) {
         return {
           move: decodeMoveToPublic(game, memI32[rootMoveBase]),
-          search: { ...(confidence ? {stopReason: "forced"} : {}), depth: 1, fullRootDepth: 1, nodes: 1, score: staticScore, ms: performance.now() - started, armxVariant: 'v67' }
+          search: { ...(confidence ? {stopReason: "forced", armx} : {}), depth: 1, fullRootDepth: 1, nodes: 1, score: staticScore, ms: performance.now() - started, armxVariant: 'v67' }
         };
       }
 
@@ -643,7 +683,7 @@
       const natural = !confidence && adaptive && options.depth === undefined;
       const plyCount = game.historyStack ? game.historyStack.length : 0;
       const openingPhase = plyCount < 14;
-      const sharp = rootInCheck || exposed;
+      const sharp = rootInCheck || exposed || !!(armx?.threatened || armx?.tactical);
 
       const queensAndPawns = material.queens > 0 && material.phase === 4 * material.queens;
       const advancedPawn = (material.endgame || material.queens === 0) && game.boardState.some((piece, sq) => {
@@ -689,6 +729,7 @@
         }
         if (edge >= 3 && edge + pawns >= 1) contempt = 20;
       }
+      if (armx && armx.seen >= 3 && contempt > 0) contempt += armx.drawAdjustment;
       W.setContempt(contempt | 0);
       W.orderRootMoves(phase);
 
@@ -727,9 +768,9 @@
       let replyFailures = 0;
       let replyAborts = 0;
 
-      const aspMin = sharp ? 60 : 32;
-      const aspMax = sharp ? 160 : 110;
-      const aspPad = sharp ? 36 : 18;
+      const aspMin = armx?.tactical ? 100 : sharp ? 60 : 32;
+      const aspMax = armx?.tactical ? 210 : sharp ? 160 : 110;
+      const aspPad = armx?.tactical ? 55 : sharp ? 36 : 18;
 
       const recomputeOptTime = (iterDrop, pvFlipped, failLow) => {
         if (!natural) return;
@@ -852,7 +893,7 @@
         );
         const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
-          || completedRootRun < 2 || secondBestGap < 40;
+          || completedRootRun < 2 || secondBestGap < (armx?.trading ? 28 : 40);
         let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10
           && (!confidence || (stableIterations < 2 && lastFullDepth === completedDepth));
         memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
@@ -1140,7 +1181,7 @@
               // Use a null window at the SAME depth for every alternative.
               // Accept a near tie. Never promote an unverified probe move.
               allRivalAttempts++;
-              const threshold = score + (material.endgame ? 3 : 6);
+              const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
               let confirmed = 0;
               for (let i = 1; i < rootLen; i++) {
                 const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
@@ -1192,7 +1233,7 @@
       const totalNodes = W.getNodeCount();
 
       const searchInfo = {
-        ...(confidence ? { stopReason, stableIterations } : {}),
+        ...(confidence ? { stopReason, stableIterations, armx } : {}),
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
         convergenceExit,
