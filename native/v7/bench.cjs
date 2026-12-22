@@ -68,12 +68,14 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms)]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason]);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
     assert.equal(moves.length,result.metrics.v7.moves+result.metrics.v67.moves);
-    const row={k,side,fen,nodes,depth,...result};
+    const played=moves.filter((_,index)=>index%2===(side==='white'?0:1));
+    const row={k,side,fen,nodes,depth,...result,first:played[0][3],peak:Math.max(...played.map(m=>m[3])),
+      last:played.at(-1)[3],capped:played.filter(m=>m[5]==='node-limit').length};
     console.log('Game',JSON.stringify(row));
     fs.appendFileSync(file,JSON.stringify({...row,moves})+'\n');
   }
