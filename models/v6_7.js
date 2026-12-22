@@ -178,7 +178,7 @@
   let sharedWasmModule = null;
   let sharedStaticSnapshot = null;
 
-  function createEngineInstance(customWasmB64, forge = !customWasmB64) {
+  function createEngineInstance(customWasmB64, forge = !customWasmB64, performance = scope.performance) {
     const wasmModule = customWasmB64
       ? new WebAssembly.Module(decodeWasmBase64(customWasmB64))
       : (sharedWasmModule ||= new WebAssembly.Module(decodeWasmBase64(WASM_B64)));
@@ -1185,8 +1185,8 @@
   let timedEngine;
   let fixedEngine;
 
-  scope.createStonefishV67Engine = function({ wasmB64, forge = !wasmB64 } = {}) {
-    const inst = createEngineInstance(wasmB64, forge);
+  scope.createStonefishV67Engine = function({ wasmB64, forge = !wasmB64, clock } = {}) {
+    const inst = createEngineInstance(wasmB64, forge, clock);
     let lastSearch = null;
     return {
       get SF67_LAST_SEARCH() { return lastSearch; },

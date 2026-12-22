@@ -10,8 +10,8 @@
     <div class="developer-panel">
       <p class="developer-note">Both sides use their normal Stonefish settings. Self-play uses a different seeded opening each game. Different models play both colours on each opening.</p>
       <div class="test-controls">
-        <div class="test-control-group"><label for="diag-a">Model A</label><select id="diag-a" class="model-select"><option value="v67" selected>Stonefish_v6.7</option><option value="v66">Stonefish_v6.6</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
-        <div class="test-control-group"><label for="diag-b">Model B</label><select id="diag-b" class="model-select"><option value="v67">Stonefish_v6.7</option><option value="v66" selected>Stonefish_v6.6</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-a">Model A</label><select id="diag-a" class="model-select"><option value="v7" selected>Stonefish_v7</option><option value="v67">Stonefish_v6.7</option><option value="v66">Stonefish_v6.6</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
+        <div class="test-control-group"><label for="diag-b">Model B</label><select id="diag-b" class="model-select"><option value="v7">Stonefish_v7</option><option value="v67" selected>Stonefish_v6.7</option><option value="v66">Stonefish_v6.6</option><option value="v65">Stonefish_v6.5</option><option value="v64">Stonefish_v6.4</option></select></div>
         <div class="test-control-group"><label for="diag-count">Games</label><input id="diag-count" type="number" min="1" max="1000" value="100"></div>
         <div class="test-control-group"><label for="diag-start">Starting opening index</label><input id="diag-start" type="number" min="0" max="1000000" value="0"></div>
         <div class="test-control-group"><label for="diag-opening">Starting position</label><select id="diag-opening" class="model-select"><option value="varied">Varied seeded openings (10 plies)</option><option value="standard">Standard initial position</option></select></div>
@@ -24,7 +24,7 @@
         <button id="diag-stop" type="button" class="secondary-button compact" disabled>Finish active games</button>
         <button id="diag-cancel" type="button" class="secondary-button compact" disabled>Cancel active games</button>
       </div>
-      <p id="diag-status" role="status" aria-live="polite">Ready · v6.7 vs v6.6 · 100 games · 16 at a time</p>
+      <p id="diag-status" role="status" aria-live="polite">Ready · v7 vs v6.7 · 100 games · 16 at a time</p>
       <progress id="diag-progress" value="0" max="100" style="width:100%"></progress>
       <div class="test-controls">
         <div class="test-control-group"><label for="diag-range-start">Report from game</label><input id="diag-range-start" type="number" min="1" value="1"></div>
@@ -192,7 +192,7 @@
     worker.postMessage(job);
   }
   function addWorker(run) {
-    const worker=new Worker('diagnostic-worker.js?v=v67final01');
+    const worker=new Worker('diagnostic-worker.js?v=v7dev01');
     worker.onerror=e=>finish(run,null,e.message||'Diagnostic worker failed to load');
     worker.onmessageerror=()=>finish(run,null,'Unreadable worker response');
     worker.onmessage=({data})=>{

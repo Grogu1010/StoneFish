@@ -1,7 +1,7 @@
 name: Stonefish v6.7 release checks
 on:
   push:
-    branches: [v67-release, main]
+    branches: [v67-release, v7-dev, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,6 +16,10 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: |
           for file in app.js diagnostics.js diagnostic-worker.js test-worker.js stonefish-api.js stonefish-node.cjs; do node --check "$file" || exit 1; done
+      - if: github.ref_name == 'v7-dev'
+        run: |
+          node native/v7/build.cjs
+          node native/v7/bench.cjs verify dev
       - run: node --test tests/pulse.test.cjs tests/kpk_v67.test.cjs tests/v6_7.test.cjs tests/worker-assets.test.js
       - run: |
           node scripts/build_v6_7.cjs --inject-model

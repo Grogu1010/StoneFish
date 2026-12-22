@@ -64,7 +64,16 @@ const models = {
   v45: { name: 'Stonefish_v4.5', trait: 'Knowledge-layer engine', subtitle: 'Stonefish_v4 plus weighted openings, forced-mate patterns, and inverse opponent-restriction filters.', logic: v45Logic, getMove: resolveModelMove('getStonefishV45Move') }
 };
 
+const defaultModel = isDevPage ? 'v7' : 'v67';
 function ensureLatestModelsRegistered() {
+  if (isDevPage && !models.v7) {
+    models.v7 = {
+      name: 'Stonefish_v7', trait: 'Development · extended search',
+      subtitle: 'Uses the v6.7 neural evaluation with more time for tactical replies.',
+      logic: ['Evaluate the position', 'Search deeper when replies are uncertain', 'Check alternatives before committing'],
+      getMove: resolveModelMove('getStonefishV7Move')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7', trait: 'Neural evaluation · flagship',
@@ -138,7 +147,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v67';
+let selectedModel = defaultModel;
 let watchTimer = null;
 let watchMode = false;
 let testing = false;
@@ -238,7 +247,7 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v67';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : defaultModel;
   const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
@@ -715,8 +724,8 @@ models.v62 = {
   getMove: resolveModelMove('getStonefishV62Move')
 };
 
-selectedModel = 'v67';
-modelSelect.value = 'v67';
+selectedModel = defaultModel;
+modelSelect.value = defaultModel;
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1891,7 +1900,7 @@ if (sfSelectFlagships) {
   sfSelectFlagships.addEventListener('click', () => {
     if (testing) return;
     document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => {
-      box.checked = ['v63', 'v64', 'v65', 'v66', 'v67'].includes(box.value);
+      box.checked = ['v63', 'v64', 'v65', 'v66', 'v67', 'v7'].includes(box.value);
     });
   });
 }
@@ -1903,7 +1912,7 @@ if (sfClearTestModels) {
 }
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v67';
+selectedModel = defaultModel;
 if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();

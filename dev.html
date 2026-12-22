@@ -30,7 +30,7 @@
 
     <section class="hero">
       <div class="hero-main">
-        <h1>Play <span id="hero-model">Stonefish_v6.7</span></h1>
+        <h1>Play <span id="hero-model">Stonefish_v7</span></h1>
         <p id="hero-subtitle" class="subtitle">Experimental engines, head-to-head exhibition matches, and parallel round-robin tournaments.</p>
       </div>
       <div class="hero-meta" aria-label="Workbench details">
@@ -109,7 +109,7 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v67" selected>Stonefish_v6.7</option>
+                <option value="v7" selected>Stonefish_v7</option><option value="v67">Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -139,7 +139,7 @@
             <span id="eval-readout" class="eval-readout" aria-live="polite">Eval 0.0</span>
           </div>
           <p id="status" class="status-text">Your move. You are White.</p>
-          <p id="last-move" class="last-move">Stonefish_v6.7 is waiting.</p>
+          <p id="last-move" class="last-move">Stonefish_v7 is waiting.</p>
         </div>
 
         <div class="game-actions panel-section">
@@ -169,7 +169,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v67" selected>Stonefish_v6.7</option>
+                <option value="v7" selected>Stonefish_v7</option><option value="v67">Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -192,10 +192,10 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
-                <option value="v67">Stonefish_v6.7</option>
+                <option value="v7">Stonefish_v7</option><option value="v67" selected>Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
-                <option value="v64" selected>Stonefish_v6.4</option>
+                <option value="v64">Stonefish_v6.4</option>
                 <option value="v63">Stonefish_v6.3</option>
                 <option value="v62">Stonefish_v6.2</option>
                 <option value="v62zero">Stonefish_v6.2 Zero</option>
@@ -213,7 +213,7 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.7 vs Stonefish_v6.4</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v7 vs Stonefish_v6.7</button>
           <p class="helper-text">Pick any two models to watch an automated exhibition match at 3 seconds per move.</p>
         </div>
 
@@ -226,10 +226,10 @@
 
     <section class="dev-notice" aria-label="Development status">
       <div class="dev-notice-copy">
-        <strong>Stonefish_v6.7 · Neural evaluation</strong>
-        <p>In 200 games against v6.6, v6.7 won 125, drew 33 and lost 42 for a 70.75% score. It averaged 281 ms per move against 1,206 ms for v6.6.</p>
+        <strong>Stonefish_v7 · Development default</strong>
+        <p>Native v7 scored 60.5% against v6.7 with 49 wins, 23 draws and 28 losses. It averaged 839 ms per move versus 281 ms. This browser uses WebAssembly with the same adaptive settings.</p>
       </div>
-      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/51069991125">View the development benchmark</a>
+      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/51092402758">View the development benchmark</a>
     </section>
 
     <section class="dev-tournament" aria-labelledby="tournament-title">
@@ -262,6 +262,7 @@
           <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
           <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
           <label><input type="checkbox" name="test-model" value="v63" /> Stonefish_v6.3</label>
+          <label><input type="checkbox" name="test-model" value="v7" checked /> Stonefish_v7</label>
           <label><input type="checkbox" name="test-model" value="v67" checked /> Stonefish_v6.7</label>
           <label><input type="checkbox" name="test-model" value="v66" checked /> Stonefish_v6.6</label>
           <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5</label>
@@ -331,8 +332,9 @@
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
   <script src="models/v6_6.js?v=38cc229c"></script>
-  <script src="models/v6_7.js?v=v67final01"></script>
-  <script src="app.js?v=v67final01"></script>
-  <script src="diagnostics.js?v=v67final01"></script>
+  <script src="models/v6_7.js?v=v7dev01"></script>
+  <script src="models/dev/v7.js?v=v7dev01"></script>
+  <script src="app.js?v=v7dev01"></script>
+  <script src="diagnostics.js?v=v7dev01"></script>
 </body>
 </html>
