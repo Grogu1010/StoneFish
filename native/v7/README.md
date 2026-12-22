@@ -19,7 +19,7 @@ console.log(move, v7.last);
 
 Use one active game per worker and reset between games. The addon assumes trusted engine code and valid Stonefish game state. It uses native memory without WebAssembly bounds checks. Keep the low-level addon private. Rebuild whenever the underlying engine changes.
 
-Normal play clears search state for each position. A stable move and score across successive depths trigger a deeper reply check. A forced move, mate score, depth bound or 4,194,304-node ceiling can also end a search. See last.stopReason and last.nodes. Reproduce the board and repetition history when comparing runs. Explicit nodes, depth and timeMs remain available for tests. Only timeMs opts into clock-based stopping. Previous timed benchmark results do not describe the new policy.
+Normal play clears search state for each position. A stable move and score across successive depths trigger a deeper reply check. A forced move, mate score, depth bound or 3,145,728-node ceiling can also end a search. See last.stopReason and last.nodes. Reproduce the board and repetition history when comparing runs. Explicit nodes, depth and timeMs remain available for tests. Only timeMs opts into clock-based stopping. Previous timed benchmark results do not describe the new policy.
 
 ## Measurement
 

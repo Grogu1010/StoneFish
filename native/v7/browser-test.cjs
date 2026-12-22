@@ -30,7 +30,7 @@ async function test(){
       const pick=()=>{
         const m=native.move(game);
         const {nodes,depth,score,stopReason}=native.last;
-        assert(nodes<=4194304 && stopReason);
+        assert(nodes<=3145728 && stopReason);
         return [m.from,m.to,m.promotion||'',nodes,depth,score,stopReason];
       };
       const reference=pick();

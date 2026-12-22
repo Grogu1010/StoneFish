@@ -1,7 +1,7 @@
 name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [main, v7-browser, v7-confidence]
+    branches: [main, v7-browser, v7-confidence, v7-confidence-match]
     paths:
       - 'native/v7/**'
       - 'models/dev/v7*.js'

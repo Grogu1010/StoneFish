@@ -588,7 +588,7 @@
       const deterministic = confidenceMode && options.timeMs === undefined && options.nodes === undefined;
       const confidence = deterministic && options.depth === undefined
         && !options.requireFullDepth && !options.requireFullRootDepth;
-      const requestedNodes = deterministic ? (confidence ? 4194304 : 12000000) : options.nodes;
+      const requestedNodes = deterministic ? (confidence ? 3145728 : 12000000) : options.nodes;
       let stopReason = 'depth';
       let stableIterations = 0;
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
@@ -1126,9 +1126,15 @@
               stopReason = 'verified';
               break;
             }
-            if (bound <= -INF || W.getNodeCount() >= limit) replyAborts++;
-            else replyFailures++;
-            stableIterations = 0;
+            if (bound <= -INF || W.getNodeCount() >= limit) {
+              // An incomplete probe gives no contrary evidence. Require two
+              // more stable iterations before retrying it.
+              replyAborts++;
+              stableIterations = clear ? 1 : 2;
+            } else {
+              replyFailures++;
+              stableIterations = 0;
+            }
           }
         }
       }
