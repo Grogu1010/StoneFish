@@ -1,7 +1,7 @@
-name: v7 rival verification vs Dev baseline
+name: v7 search improvements vs Dev baseline
 on:
   push:
-    branches: [v7-rival-check]
+    branches: [v7-rival-check, v7-integrated-armx]
   workflow_dispatch:
 permissions:
   contents: read

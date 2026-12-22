@@ -42,7 +42,7 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.rivalFailCount]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.rivalFailCount,!!info.armx?.tactical,!!info.armx?.threatened,!!info.armx?.trading]);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
@@ -71,14 +71,17 @@ function report(){
   const summary={wins:rows.filter(x=>points(x)===1).length,draws:rows.filter(x=>points(x)===0.5).length,
     losses:rows.filter(x=>points(x)===0).length,score,
     margin95:2.01*50*Math.sqrt(sum(pairs,x=>(x-score/50)**2)/(50*49)),
-    challenged:0,exits:{}};
+    challenged:0,exits:{},tactical:0,threatened:0,trading:0};
   for(const key of ['v7','baseline']){
     const moves=sum(rows,x=>x.metrics[key].moves);
     summary[key]={moves,ms:sum(rows,x=>x.metrics[key].thinkMs)/moves,
       nodes:sum(rows,x=>x.nodes[key])/moves,depth:sum(rows,x=>x.depth[key])/moves};
   }
   for(const row of rows)for(let i=row.side==='white'?0:1;i<row.moves.length;i+=2){
-    const [, , , , ,exit,count]=row.moves[i];
+    const [, , , , ,exit,count,tactical,threatened,trading]=row.moves[i];
+    if(tactical)summary.tactical++;
+    if(threatened)summary.threatened++;
+    if(trading)summary.trading++;
     summary.exits[exit]=(summary.exits[exit]||0)+1;
     if(count>0)summary.challenged++;
   }
