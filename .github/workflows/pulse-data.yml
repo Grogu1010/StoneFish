@@ -1,0 +1,55 @@
+name: Pulse position labels
+on:
+  push:
+    branches: [pulse-data]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  labels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y stockfish
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51038547643
+          name: trial-${{ matrix.shard }}
+          path: source0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51049508582
+          name: atlas-${{ matrix.shard }}
+          path: source1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51053019534
+          name: forge-${{ matrix.shard }}
+          path: source2
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51057049411
+          name: forge-${{ matrix.shard }}
+          path: source3
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51061625388
+          name: compass-${{ matrix.shard }}
+          path: source4
+      - run: node benchmarks/pulse/label.cjs ${{ matrix.shard }} source*/*.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-${{ matrix.shard }}
+          path: positions-*.bin
