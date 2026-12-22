@@ -27,11 +27,36 @@ async function test(){
       },moves);
       console.log('C++ parity',actual,expected);
       assert.deepEqual(actual,expected);
+      const pick=()=>{
+        const m=native.move(game);
+        const {nodes,depth,score,stopReason}=native.last;
+        assert(nodes<=4194304 && stopReason);
+        return [m.from,m.to,m.promotion||'',nodes,depth,score,stopReason];
+      };
+      const reference=pick();
+      assert.deepEqual(pick(),reference);
+      const repeated=await page.evaluate(moves=>{
+        const g=new Chess();
+        for(const s of moves)g.move({from:s.slice(0,2),to:s.slice(2)});
+        const results=[];
+        try {
+          for(const step of [0,100000]){
+            let t=0;
+            Object.defineProperty(performance,'now',{configurable:true,value:()=>t+=step});
+            const m=getStonefishV7Move(g);
+            const {nodes,depth,score,stopReason}=SF7_LAST_SEARCH;
+            results.push([m.from,m.to,m.promotion||'',nodes,depth,score,stopReason]);
+          }
+        } finally { delete performance.now; }
+        return results;
+      },moves);
+      console.log('Repeatability',JSON.stringify({moves,reference,repeated}));
+      assert.deepEqual(repeated,[reference,reference]);
     }
     await page.evaluate(()=>{
       const g=new Chess();
       stonefishV7ResetSearch();
-      if(!g.move(getStonefishV7Move(g)) || SF7_LAST_SEARCH.ms<=0)throw Error('Timed v7 search failed');
+      if(!g.move(getStonefishV7Move(g,{timeMs:100})) || SF7_LAST_SEARCH.ms<=0)throw Error('Timed v7 search failed');
     });
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}

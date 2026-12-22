@@ -227,9 +227,9 @@
     <section class="dev-notice" aria-label="Development status">
       <div class="dev-notice-copy">
         <strong>Stonefish_v7 · Development default</strong>
-        <p>Native v7 scored 60.5% against v6.7 with 49 wins, 23 draws and 28 losses. It averaged 839 ms per move versus 281 ms. The browser runs the C++ search compiled to WebAssembly with the same adaptive settings.</p>
+        <p>v7 checks whether the same move stays ahead as it searches deeper, then tests the strongest reply. Normal play uses a node ceiling and no time limit.</p>
       </div>
-      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/51092402758">View the development benchmark</a>
+      <a href="https://github.com/Grogu1010/StoneFish/actions/runs/51092402758">View the previous timed benchmark</a>
     </section>
 
     <section class="dev-tournament" aria-labelledby="tournament-title">
@@ -332,10 +332,10 @@
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
   <script src="models/v6_6.js?v=38cc229c"></script>
-  <script src="models/v6_7.js?v=v7cpp02"></script>
-  <script src="models/dev/v7-kernel.js?v=v7cpp02"></script>
-  <script src="models/dev/v7.js?v=v7cpp02"></script>
-  <script src="app.js?v=v7cpp02"></script>
-  <script src="diagnostics.js?v=v7cpp02"></script>
+  <script src="models/v6_7.js?v=v7stable01"></script>
+  <script src="models/dev/v7-kernel.js?v=v7stable01"></script>
+  <script src="models/dev/v7.js?v=v7stable01"></script>
+  <script src="app.js?v=v7stable01"></script>
+  <script src="diagnostics.js?v=v7stable01"></script>
 </body>
 </html>

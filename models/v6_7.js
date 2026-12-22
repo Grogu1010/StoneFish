@@ -178,7 +178,7 @@
   let sharedWasmModule = null;
   let sharedStaticSnapshot = null;
 
-  function createEngineInstance(customWasmB64, forge = !customWasmB64, performance = scope.performance) {
+  function createEngineInstance(customWasmB64, forge = !customWasmB64, performance = scope.performance, confidenceMode = false) {
     const wasmModule = customWasmB64
       ? new WebAssembly.Module(decodeWasmBase64(customWasmB64))
       : (sharedWasmModule ||= new WebAssembly.Module(decodeWasmBase64(WASM_B64)));
@@ -583,7 +583,14 @@
 
     function search(game, options = {}) {
       if (!game || game.game_over()) return { move: null, search: null };
-      const requestedNodes = options.nodes;
+      // v7 normal play uses completed iterations, not a wall-clock budget.
+      // Start cold so earlier games and unrelated searches cannot change the tree.
+      const deterministic = confidenceMode && options.timeMs === undefined && options.nodes === undefined;
+      const confidence = deterministic && options.depth === undefined
+        && !options.requireFullDepth && !options.requireFullRootDepth;
+      const requestedNodes = deterministic ? (confidence ? 4194304 : 12000000) : options.nodes;
+      let stopReason = 'depth';
+      let stableIterations = 0;
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
         throw new RangeError('nodes must be an integer from 256 to 12000000');
       }
@@ -609,7 +616,7 @@
       if (rootLen === 1) {
         return {
           move: decodeMoveToPublic(game, memI32[rootMoveBase]),
-          search: { depth: 1, fullRootDepth: 1, nodes: 1, score: staticScore, ms: performance.now() - started, armxVariant: 'v67' }
+          search: { ...(confidence ? {stopReason: "forced"} : {}), depth: 1, fullRootDepth: 1, nodes: 1, score: staticScore, ms: performance.now() - started, armxVariant: 'v67' }
         };
       }
 
@@ -620,7 +627,7 @@
       const enemyQueen = game.boardState.includes(-5 * game.side);
       const rootInCheck = game.in_check();
       let exposed = false;
-      if (adaptive && enemyQueen) {
+      if ((adaptive || confidence) && enemyQueen) {
         const king = game.kingSq[game.side];
         let shield = 0;
         for (let file = Math.max(0, (king & 7) - 1); file <= Math.min(7, (king & 7) + 1); file += 1) {
@@ -833,7 +840,7 @@
 
       for (let depth = startingDepth; depth <= targetDepth; depth += 1) {
         const curNodes = W.getNodeCount();
-        if (fixedWork && curNodes >= hardNodeLimit) break;
+        if (fixedWork && curNodes >= hardNodeLimit) { stopReason = 'node-limit'; break; }
 
         const danger = natural && enemyQueen && prevScore > -400 && prevScore < 100;
         const verifyLead = natural && (
@@ -1047,6 +1054,7 @@
         }
 
         if (aborted) {
+          stopReason = 'node-limit';
           const candidate = memI32[outBase];
           const score = memI32[outBase + 1];
           const leaderScore = memI32[outBase + 3];
@@ -1098,7 +1106,31 @@
           recomputeOptTime(iterDrop, pvFlipped, false);
         }
 
-        if (Math.abs(prevScore) > MATE_BOUND) break;
+        if (Math.abs(prevScore) > MATE_BOUND) { stopReason = 'mate'; break; }
+        if (confidence) {
+          // Count only consecutive completed iterations with a stable principal
+          // move and score. A narrow gap calls for a deeper verification.
+          const stable = bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 18;
+          stableIterations = stable ? stableIterations + 1 : 0;
+          const clear = secondBestGap >= 80 && !sharp;
+          const minDepth = clear ? 14 : sharp || advancedPawn ? 18 : 16;
+          if (depth >= minDepth && stableIterations >= (clear ? 3 : 4)
+              && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
+            const floor = prevScore - (material.endgame ? 18 : 24);
+            const limit = Math.min(hardNodeLimit, W.getNodeCount() + 524288);
+            if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
+            replyChecks++;
+            const bound = W.evalCandidate(0, depth + 1, -floor, 1 - floor, limit);
+            if (bound >= floor && W.getNodeCount() < limit) {
+              convergenceExit = true;
+              stopReason = 'verified';
+              break;
+            }
+            if (bound <= -INF || W.getNodeCount() >= limit) replyAborts++;
+            else replyFailures++;
+            stableIterations = 0;
+          }
+        }
       }
 
       if (recoveredMove) {
@@ -1107,18 +1139,19 @@
       }
 
       let escape = null;
-      if (adaptive && options.depth === undefined && game.halfmove >= 3
+      if ((adaptive || confidence) && options.depth === undefined && game.halfmove >= 3
         && lastFullDepth >= 8 && !recoveredMove && prevScore >= -50 && Math.abs(prevScore) < MATE_BOUND
-        && searchDeadline - performance.now() >= 20
+        && (confidence ? W.getNodeCount() < hardNodeLimit : searchDeadline - performance.now() >= 20)
         && (prevScore >= 150 || prevScore === -contempt || [...game.positionCounts.values()].some(n => n >= 2))) {
-        const escRem = Math.min(140, searchDeadline - performance.now());
-        const budget = Math.floor(escRem * estNodesPerMs * 0.65);
+        const escRem = confidence ? 0 : Math.min(140, searchDeadline - performance.now());
+        const budget = confidence ? 262144 : Math.floor(escRem * estNodesPerMs * 0.65);
         const limit = Math.min(hardNodeLimit, W.getNodeCount() + budget);
         const moves = Array.from(memI32.subarray(rootMoveBase, rootMoveBase + rootLen));
         escape = cycleExit(game, moves, bestMove, lastFullDepth, prevScore, -contempt, staticScore,
           (i, d, floor) => W.evalCandidate(i, d - 1, -INF, 1 - floor, limit),
-          () => performance.now() + 4 < Math.min(searchDeadline, performance.now() + 140) && W.getNodeCount() < limit);
+          () => (confidence || performance.now() + 4 < Math.min(searchDeadline, performance.now() + 140)) && W.getNodeCount() < limit);
         if (escape) {
+          stopReason = 'cycle-exit';
           bestMove = escape.move;
           prevScore = escape.score;
           convergenceExit = false;
@@ -1132,6 +1165,7 @@
       const totalNodes = W.getNodeCount();
 
       const searchInfo = {
+        ...(confidence ? { stopReason, stableIterations } : {}),
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
         convergenceExit,
@@ -1187,8 +1221,8 @@
   let timedEngine;
   let fixedEngine;
 
-  scope.createStonefishV67Engine = function({ wasmB64, forge = !wasmB64, clock } = {}) {
-    const inst = createEngineInstance(wasmB64, forge, clock);
+  scope.createStonefishV67Engine = function({ wasmB64, forge = !wasmB64, clock, confidenceMode = false } = {}) {
+    const inst = createEngineInstance(wasmB64, forge, clock, confidenceMode);
     let lastSearch = null;
     return {
       get SF67_LAST_SEARCH() { return lastSearch; },
