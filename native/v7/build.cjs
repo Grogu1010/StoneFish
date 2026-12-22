@@ -1,0 +1,174 @@
+// Ahead-of-time C++ backend for the instruction subset emitted by Stonefish.
+// Translate only the trusted, pinned engine. No interpreter or Wasm runtime.
+'use strict';
+const fs=require('node:fs'), assert=require('node:assert/strict');
+process.chdir(__dirname);
+const model=fs.readFileSync('../../models/v6_7.js','utf8');
+const bytes=Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
+assert(WebAssembly.validate(bytes));
+let p=8;
+const byte=()=>bytes[p++];
+function leb(signed=false){
+  let v=0n,n=0n,x;
+  do { x=byte(); v|=BigInt(x&127)<<n; n+=7n; } while(x&128);
+  return signed && (x&64) ? v-(1n<<n) : v;
+}
+const u=()=>Number(leb()), expect=x=>assert.equal(byte(),x);
+const list=f=>Array.from({length:u()},()=>f());
+const type=()=>({127:'U',126:'Q',124:'double',123:'V',64:'void'})[byte()]||assert.fail('type at '+p);
+function constant(op){
+  if(op===68){p+=8;return String(bytes.readDoubleLE(p-8));}
+  assert(op===65||op===66);
+  return BigInt.asUintN(op===65?32:64,leb(true))+(op===65?'u':'ull');
+}
+const out=[],emit=x=>out.push(x), data=[],bindings=[];
+let types,funcs,globals,start,pages;
+const signature=i=> 'static '+funcs[i].ret+' f'+i+'('+funcs[i].args.map((t,j)=>t+' l'+j).join(',')+')';
+while(p<bytes.length){
+  const id=byte(),size=u(),end=p+size;
+  switch(id){
+    case 1:types=list(()=>{expect(96);return {args:list(type),ret:list(type)[0]||'void'};});break;
+    case 3:funcs=list(()=>types[u()]);break;
+    case 5:expect(1);{const flags=u();pages=u();if(flags)u();}break;
+    case 6:globals=list(()=>{const t=type();byte();const val=constant(byte());expect(11);return {t,val};});break;
+    case 7:list(()=>{
+      const n=u(),key=bytes.subarray(p,p+n).toString();p+=n;
+      const kind=byte(),idx=u();
+      if(!kind)bindings.push([key,idx]);
+    });break;
+    case 8:start=u();break;
+    case 10:
+      emit('#include "runtime.hpp"');
+      emit('static thread_local unsigned char *mem;');
+      globals.forEach(({t,val},i)=>emit('static thread_local '+t+' g'+i+'='+val+';'));
+      funcs.forEach((_,i)=>emit(signature(i)+';'));
+      assert.equal(u(),funcs.length);
+      funcs.forEach((_,i)=>compile(i));break;
+    case 11:list(()=>{
+      expect(0);expect(65);const addr=Number(leb(true));expect(11);
+      const len=u();assert(addr>=0&&addr+len<=pages*65536);
+      data.push('static const unsigned char d'+addr+'[]={'+bytes.subarray(p,p+len).join(',')+'}; memcpy(mem+'+addr+',d'+addr+','+len+');');
+      p+=len;
+    });break;
+    default:assert.fail('section '+id);
+  }
+  assert.equal(p,end);
+}
+emit('NAPI_MODULE_INIT(){ initMemory(env,exports,mem,'+pages*65536+');');
+data.forEach(emit);
+if(start!==undefined)emit('f'+start+'();');
+for(const [key,i] of bindings){
+  if(!/^([A-Za-z0-9_]+)$/.test(key))throw Error(key);
+  if(!funcs[i].args.every(t=>t==='U')||!['U','void'].includes(funcs[i].ret))continue;
+  emit('bindFunction<f'+i+'>(env,exports,"'+key+'");');
+}
+emit('return exports;}');
+fs.writeFileSync('engine.cpp',out.join('\n'));
+require('node:child_process').execFileSync(process.env.CXX||'g++',[
+ '-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
+ '-I'+(process.env.NODE_INCLUDE||require('node:path').resolve(process.execPath,'../../include/node')),
+ 'engine.cpp','-o','engine.node'],{stdio:'inherit'});
+
+function compile(i){
+  const len=u(),end=p+len,{args,ret}=funcs[i],locals=args.slice();
+  emit(signature(i)+'{');
+  list(()=>{const count=u(),t=type();for(let j=0;j<count;j++){
+    emit(t+' l'+locals.length+'{};');locals.push(t);
+  }});
+  const stack=[],frames=[];
+  let serial=0;
+  const pop=()=>stack.pop()||assert.fail('stack in '+i+' at '+p);
+  function push(t,expr){
+    if(t==='void')return emit(expr+';');
+    const name='t'+serial++;
+    emit(t+' '+name+'='+expr+';');stack.push(name);
+  }
+  function closeArm(f){
+    if(f.t!=='void'&&stack.length>f.height)emit(f.name+'='+pop()+';');
+    assert.equal(stack.length,f.height);
+    emit('}');
+  }
+  while(p<end){
+    const op=byte();
+    if(op===1)continue;
+    if(op===0){emit('__builtin_unreachable();');continue;}
+    if([2,3,4].includes(op)){
+      const t=type(),name='b'+serial++,cond=op===4?pop():null;
+      frames.push({name,t,op,height:stack.length});
+      if(t!=='void')emit(t+' '+name+'{};');
+      if(op===3)emit(name+'_end:;');
+      emit(cond?'if('+cond+'){':'{');continue;
+    }
+    if(op===5){closeArm(frames.at(-1));emit('else {');continue;}
+    if(op===11){
+      if(!frames.length){
+        assert.equal(p,end);
+        if(stack.length)emit('return '+pop()+';');
+        else if(ret!=='void')emit('__builtin_unreachable();');
+        emit('}');continue;
+      }
+      const f=frames.pop();closeArm(f);
+      if(f.op!==3)emit(f.name+'_end:;');
+      if(f.t!=='void')stack.push(f.name);
+      continue;
+    }
+    if(op===12||op===13){
+      const f=frames.at(-1-u());assert.equal(f.t,'void');
+      emit((op===13?'if('+pop()+') ':'')+'goto '+f.name+'_end;');continue;
+    }
+    if(op===15){emit(ret==='void'?'return;':'return '+pop()+';');continue;}
+    if(op===16){
+      const j=u(),fn=funcs[j];
+      push(fn.ret,'f'+j+'('+stack.splice(stack.length-fn.args.length).join(',')+')');continue;
+    }
+    if(op===26){pop();continue;}
+    if(op===27){const c=pop(),b=pop(),a=pop();push('auto',c+'?'+a+':'+b);continue;}
+    if(op>=32&&op<=36){
+      const j=u(),v=(op>=35?'g':'l')+j;
+      if(op===32||op===35)push('auto',v);
+      else emit(v+'='+(op===34?stack.at(-1):pop())+';');
+      continue;
+    }
+    if(op>=40&&op<=59){
+      u();const offset=u(),t=({40:'U',41:'Q',44:'int8_t',45:'uint8_t',46:'int16_t',47:'uint16_t',54:'U',55:'Q',58:'uint8_t',59:'uint16_t'})[op];assert(t);
+      if(op>=54){const v=pop();emit('put<'+t+'>(mem+'+pop()+'+'+offset+','+v+');');}
+      else push(op===41?'Q':'U','readAt<'+t+'>(mem+'+pop()+'+'+offset+')');
+      continue;
+    }
+    if(op>=65&&op<=68){push(op===65?'U':op===66?'Q':'double',constant(op));continue;}
+    if(op===69||op===80){push('U','!'+pop());continue;}
+    if(op>=70&&op<=90){
+      const n=op-(op<80?70:81),cast=n>=2&&n%2===0?(op<80?'int32_t':'int64_t'):'';
+      const b=pop(),a=pop();push('U',cast+'('+a+')'+['==','!=','<','<','>','>','<=','<=','>=','>='][n]+cast+'('+b+')');continue;
+    }
+    if(op>=103&&op<=138){
+      const wide=op>=121,n=op-(wide?121:103),t=wide?'Q':'U',s=wide?'int64_t':'int32_t';
+      if(n<3){push(t,'std::'+['countl_zero','countr_zero','popcount'][n]+'('+pop()+')');continue;}
+      let b=pop(),a=pop();
+      if([6,8,14].includes(n))a=s+'('+a+')';
+      if([6,8].includes(n))b=s+'('+b+')';
+      if(n>=13)b='('+b+'&'+(wide?63:31)+')';
+      assert(n<16);push(t,a+['','','','+','-','*','/','/','%','%','&','|','^','<<','>>','>>'][n]+b);continue;
+    }
+    if([167,170,172,173,183].includes(op)){
+      push(op===183?'double':op<=170?'U':'Q',([170,172,183].includes(op)?'int32_t':'')+'('+pop()+')');continue;
+    }
+    if(op===252){expect(11);expect(0);const n=pop(),v=pop();emit('memset(mem+'+pop()+','+v+','+n+');');continue;}
+    if(op===253){
+      const n=u();
+      if(n===0||n===11){
+        u();const off=u();
+        if(n===0)push('V','readAt<V>(mem+'+pop()+'+'+off+')');
+        else {const v=pop();emit('put<V>(mem+'+pop()+'+'+off+','+v+');');}
+      }else if(n===27)push('U','_mm_extract_epi32('+pop()+','+byte()+')');
+      else if(n===164)push('U','_mm_movemask_ps(_mm_castsi128_ps('+pop()+'))');
+      else if([15,17,100].includes(n))push(n===100?'U':'V','_mm_'+({15:'set1_epi8',17:'set1_epi32',100:'movemask_epi8'})[n]+'('+pop()+')');
+      else {
+        const fn=({35:'cmpeq_epi8',55:'cmpeq_epi32',142:'add_epi16',145:'sub_epi16',149:'mullo_epi16',150:'min_epi16',152:'max_epi16',174:'add_epi32',184:'max_epi32',186:'madd_epi16'})[n];
+        assert(fn,'simd '+n);const b=pop();push('V','_mm_'+fn+'('+pop()+','+b+')');
+      }
+      continue;
+    }
+    throw Error('unsupported '+op+' in '+i+' at '+p);
+  }
+}

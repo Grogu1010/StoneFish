@@ -1,0 +1,16 @@
+name: Stonefish v7 native
+on:
+  push:
+    branches: [v7-native]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node native/v7/build.cjs
+      - run: node native/v7/bench.cjs verify
