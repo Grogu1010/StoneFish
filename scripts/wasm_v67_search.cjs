@@ -69,6 +69,13 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.ret(d.i32(0))
     ]),
 
+    // Leave late fifty-move claims to the normal search.
+    d.if_(d.eqz(d.gget('incPhase')), [
+      d.if_(d.and(d.le(d.gget('halfmove'), d.i32(62)),
+        d.eq(d.popcnt64(d.i64_or(d.gget('wPawns'), d.gget('bPawns'))), d.i32(1))), [
+        d.ret(d.call('probeKPK'))
+      ])
+    ]),
     d.set('alpha', d.max32(d.get('alpha'), d.add(d.i32(-MATE_SCORE), d.get('ply')))),
     d.set('beta', d.min32(d.get('beta'), d.sub(d.i32(MATE_SCORE - 1), d.get('ply')))),
     d.if_(d.ge(d.get('alpha'), d.get('beta')), [d.ret(d.get('alpha'))]),
@@ -449,7 +456,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.set('lmpLimit', d.ifVal(
         d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(4))),
         T_I32,
-        d.add(d.get('improving'), d.shr(d.add(d.mul(d.get('depth'), d.get('depth')), d.get('depth')), d.ifVal(d.get('improving'), T_I32, d.i32(1), d.i32(2)))),
+        d.shr(d.add(d.i32(3), d.mul(d.get('depth'), d.get('depth'))), d.eqz(d.get('improving'))),
         d.i32(999)
       )),
       d.set('histPruneThresh', d.ifVal(
@@ -598,10 +605,10 @@ function addSearchFuncs(b, vectorPicker = true) {
                   d.if_(d.or(d.eq(d.get('m'), d.get('k1')), d.eq(d.get('m'), d.get('k2'))), [d.set('preRed', d.max32(d.i32(0), d.sub(d.get('preRed'), d.i32(1))))]),
                   d.if_(d.gt(d.get('hCur'), d.i32(5000)), [d.set('preRed', d.max32(d.i32(0), d.sub(d.get('preRed'), d.i32(1))))],
                     [d.if_(d.lt(d.get('hCur'), d.i32(-5000)), [d.set('preRed', d.add(d.get('preRed'), d.i32(1)))])]),
-                  d.if_(d.and(d.and(d.ge(d.get('depth'), d.i32(8)), d.ge(d.get('legalMoves'), d.i32(4))),
-                    d.and(d.and(d.eqz(d.get('isPV')), d.le(d.get('hCur'), d.i32(0))),
-                      d.and(d.ne(d.get('m'), d.get('k1')), d.ne(d.get('m'), d.get('k2'))))), [
-                    d.set('preRed', d.add(d.get('preRed'), d.i32(2)))
+                  // Preserve a quiet reply at depth 5+ even when several
+                  // independent late-move penalties stack on the same move.
+                  d.if_(d.ge(d.get('depth'), d.i32(5)), [
+                    d.set('preRed', d.min32(d.get('preRed'), d.shr(d.add(d.get('depth'), d.i32(1)), d.i32(1))))
                   ]),
                   d.if_(d.ge(d.get('preRed'), d.get('depth')), [d.set('preRed', d.sub(d.get('depth'), d.i32(1)))]),
                   d.if_(d.lt(d.get('preRed'), d.i32(0)), [d.set('preRed', d.i32(0))]),
