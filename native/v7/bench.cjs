@@ -68,7 +68,7 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms)]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),key==='v7'?info.stopReason:null]);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
@@ -108,6 +108,10 @@ function report(){
   }
   summary.timeRatio=summary.v7.ms/summary.v67.ms;
   summary.workRatio=summary.v7.nodes/summary.v67.nodes;
+  summary.exits={};
+  for(const row of rows)for(const move of row.moves)if(move[5])
+    summary.exits[move[5]]=(summary.exits[move[5]]||0)+1;
+  assert.equal(Object.values(summary.exits).reduce((a,b)=>a+b,0),summary.v7.moves);
   console.log('RESULT',JSON.stringify(summary));
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Stonefish v7 vs v6.7\n\n    '+JSON.stringify(summary,null,2).replaceAll('\n','\n    ')+'\n');
 }
