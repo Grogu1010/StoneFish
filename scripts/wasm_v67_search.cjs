@@ -21,8 +21,13 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true) {
-  addSearchHelperFuncs(b, vectorPicker);
+function addSearchFuncs(b, vectorPicker = true, trial = '') {
+  addSearchHelperFuncs(b, vectorPicker, trial);
+  // Anchor avoids null moves in sparse positions where passing can help.
+  function canPass() {
+    const material = d.call('hasNonPawnMaterial', d.gget('side'));
+    return trial === 'anchor' ? d.and(material, d.gt(d.gget('incPhase'), d.i32(4))) : material;
+  }
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
   b.addFunc('alphaBeta', [
@@ -131,7 +136,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     d.set('inCheck', checkAtPly()),
     d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
     // Internal Iterative Reduction (skip during singular verification)
-    d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
+    d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(trial === 'anchor' ? 5 : 3))),
       d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(4)))))), [
       d.set('depth', d.sub(d.get('depth'), d.i32(1)))
     ]),
@@ -186,7 +191,7 @@ function addSearchFuncs(b, vectorPicker = true) {
             d.if_(d.and(
               d.and(d.and(d.eqz(d.get('excludedMove')), d.and(d.get('allowNull'), d.eqz(d.get('oppEvidence')))), d.ge(d.get('depth'), d.i32(3))),
               d.and(d.and(d.gt(d.gget('incPhase'), d.i32(6)), d.and(d.gt(d.gget('incWPhase'), d.i32(0)), d.gt(d.gget('incBPhase'), d.i32(0)))),
-                d.and(d.ge(d.sub(d.get('lazy'), d.i32(260)), d.get('beta')), d.call('hasNonPawnMaterial', d.gget('side'))))
+                d.and(d.ge(d.sub(d.get('lazy'), d.i32(260)), d.get('beta')), canPass()))
             ), [
               d.set('R', d.add(
                 d.ifVal(d.ge(d.get('depth'), d.i32(10)), T_I32, d.i32(4), d.ifVal(d.ge(d.get('depth'), d.i32(6)), T_I32, d.i32(3), d.i32(2))),
@@ -258,7 +263,7 @@ function addSearchFuncs(b, vectorPicker = true) {
           d.and(d.or(d.ge(d.get('depth'), d.i32(3)),
             d.or(d.and(d.le(d.gget('incPhase'), d.i32(10)), d.ge(d.sub(d.get('staticEval'), d.get('beta')), d.i32(20))),
               d.ge(d.sub(d.get('staticEval'), d.get('beta')), d.i32(100)))),
-            d.call('hasNonPawnMaterial', d.gget('side')))
+            canPass())
         ), [
           d.set('R', d.add(
             d.ifVal(d.ge(d.get('depth'), d.i32(10)), T_I32, d.i32(4), d.ifVal(d.ge(d.get('depth'), d.i32(6)), T_I32, d.i32(3), d.i32(2))),
@@ -456,7 +461,7 @@ function addSearchFuncs(b, vectorPicker = true) {
       d.set('lmpLimit', d.ifVal(
         d.and(d.and(d.eqz(d.get('inCheck')), d.eqz(d.get('isPV'))), d.le(d.get('depth'), d.i32(4))),
         T_I32,
-        d.shr(d.add(d.i32(3), d.mul(d.get('depth'), d.get('depth'))), d.eqz(d.get('improving'))),
+        d.shr(d.add(d.i32(trial === 'anchor' ? 6 : 3), d.mul(d.get('depth'), d.get('depth'))), d.eqz(d.get('improving'))),
         d.i32(999)
       )),
       d.set('histPruneThresh', d.ifVal(

@@ -3,7 +3,7 @@
 const d = require('./wasm_dsl.cjs');
 const { T_I32, T_I64, T_V128, T_VOID } = d;
 const { M, h } = require('./wasm_v67_layout.cjs');
-const { zPieceIdx, capHistIdxExpr } = require('./wasm_v67_movegen.cjs');
+const { zPieceIdx, capHistIdxExpr, NOT_A_64, NOT_H_64 } = require('./wasm_v67_movegen.cjs');
 
 const MATE_SCORE = 30000;
 const MATE_BOUND = 29000;
@@ -164,7 +164,7 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchHelperFuncs(b, vectorPicker = true) {
+function addSearchHelperFuncs(b, vectorPicker = true, trial = '') {
   // 0. isExactDraw(ply) -> i32
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
     ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
@@ -500,13 +500,28 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
     )
   ));
 
+  const relay = trial === 'relay';
+  const enemy = suffix => d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64,
+    d.gget('b'+suffix), d.gget('w'+suffix));
+  const pawnThreat = square => d.i64_and(d.get('pDanger'), d.bit64(d.get(square)));
   // 7. scoreQuietMoves(ply, count, contBase, cont2Base) -> posEnd | (anyNeg << 16)
   b.addFunc('scoreQuietMoves', [['ply', T_I32], ['count', T_I32], ['contBase', T_I32], ['cont2Base', T_I32]], T_I32, [
     ['base', T_I32], ['sideIdx', T_I32], ['i', T_I32], ['j', T_I32], ['m', T_I32],
-    ['from', T_I32], ['to', T_I32], ['hv', T_I32], ['posEnd', T_I32], ['anyNeg', T_I32]
+    ['from', T_I32], ['to', T_I32], ['hv', T_I32],
+    ...(relay ? [['pDanger',T_I64], ['heavy',T_I64], ['kind',T_I32]] : []),
+    ['posEnd', T_I32], ['anyNeg', T_I32]
   ], () => d.seq(
     d.set('base', d.shl(d.get('ply'), d.i32(8))),
     d.set('sideIdx', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.i32(0), d.i32(4096))),
+    ...(relay ? [
+      d.set('heavy', enemy('Pawns')),
+      d.set('pDanger', d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+        d.i64_or(d.i64_shru(d.i64_and(d.get('heavy'),d.i64(NOT_A_64)),d.i64(9n)),
+          d.i64_shru(d.i64_and(d.get('heavy'),d.i64(NOT_H_64)),d.i64(7n))),
+        d.i64_or(d.i64_shl(d.i64_and(d.get('heavy'),d.i64(NOT_A_64)),d.i64(7n)),
+          d.i64_shl(d.i64_and(d.get('heavy'),d.i64(NOT_H_64)),d.i64(9n))))),
+      d.set('heavy', d.i64_or(enemy('Rooks'), enemy('Queens')))
+    ] : []),
     d.set('posEnd', d.i32(0)),
     d.set('anyNeg', d.i32(0)),
     d.for_('i', d.i32(0), d.lt(d.get('i'), d.get('count')), d.add(d.get('i'), d.i32(1)),
@@ -523,6 +538,20 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
       d.if_(d.ne(d.and(d.shru(d.get('m'), d.i32(21)), d.i32(12)), d.i32(0)), [
         d.set('hv', d.add(d.get('hv'), d.i32(6000)))
       ]),
+      ...(relay ? [
+        d.set('kind', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
+        d.if_(d.and(d.ge(d.get('kind'),d.i32(2)), d.le(d.get('kind'),d.i32(5))), [
+          d.if_(d.i64_eqz(pawnThreat('to')), [
+            d.if_(d.eqz(d.i64_eqz(pawnThreat('from'))), [
+              d.set('hv', d.add(d.get('hv'), d.i32(3600)))
+            ]),
+            d.if_(d.eq(d.get('kind'),d.i32(2)), [
+              d.set('hv', d.add(d.get('hv'), d.mul(d.i32(1600),
+                d.popcnt64(d.i64_and(h.ld64A(M.KNIGHT_ATK,d.get('to')),d.get('heavy'))))))
+            ])
+          ], [d.set('hv', d.sub(d.get('hv'),d.i32(2200)))])
+        ])
+      ] : []),
       d.if_(d.gt(d.get('hv'), d.i32(0)), [
         d.if_(d.lt(d.get('posEnd'), d.get('i')), [
           h.st32A(M.moveBuf, d.add(d.get('base'), d.get('i')), h.ld32A(M.moveBuf, d.add(d.get('base'), d.get('posEnd')))),

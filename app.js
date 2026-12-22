@@ -73,6 +73,30 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67ReserveMove')
     };
   }
+  if (typeof globalThis.getStonefishV67RelayMove === 'function' && !models.v67relay) {
+    models.v67relay = {
+      name: 'Stonefish_v6.7 Relay', trait: 'Experimental',
+      subtitle: 'Prioritizes quiet escapes and knight threats.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67RelayMove')
+    };
+  }
+  if (typeof globalThis.getStonefishV67StrideMove === 'function' && !models.v67stride) {
+    models.v67stride = {
+      name: 'Stonefish_v6.7 Stride', trait: 'Experimental',
+      subtitle: 'Evaluates safe paths for advanced passed pawns.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67StrideMove')
+    };
+  }
+  if (typeof globalThis.getStonefishV67AnchorMove === 'function' && !models.v67anchor) {
+    models.v67anchor = {
+      name: 'Stonefish_v6.7 Anchor', trait: 'Experimental',
+      subtitle: 'Searches more replies and limits endgame pruning.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67AnchorMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',

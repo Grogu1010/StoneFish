@@ -12,12 +12,13 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true } = {}) {
+function buildV67WasmBytes({ vanguard = true, trial = '' } = {}) {
+  if (trial && (!vanguard || !['relay','stride','anchor'].includes(trial))) throw Error('Invalid Vanguard trial');
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
   addMovegenFuncs(b);
-  addEvalFuncs(b, vanguard);
-  addSearchFuncs(b);
+  addEvalFuncs(b, vanguard, trial);
+  addSearchFuncs(b, true, trial);
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v67-'));
@@ -355,10 +356,11 @@ function verifyV67Wasm(bytes) {
 
 if (require.main === module) {
   const vanguard = !process.argv.includes('--reserve');
-  const bytes = buildV67WasmBytes({ vanguard });
+  const trial = process.argv.find(arg=>arg.startsWith('--trial='))?.slice(8) || '';
+  const bytes = buildV67WasmBytes({ vanguard, trial });
   const b64 = Buffer.from(bytes).toString('base64');
   if (process.argv.includes('--inject-model')) {
-    const modelPath = path.resolve(__dirname, '..', 'models', vanguard ? 'v6_7.js' : 'v6_7_reserve.js');
+    const modelPath = path.resolve(__dirname, '..', 'models', trial ? 'v6_7_' + trial + '.js' : vanguard ? 'v6_7.js' : 'v6_7_reserve.js');
     const src = fs.readFileSync(modelPath, 'utf8');
     const marker = /(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
     if (!marker.test(src)) {

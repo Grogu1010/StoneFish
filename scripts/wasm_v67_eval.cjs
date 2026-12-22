@@ -35,7 +35,7 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b, vanguard = false) {
+function addEvalFuncs(b, vanguard = false, trial = '') {
   const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
@@ -995,6 +995,23 @@ function addEvalFuncs(b, vanguard = false) {
     }),
 
     ...(tactics ? tactics.score() : []),
+    // Stride rewards clear, safe squares in front of advanced passers,
+    // especially when another pawn protects the destination.
+    ...(trial === 'stride' ? ['w','b'].map(us => {
+      const them = us === 'w' ? 'b' : 'w';
+      const apply = us === 'w' ? d.add : d.sub;
+      const shift = us === 'w' ? d.i64_shl : d.i64_shru;
+      const front = shift(d.get(us+'PassHi'), d.i64(8n));
+      const unsafe = d.i64_or(d.get('allOcc'), d.get(them+'Control'));
+      return d.seq(
+        d.set('safe', d.i64_and(front, d.not64(unsafe))),
+        d.set('hits', d.add(d.popcnt64(d.get('safe')),
+          d.popcnt64(d.i64_and(d.get('safe'), d.get(us+'PawnAtk'))))),
+        d.set('mg', apply(d.get('mg'), d.mul(d.i32(8), d.get('hits')))),
+        d.set('eg', apply(d.get('eg'), d.sub(d.mul(d.i32(23), d.get('hits')),
+          d.mul(d.i32(14), d.popcnt64(d.i64_and(front, d.gget(them+'Occ')))))))
+      );
+    }) : []),
 
     // Direct pawn threats against enemy non-pawn pieces
     d.set('tDiff', d.sub(
