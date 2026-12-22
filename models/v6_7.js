@@ -622,7 +622,8 @@
 
       const fixedWork = nodeLimit !== null;
       const requireFullDepth = options.requireFullDepth === true || options.requireFullRootDepth === true;
-      const adaptive = !fixedWork && !requireFullDepth && options.timeMs === undefined;
+      // Share v6.7 root ordering and aspiration policy, keeping its clock separate.
+      const adaptive = confidence || (!fixedWork && !requireFullDepth && options.timeMs === undefined);
       const rootGuard = options.rootGuard !== false;
       const enemyQueen = game.boardState.includes(-5 * game.side);
       const rootInCheck = game.in_check();
@@ -639,7 +640,7 @@
       }
 
       const targetDepth = options.depth ?? (material.endgame ? 34 : 30);
-      const natural = adaptive && options.depth === undefined;
+      const natural = !confidence && adaptive && options.depth === undefined;
       const plyCount = game.historyStack ? game.historyStack.length : 0;
       const openingPhase = plyCount < 14;
       const sharp = rootInCheck || exposed;
@@ -654,7 +655,7 @@
         }
         return true;
       });
-      const race = natural && (queensAndPawns || advancedPawn) && Math.abs(staticScore) < 450;
+      const race = (natural || confidence) && (queensAndPawns || advancedPawn) && Math.abs(staticScore) < 450;
       const largeEdge = Math.abs(staticScore) >= 480 && !rootInCheck;
 
       // Autonomous self-decided thinking budget: fast exits on trivial/clear/decisive positions,
@@ -842,8 +843,8 @@
         const curNodes = W.getNodeCount();
         if (fixedWork && curNodes >= hardNodeLimit) { stopReason = 'node-limit'; break; }
 
-        const danger = natural && enemyQueen && prevScore > -400 && prevScore < 100;
-        const verifyLead = natural && (
+        const danger = (natural || confidence) && enemyQueen && prevScore > -400 && prevScore < 100;
+        const verifyLead = (natural || confidence) && (
           (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
           || (exposed && prevScore >= 120 && lastFullDepth < 15)
           || rivalFailCount > 0
@@ -852,7 +853,8 @@
         const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
           || completedRootRun < 2 || secondBestGap < 40;
-        let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10;
+        let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10
+          && (!confidence || (stableIterations < 2 && lastFullDepth === completedDepth));
         memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
@@ -1112,11 +1114,17 @@
           // move and score. A narrow gap calls for a deeper verification.
           const stable = bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 18;
           stableIterations = stable ? stableIterations + 1 : 0;
-          const clear = secondBestGap >= 80 && !sharp;
-          const minDepth = clear ? 14 : sharp || advancedPawn ? 18 : 16;
-          if (depth >= minDepth && stableIterations >= (clear ? 3 : 4)
+          // Follow v6.7's convergence thresholds without a minimum duration.
+          const decisive = Math.abs(prevScore) >= 380 && Math.sign(staticScore) === Math.sign(prevScore);
+          const quietEnding = material.endgame && material.nonKingPieces <= 6 && !race
+            && Math.abs(prevScore) >= 95 && secondBestGap >= 45;
+          const clear = !rootInCheck && !danger && !verifyLead
+            && (decisive || quietEnding || secondBestGap >= 150);
+          const closeBattle = phase >= 8 && Math.abs(prevScore) < 160;
+          const minDepth = clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11;
+          if (!reducedRoot && !verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
               && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
-            const floor = prevScore - (material.endgame ? 18 : 24);
+            const floor = prevScore - (material.endgame ? 20 : 28);
             const limit = Math.min(hardNodeLimit, W.getNodeCount() + 524288);
             if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
             replyChecks++;
