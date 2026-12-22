@@ -48,3 +48,18 @@ test('winning promotions, turn and colour symmetry', () => {
   }
   assert.equal(ctx.stonefishV67EvaluateRaw(new Chess('8/4P3/4K3/8/8/8/8/2k5 b - - 0 1')),-892);
 });
+
+test('king opposition depends on turn and only one move keeps the win', () => {
+  const game = new Chess('8/8/4k3/8/3K4/4P3/8/8 w - - 0 1');
+  const wins = game.fastMoves().filter(raw => {
+    const child = new Chess(game.fen());
+    child._applyRaw(raw, true);
+    return ctx.stonefishV67EvaluateRaw(child) < 0;
+  });
+  assert.equal(wins.length,1);
+  const move = ctx.getStonefishV67Move(game,{nodes:32768});
+  assert.equal(move.from + move.to, 'd4e4');
+  assert.ok(game.move(move));
+  assert.ok(ctx.stonefishV67EvaluateRaw(game)<0);
+  assert.equal(ctx.stonefishV67EvaluateRaw(new Chess('8/8/4k3/8/4K3/4P3/8/8 w - - 0 1')),0);
+});
