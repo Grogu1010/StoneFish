@@ -1,0 +1,40 @@
+name: Original and Pressure on browser openings
+on:
+  push:
+    branches: [v67-browser-pair]
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: edbfc2a188f5e4a44bffd6f63f8a54e606d1ac1d
+          path: original
+      - run: node benchmarks/v67_browser_pair.cjs ${{ matrix.shard }} "$PWD/original"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.shard }}
+          path: browser-*.jsonl
+  report:
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: browser-*
+          merge-multiple: true
+      - run: node benchmarks/v67_browser_pair.cjs report browser-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
