@@ -73,6 +73,14 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67ReserveMove')
     };
   }
+  if (typeof globalThis.getStonefishV67AtlasMove === 'function' && !models.v67atlas) {
+    models.v67atlas = {
+      name: 'Stonefish_v6.7 Atlas', trait: 'Experimental',
+      subtitle: 'Trained position features and adaptive search based on root effort.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67AtlasMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',

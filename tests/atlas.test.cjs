@@ -1,0 +1,23 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const {buildWorkerBundle}=require('../worker-assets.cjs');
+test('Atlas is distinct, plays legal moves and preserves the solved pawn draw',()=>{
+  const ctx=vm.createContext({performance,atob,console});
+  ctx.self=ctx;
+  vm.runInContext(buildWorkerBundle('test-worker.js'),ctx);
+  const Chess=vm.runInContext('Chess',ctx);
+  const game=new Chess('6k1/5ppp/8/4N3/2B5/3Q4/8/6K1 w - - 0 1');
+  const atlas=ctx.createStonefishV67AtlasEngine();
+  assert.notEqual(atlas.evaluate(game),ctx.stonefishV67EvaluateRaw(game));
+  assert.equal(atlas.evaluate(new Chess('6k1/8/7P/6K1/8/8/8/8 b - - 14 63')),0);
+  const fn=vm.runInContext('workerModels.v67atlas',ctx);
+  const before=game.fen();
+  const m=fn(game,{nodes:32768});
+  assert.equal(game.fen(),before);
+  assert.ok(game.move(m));
+  assert.ok(ctx.SF67Atlas_LAST_SEARCH.nodes>0);
+  ctx.stonefishV67AtlasResetSearch();
+  assert.equal(ctx.SF67Atlas_LAST_SEARCH,null);
+});

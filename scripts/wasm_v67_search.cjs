@@ -21,7 +21,7 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true) {
+function addSearchFuncs(b, vectorPicker = true, atlas = false) {
   addSearchHelperFuncs(b, vectorPicker);
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
@@ -192,6 +192,8 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.ifVal(d.ge(d.get('depth'), d.i32(10)), T_I32, d.i32(4), d.ifVal(d.ge(d.get('depth'), d.i32(6)), T_I32, d.i32(3), d.i32(2))),
                 d.ifVal(d.ge(d.sub(d.sub(d.get('lazy'), d.i32(260)), d.get('beta')), d.i32(205)), T_I32, d.i32(1), d.i32(0)))),
               h.st64A(M.repPathHash, d.get('ply'), d.gget('hash')),
+              // A failed lazy null probe already searched the pass at this node.
+              ...(atlas ? [d.set('allowNull',d.i32(0))] : []),
               d.call('makeNullMove', d.get('ply')),
               d.set('score', d.neg(d.call('alphaBeta', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('R')),
                 d.neg(d.get('beta')), d.sub(d.i32(1), d.get('beta')), d.add(d.get('ply'), d.i32(1)), d.i32(0), d.i32(0), d.xor(d.get('cutNode'), d.i32(1)), d.i32(0)))),
@@ -229,6 +231,19 @@ function addSearchFuncs(b, vectorPicker = true) {
           d.i32(0)))
       ]),
 
+      // Use the direction of a recent shallow bound to refine pruning only.
+      // Do not put a searched score in the static evaluation cache.
+      ...(atlas ? [
+        d.if_(d.and(d.and(d.ge(d.get('ttDepth'),d.i32(1)),d.eqz(d.get('lazyFutility'))),
+          d.and(d.lt(d.abs32(d.get('ttVal')),d.i32(24000)),d.lt(d.gget('halfmove'),d.i32(80)))),[
+          d.if_(d.or(d.eq(d.get('ttFlag'),d.i32(1)),
+            d.or(d.and(d.eq(d.get('ttFlag'),d.i32(2)),d.gt(d.get('ttVal'),d.get('staticEval'))),
+                 d.and(d.eq(d.get('ttFlag'),d.i32(3)),d.lt(d.get('ttVal'),d.get('staticEval'))))),[
+            d.set('staticEval',d.add(d.get('staticEval'),
+              clamp32(d.sub(d.get('ttVal'),d.get('staticEval')),-120,120)))
+          ])
+        ])
+      ] : []),
       // RFP
       d.if_(d.and(d.eqz(d.get('lazyFutility')), d.and(d.le(d.get('depth'), d.i32(6)), d.lt(d.abs32(d.get('beta')), d.i32(MATE_BOUND)))), [
         d.set('rfpBase', d.ifVal(d.and(d.le(d.gget('incPhase'), d.i32(6)), d.and(d.eqz(d.get('improving')), d.eq(d.get('depth'), d.i32(1)))),
@@ -1119,7 +1134,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     ['rLen', T_I32], ['curAlpha', T_I32], ['bestSc', T_I32], ['secSc', T_I32], ['bestM', T_I32],
     ['i', T_I32], ['m', T_I32], ['sc', T_I32], ['bIdx', T_I32], ['ri', T_I32], ['reduceRootMoves', T_I32],
     ['replyDepth', T_I32], ['reduction', T_I32], ['rootInCheck', T_I32], ['rankRoot', T_I32],
-    ['leaderSc', T_I32], ['nodesBeforeRoot', T_I32], ['effortRank', T_I32]
+    ['bestEffort', T_I32], ['leaderSc', T_I32], ['nodesBeforeRoot', T_I32], ['effortRank', T_I32]
   ], () => d.seq(
     d.gset('hardNodeLimit', d.get('hardLimit')),
     d.gset('abortSearch', d.i32(0)),
@@ -1173,6 +1188,7 @@ function addSearchFuncs(b, vectorPicker = true) {
         d.if_(d.gt(d.get('sc'), d.get('bestSc')), [
           d.set('secSc', d.get('bestSc')),
           d.set('bestSc', d.get('sc')),
+          ...(atlas ? [d.set('bestEffort',d.sub(d.gget('nodeCount'),d.get('nodesBeforeRoot')))] : []),
           d.set('bestM', d.get('m')),
           d.if_(d.gt(d.get('sc'), d.get('curAlpha')), [
             d.set('curAlpha', d.get('sc')),
@@ -1191,6 +1207,7 @@ function addSearchFuncs(b, vectorPicker = true) {
     h.st32A(M.out, d.i32(2), d.get('secSc')),
     h.st32A(M.out, d.i32(3), d.get('leaderSc')),
     h.st32A(M.out, d.i32(4), d.get('i')),
+    ...(atlas ? [h.st32A(M.out,d.i32(5),d.get('bestEffort'))] : []),
 
     d.if_(d.and(d.eqz(d.gget('abortSearch')), d.gt(d.get('bestSc'), d.get('alpha'))), [
       d.if_(d.and(d.lt(d.get('bestSc'), d.get('beta')), d.and(d.ne(d.get('rankRoot'), d.i32(0)), d.ge(d.get('i'), d.get('rLen')))), [
