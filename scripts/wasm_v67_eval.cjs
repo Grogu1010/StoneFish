@@ -35,7 +35,8 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b) {
+function addEvalFuncs(b, vanguard = false) {
+  const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
     d.i64_and(h.ld64A(M.ORTH_MASK, sq), d.i64_or(d.gget(enemy + 'Rooks'), d.gget(enemy + 'Queens')))
@@ -649,6 +650,7 @@ function addEvalFuncs(b) {
     ['sameP', T_I32], ['kScale', T_I32], ['wkL', T_I32], ['bkL', T_I32], ['tDiff', T_I32],
     ['allOcc', T_I64], ['notWOcc', T_I64], ['notBOcc', T_I64], ['notWPawnAtk', T_I64], ['notBPawnAtk', T_I64],
     ['wPawnsL', T_I64], ['bPawnsL', T_I64],
+    ...(tactics ? tactics.locals : []),
     ['wControl', T_I64], ['bControl', T_I64], ['wMinorControl', T_I64], ['bMinorControl', T_I64],
     ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['pieces', T_I64]
   ], () => d.seq(
@@ -697,6 +699,7 @@ function addEvalFuncs(b) {
           ])
         ]),
         d.set('att', h.ld64A(M.KNIGHT_ATK, d.get('sq'))),
+        ...(tactics ? tactics.track('w', 'Knight') : []),
         d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
         d.set('wMinorControl', d.i64_or(d.get('wMinorControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
@@ -714,6 +717,7 @@ function addEvalFuncs(b) {
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
         d.set('att', d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('w', 'Bishop') : []),
         d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
         d.set('wMinorControl', d.i64_or(d.get('wMinorControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
@@ -782,6 +786,7 @@ function addEvalFuncs(b) {
           ])
         ]),
         d.set('att', d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('w', 'Rook') : []),
         d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk'))))),
@@ -798,6 +803,7 @@ function addEvalFuncs(b) {
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
         d.set('att', d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('w', 'Queen') : []),
         d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk'))))),
@@ -841,6 +847,7 @@ function addEvalFuncs(b) {
           ])
         ]),
         d.set('att', h.ld64A(M.KNIGHT_ATK, d.get('sq'))),
+        ...(tactics ? tactics.track('b', 'Knight') : []),
         d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
         d.set('bMinorControl', d.i64_or(d.get('bMinorControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
@@ -858,6 +865,7 @@ function addEvalFuncs(b) {
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
         d.set('att', d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('b', 'Bishop') : []),
         d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
         d.set('bMinorControl', d.i64_or(d.get('bMinorControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
@@ -926,6 +934,7 @@ function addEvalFuncs(b) {
           ])
         ]),
         d.set('att', d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('b', 'Rook') : []),
         d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk'))))),
@@ -942,6 +951,7 @@ function addEvalFuncs(b) {
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
         d.set('att', d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),
+        ...(tactics ? tactics.track('b', 'Queen') : []),
         d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
         d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk'))))),
@@ -983,6 +993,8 @@ function addEvalFuncs(b) {
         d.set('eg', apply(d.get('eg'), d.add(d.get('tDiff'), d.mul(d.i32(16), d.get('hits')))))
       );
     }),
+
+    ...(tactics ? tactics.score() : []),
 
     // Direct pawn threats against enemy non-pawn pieces
     d.set('tDiff', d.sub(

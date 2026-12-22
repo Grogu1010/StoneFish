@@ -1,0 +1,42 @@
+name: Vanguard mirrored matches
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'models/v6_7_vanguard.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/vanguard.test.cjs tests/kpk_v67.test.cjs tests/v6_7.test.cjs
+      - run: node benchmarks/vanguard.cjs ${{ matrix.shard }} original
+      - run: node benchmarks/vanguard.cjs ${{ matrix.shard }} fresh
+      - run: node benchmarks/vanguard.cjs ${{ matrix.shard }} direct
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vg-${{ matrix.shard }}
+          path: vg-*.jsonl
+  report:
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vg-*
+          merge-multiple: true
+      - run: node benchmarks/vanguard.cjs report vg-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
