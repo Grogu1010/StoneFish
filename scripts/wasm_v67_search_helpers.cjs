@@ -812,7 +812,11 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
       d.ret(d.get('alpha'))
     ]),
     d.if_(d.ge(d.get('ply'), d.i32(63)), [d.ret(d.call('evaluate'))]),
-    d.if_(drawAtPly(), [d.ret(d.i32(0))]),
+    // Use the same root-relative draw value on both sides of the horizon.
+    d.if_(drawAtPly(), [
+      d.ret(d.ifVal(d.eq(d.gget('side'), d.gget('rootSide')), T_I32,
+        d.neg(d.gget('armx11Contempt')), d.gget('armx11Contempt')))
+    ]),
 
     d.set('alpha', d.max32(d.get('alpha'), d.add(d.i32(-MATE_SCORE), d.get('ply')))),
     d.set('beta', d.min32(d.get('beta'), d.sub(d.i32(MATE_SCORE - 1), d.get('ply')))),
@@ -963,7 +967,7 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
                 d.or(d.i32(2), d.shl(d.get('isTtPv'), d.i32(2))),
                 d.ifVal(d.eqz(d.get('inCheck')), T_I32, d.get('rawStandPat'), d.i32(32767)))
             ]),
-            d.ret(d.get('beta'))
+            d.ret(d.get('score'))
           ]),
           d.if_(d.gt(d.get('score'), d.get('bestQScore')), [
             d.set('bestQScore', d.get('score')),
@@ -984,7 +988,7 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
         d.or(d.i32(3), d.shl(d.get('isTtPv'), d.i32(2))),
         d.ifVal(d.eqz(d.get('inCheck')), T_I32, d.get('rawStandPat'), d.i32(32767)))
     ]),
-    d.get('alpha')
+    d.get('bestQScore')
   ));
 
   // 14. runProbCut(depth, beta, ply, ttBest, prevMove, cutNode) -> i32
