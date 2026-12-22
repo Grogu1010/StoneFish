@@ -1,0 +1,60 @@
+name: v7 standard strength trial
+on:
+  push:
+    branches: [v7-strength]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51102064586
+          name: strength
+      - run: node native/v7/build.cjs --strength
+      - run: node --test tests/strength.test.cjs
+      - run: node native/v7/standard.cjs verify
+  match:
+    needs: verify
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51102064586
+          name: strength
+      - run: node native/v7/build.cjs --strength
+      - run: node native/v7/standard.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-${{ matrix.shard }}
+          path: |
+            games-*.jsonl
+
+  report:
+    needs: match
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v7-*
+          merge-multiple: true
+      - run: node native/v7/standard.cjs report

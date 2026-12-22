@@ -12,12 +12,13 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true, forge = false, compass = false, pulse = vanguard && !forge && !compass } = {}) {
+function buildV67WasmBytes({ strength = null, vanguard = true, forge = false, compass = false, pulse = vanguard && !forge && !compass } = {}) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
-  if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
-  addMovegenFuncs(b, pulse);
-  addEvalFuncs(b, vanguard, pulse);
+  if (strength) require('../native/v7/strength.cjs').install(b,strength);
+  else if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
+  addMovegenFuncs(b, pulse, strength ? 512 : 256);
+  addEvalFuncs(b, vanguard, pulse, strength ? 256 : 200);
   addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse);
   let bytes = b.build();
   if (process.env.WASM_OPT) {

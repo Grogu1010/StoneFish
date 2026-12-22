@@ -5,8 +5,12 @@ const fs=require('node:fs'), assert=require('node:assert/strict');
 process.chdir(__dirname);
 const browser=process.argv.includes('--browser');
 const model=fs.readFileSync('../../models/v6_7.js','utf8');
-const bytes=Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
+const strength=process.argv.includes('--strength');
+const bytes=strength ? Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+  strength:fs.readFileSync('../../strength.bin')
+})) : Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
 assert(WebAssembly.validate(bytes));
+if(strength)fs.writeFileSync('strength.wasm',bytes);
 let p=8;
 const byte=()=>bytes[p++];
 function leb(signed=false){

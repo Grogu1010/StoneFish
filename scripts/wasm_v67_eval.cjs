@@ -35,7 +35,7 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b, vanguard = false, pulse = false) {
+function addEvalFuncs(b, vanguard = false, pulse = false, residualCap = 200) {
   const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
@@ -1492,7 +1492,7 @@ function addEvalFuncs(b, vanguard = false, pulse = false) {
     // Keep solved and bare-king branches exact. Bound the residual outside
     // the training range and retain the classical pawn-only evaluator.
     ...(pulse ? [d.if_(d.and(d.gt(d.get('phase'),d.i32(0)),d.lt(d.abs32(d.get('val')),d.i32(1100))),[
-      d.set('val',d.add(d.get('val'),d.max32(d.i32(-200),d.min32(d.i32(200),d.call('pulseDelta')))))
+      d.set('val',d.add(d.get('val'),d.max32(d.i32(-residualCap),d.min32(d.i32(residualCap),d.call('pulseDelta')))))
     ])] : []),
     d.if_(d.gget('evalCacheEnabled'), [
       d.st64(d.get('entryPtr'), d.gget('hash'), 0),
