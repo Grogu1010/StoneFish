@@ -6,11 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  verify:
+  match:
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: node native/v7/build.cjs
-      - run: node native/v7/bench.cjs verify
+      - run: node native/v7/bench.cjs verify ${{ matrix.shard }}
+      - run: node native/v7/bench.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-${{ matrix.shard }}
+          path: |
+            games-*.jsonl
+            speed-*.json
+  report:
+    needs: match
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v7-*
+          merge-multiple: true
+      - run: node native/v7/bench.cjs report
