@@ -556,10 +556,22 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.or(d.eq(d.get('m'), d.get('triedK2')), d.eq(d.get('m'), d.get('triedCM')))))),
 
             d.set('flags', d.and(d.shru(d.get('m'), d.i32(21)), d.i32(15))),
-            d.brIfL('qNext', andThen(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))),
+            // Test passed pushes before pruning. The mover is still on turn here.
+            d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
+            d.set('ext', d.i32(0)),
+            d.if_(d.and(d.lt(d.get('ply'), d.i32(16)), d.eq(d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7)), d.i32(1))), [
+              d.set('destRank', d.shr(d.get('toSq'), d.i32(3))),
+              d.if_(d.or(
+                d.and(d.and(d.gt(d.gget('side'), d.i32(0)), d.or(d.ge(d.get('destRank'), d.i32(6)), d.and(d.eq(d.get('destRank'), d.i32(5)), d.le(d.gget('incPhase'), d.i32(6))))),
+                  d.i64_eqz(d.i64_and(d.gget('bPawns'), h.ld64A(M.PASSED_W, d.get('toSq'))))),
+                d.and(d.and(d.lt(d.gget('side'), d.i32(0)), d.or(d.le(d.get('destRank'), d.i32(1)), d.and(d.eq(d.get('destRank'), d.i32(2)), d.le(d.gget('incPhase'), d.i32(6))))),
+                  d.i64_eqz(d.i64_and(d.gget('wPawns'), h.ld64A(M.PASSED_B, d.get('toSq')))))
+              ), [d.set('ext', d.i32(1))])
+            ]),
+
+            d.brIfL('qNext', andThen(d.and(d.eqz(d.get('ext')), d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14))))),
               d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m'))))),
 
-            d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
             d.set('hCur', d.ifVal(
               d.or(d.eqz(d.get('qPhase')), d.ne(d.get('fastCheckOnly'), d.i32(0))),
               T_I32,
@@ -574,13 +586,13 @@ function addSearchFuncs(b, vectorPicker = true) {
                 d.ifVal(d.ne(d.and(d.get('flags'), d.i32(12)), d.i32(0)), T_I32, d.i32(6000), d.i32(0)))
             )),
 
-            d.brIfL('qNext', andThen(d.and(d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1))),
+            d.brIfL('qNext', andThen(d.and(d.and(d.eqz(d.get('ext')), d.and(d.eq(d.get('qPhase'), d.i32(1)), d.ge(d.get('legalMoves'), d.i32(1)))),
               d.and(d.gt(d.get('histPruneThresh'), d.i32(-900000)), d.lt(d.get('hCur'), d.get('histPruneThresh')))),
               andThen(d.eqz(d.and(d.get('flags'), d.i32(14))), d.eqz(d.call('quietGivesCheckBeforeMake', d.get('m')))))),
 
-            d.set('preCheck', d.ifVal(d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14)))), T_I32, d.i32(1), d.i32(-1))),
+            d.set('preCheck', d.ifVal(d.and(d.eqz(d.get('ext')), d.and(d.ne(d.get('fastCheckOnly'), d.i32(0)), d.eqz(d.and(d.get('flags'), d.i32(14))))), T_I32, d.i32(1), d.i32(-1))),
             d.set('preRed', d.i32(0)),
-            d.if_(d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14))))), [
+            d.if_(d.and(d.eqz(d.get('ext')), d.and(d.ge(d.get('legalMoves'), d.i32(1)), d.and(d.eqz(d.get('inCheck')), d.eqz(d.and(d.get('flags'), d.i32(14)))))), [
               d.if_(d.and(d.ne(d.get('preCheck'), d.i32(1)), d.or(d.get('canFutility'), d.ge(d.get('legalMoves'), d.get('lmpLimit')))), [
                 d.set('gc', d.call('quietGivesCheckBeforeMake', d.get('m'))),
                 d.set('preCheck', d.ifVal(d.get('gc'), T_I32, d.i32(1), d.i32(0))),
@@ -631,20 +643,9 @@ function addSearchFuncs(b, vectorPicker = true) {
             )),
 
             d.if_(d.and(d.or(d.get('canFutility'), d.gt(d.get('legalMoves'), d.get('lmpLimit'))),
-              d.and(d.gt(d.get('legalMoves'), d.i32(1)), d.eqz(d.get('givesCheck')))), [
+              d.and(d.eqz(d.get('ext')), d.and(d.gt(d.get('legalMoves'), d.i32(1)), d.eqz(d.get('givesCheck'))))), [
               d.call('unmakeMove', d.get('m'), d.get('ply')),
               d.brL('qNext')
-            ]),
-
-            d.set('ext', d.i32(0)),
-            d.if_(d.and(d.lt(d.get('ply'), d.i32(16)), d.eq(d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7)), d.i32(1))), [
-              d.set('destRank', d.shr(d.get('toSq'), d.i32(3))),
-              d.if_(d.or(
-                d.and(d.and(d.eq(d.gget('side'), d.i32(-1)), d.or(d.ge(d.get('destRank'), d.i32(6)), d.and(d.eq(d.get('destRank'), d.i32(5)), d.le(d.gget('incPhase'), d.i32(6))))),
-                  d.i64_eqz(d.i64_and(d.gget('bPawns'), h.ld64A(M.PASSED_W, d.get('toSq'))))),
-                d.and(d.and(d.eq(d.gget('side'), d.i32(1)), d.or(d.le(d.get('destRank'), d.i32(1)), d.and(d.eq(d.get('destRank'), d.i32(2)), d.le(d.gget('incPhase'), d.i32(6))))),
-                  d.i64_eqz(d.i64_and(d.gget('wPawns'), h.ld64A(M.PASSED_B, d.get('toSq')))))
-              ), [d.set('ext', d.i32(1))])
             ]),
 
             d.if_(d.eq(d.get('legalMoves'), d.i32(1)), [
@@ -675,7 +676,7 @@ function addSearchFuncs(b, vectorPicker = true) {
                   d.if_(d.lt(d.get('reduction'), d.i32(0)), [d.set('reduction', d.i32(0))])
                 ])
               ]),
-              d.set('lmrSearchedDepth', d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('reduction'))),
+              d.set('lmrSearchedDepth', d.add(d.sub(d.sub(d.get('depth'), d.i32(1)), d.get('reduction')), d.get('ext'))),
               d.set('score', d.neg(d.call('alphaBeta', d.get('lmrSearchedDepth'),
                 d.sub(d.neg(d.get('alpha')), d.i32(1)), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'),
                 d.i32(1), d.i32(0)))),
@@ -696,7 +697,7 @@ function addSearchFuncs(b, vectorPicker = true) {
                 ])
               ]),
               d.if_(d.and(d.ge(d.get('reduction'), d.i32(0)), d.and(d.and(d.gt(d.get('score'), d.get('alpha')), d.lt(d.get('score'), d.get('beta'))), d.eqz(d.gget('abortSearch')))), [
-                d.set('score', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('alpha')),
+                d.set('score', d.neg(d.call('alphaBeta', d.add(d.sub(d.get('depth'), d.i32(1)), d.get('ext')), d.neg(d.get('beta')), d.neg(d.get('alpha')),
                   d.add(d.get('ply'), d.i32(1)), d.i32(1), d.get('m'), d.ifVal(d.get('isPV'), T_I32, d.i32(0), d.xor(d.get('cutNode'), d.i32(1))), d.i32(0))))
               ])
             ]),

@@ -1,0 +1,42 @@
+name: Stonefish v6.7 race-guard vs v6.6
+on:
+  push:
+    branches: [v67-race-guard]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/v6_7.test.cjs
+      - run: node benchmarks/v6_7_match.cjs --count 100 --workers 2 --shard ${{ matrix.shard }}/8 --out games-${{ matrix.shard }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: games-${{ matrix.shard }}
+          path: games-*.jsonl
+  report:
+    needs: match
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-*
+          merge-multiple: true
+      - run: |
+          node benchmarks/v6_7_match.cjs --summarize games-*.jsonl | tee summary.json
+          node -e "const s=require('./summary.json'); if(s.games!==100 || s.completePairs!==50) process.exit(1)"
+          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+          cat summary.json >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
