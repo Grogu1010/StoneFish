@@ -735,7 +735,10 @@
           : secondBestGap >= 55 ? 0.90
           : secondBestGap >= 22 ? 1.02
           : 1.20;
-        const battleBoost = (phase >= 8 && Math.abs(prevScore) < 160 && !openingPhase && secondBestGap < 70) ? 1.18 : 1.0;
+        const contested = Math.abs(prevScore) < 160 && !openingPhase && secondBestGap < 70;
+        const battleBoost = contested && phase >= 8 ? 1.18 : 1.0;
+        // Concentrate extra work on unsettled, near-equal positions.
+        const resolveBattle = contested && (pvFlipped || failLow || iterDrop <= -25 || rivalFailCount > 0);
         const scoreMult = (Math.abs(prevScore) >= 460 && !rootInCheck && Math.sign(staticScore) === Math.sign(prevScore)) ? 0.42
           : (Math.abs(prevScore) >= 300 && !rootInCheck && Math.sign(staticScore) === Math.sign(prevScore)) ? 0.68
           : (prevScore < -35 && !largeEdge) ? 1.18
@@ -749,6 +752,7 @@
         const minOpt = rootInCheck ? 185 : largeEdge ? 70 : openingPhase ? 95 : 125;
         let nextOpt = softBaseMs * stab * dropMult * gapMult * scoreMult * battleBoost * depthMult * instBoost;
         if (pvFlipped || failLow || rivalFailCount > 0) nextOpt = Math.max(nextOpt, softBaseMs * 1.45);
+        if (resolveBattle) nextOpt += Math.min(85, softBaseMs * 0.18);
         optTimeMs = Math.max(minOpt, Math.min(hardCapMs * 0.90, nextOpt));
         const nextHard = Math.min(hardCapMs, Math.max(maxTimeMs * (everDropped || rivalFailCount > 0 ? 1.05 : 0.90), optTimeMs * 1.65));
         if (nextHard > maxTimeMs || (completedRootRun >= 3 && !everDropped && !rivalFailCount && nextHard < maxTimeMs)) {
@@ -775,7 +779,7 @@
         memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
-        const elapsed = now - startTime;
+        let elapsed = now - startTime;
         const forecastMs = previousIterationNodes * Math.max(1.85, Math.min(4.6, previousGrowth))
           / Math.max(200, estNodesPerMs);
 
@@ -823,7 +827,9 @@
             const proofBudget = Math.max(3072, Math.floor(Math.min(remaining * 0.34, 95) * estNodesPerMs));
             const proofLimit = Math.min(hardNodeLimit, proofStart + proofBudget);
             const floor = prevScore - (dominance ? 16 : 6);
-            const threshold = floor + (dominance ? -10 : 8);
+            // A tie is sufficient in a close battle. A rival above the
+            // proven lower bound must trigger a full search.
+            const threshold = dominance ? floor - 10 : floor;
             const lower = W.evalCandidate(0, depth - 1, -floor, 1 - floor, proofLimit);
             let rivals = 0;
             let challenged = false;
@@ -849,6 +855,8 @@
               break;
             }
           }
+          // Include the verification pass in the stopping decision.
+          if (lastAllRivalDepth === lastFullDepth) elapsed = performance.now() - startTime;
           // 4. General time & forecast stopping
           if (elapsed >= optTimeMs) {
             convergenceExit = true;
@@ -1054,6 +1062,8 @@
         aspirationResearches,
         startingDepth,
         rootHint,
+        allRivalAttempts,
+        rivalFailCount,
         allRivalConfirmed,
         escape,
         sharpContext: sharp,
