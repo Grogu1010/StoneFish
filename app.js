@@ -65,25 +65,9 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
-  if (typeof globalThis.getStonefishV67ReserveMove === 'function' && !models.v67reserve) {
-    models.v67reserve = {
-      name: 'Stonefish_v6.7 Reserve', trait: 'Previous flagship',
-      subtitle: 'Adaptive search with deeper reply checks and solved king-and-pawn endings.',
-      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
-      getMove: resolveModelMove('getStonefishV67ReserveMove')
-    };
-  }
-  if (typeof globalThis.getStonefishV67VanguardMove === 'function' && !models.v67vanguard) {
-    models.v67vanguard = {
-      name: 'Stonefish_v6.7 Vanguard', trait: 'King safety',
-      subtitle: 'Looks for safe checks, escape squares and overloaded defenders.',
-      logic: ['Find supported threats', 'Assess king escape routes', 'Verify the strongest reply'],
-      getMove: resolveModelMove('getStonefishV67VanguardMove')
-    };
-  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
-      name: 'Stonefish_v6.7 Pulse', trait: 'Neural evaluation · flagship',
+      name: 'Stonefish_v6.7', trait: 'Neural evaluation · flagship',
       subtitle: 'Combines classical evaluation with a compact neural network updated after each move.',
       logic: ['Evaluate both perspectives', 'Rank quiet replies', 'Solve pawn endings'],
       getMove: resolveModelMove('getStonefishV67Move')
@@ -91,7 +75,7 @@ function ensureLatestModelsRegistered() {
   }
   if (typeof globalThis.getStonefishV66Move === 'function' && !models.v66) {
     models.v66 = {
-      name: 'Stonefish_v6.6', trait: 'ReplyGuard · flagship',
+      name: 'Stonefish_v6.6', trait: 'ReplyGuard · previous flagship',
       subtitle: 'Uses self-play training to judge piece placement and checks defensive replies before moving.',
       logic: ['Evaluate piece placement using learned scores', 'Check tactical replies', 'Compare quiet retreats with alternatives'],
       getMove: resolveModelMove('getStonefishV66Move')
@@ -254,7 +238,7 @@ function updateModelUI() {
 }
 
 function getWatchMatchup() {
-  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v66';
+  const whiteKey = watchWhiteSelect && models[watchWhiteSelect.value] ? watchWhiteSelect.value : 'v67';
   const blackKey = watchBlackSelect && models[watchBlackSelect.value] ? watchBlackSelect.value : 'v62zero';
   return { whiteKey, blackKey };
 }
@@ -1907,7 +1891,7 @@ if (sfSelectFlagships) {
   sfSelectFlagships.addEventListener('click', () => {
     if (testing) return;
     document.querySelectorAll('#test-models input[name="test-model"]').forEach(box => {
-      box.checked = ['v63', 'v64', 'v65', 'v66'].includes(box.value);
+      box.checked = ['v63', 'v64', 'v65', 'v66', 'v67'].includes(box.value);
     });
   });
 }

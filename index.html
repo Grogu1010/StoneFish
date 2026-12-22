@@ -30,7 +30,7 @@
 
     <section class="hero">
       <div class="hero-main">
-        <h1>Play <span id="hero-model">Stonefish_v6.6</span></h1>
+        <h1>Play <span id="hero-model">Stonefish_v6.7</span></h1>
         <p id="hero-subtitle" class="subtitle">Uses self-play training to judge piece placement and checks defensive replies before moving.</p>
       </div>
       <div class="hero-meta" aria-label="Engine characteristics">
@@ -115,9 +115,7 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v67" selected>Stonefish_v6.7 Pulse</option>
-                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
-                <option value="v67vanguard">Stonefish_v6.7 Vanguard</option>
+                <option value="v67" selected>Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -137,7 +135,7 @@
                 <option value="v1">Stonefish_v1</option>
               </select>
             </div>
-            <p id="bot-trait" class="bot-trait">ReplyGuard · flagship</p>
+            <p id="bot-trait" class="bot-trait">Neural evaluation · flagship</p>
           </div>
         </div>
 
@@ -147,7 +145,7 @@
             <span id="eval-readout" class="eval-readout" aria-live="polite">Eval 0.0</span>
           </div>
           <p id="status" class="status-text">Your move. You are White.</p>
-          <p id="last-move" class="last-move">Stonefish_v6.6 is waiting.</p>
+          <p id="last-move" class="last-move">Stonefish_v6.7 is waiting.</p>
         </div>
 
         <div class="game-actions panel-section">
@@ -182,9 +180,7 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v67" selected>Stonefish_v6.7 Pulse</option>
-                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
-                <option value="v67vanguard">Stonefish_v6.7 Vanguard</option>
+                <option value="v67" selected>Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -207,9 +203,7 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
-                <option value="v67">Stonefish_v6.7 Pulse</option>
-                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
-                <option value="v67vanguard">Stonefish_v6.7 Vanguard</option>
+                <option value="v67">Stonefish_v6.7</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -230,7 +224,7 @@
               </select>
             </label>
           </div>
-          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.6 vs Stonefish_v6.2 Zero</button>
+          <button id="watch-game" class="secondary-button" type="button">Watch Stonefish_v6.7 vs Stonefish_v6.2 Zero</button>
           <p class="helper-text">Pick any two models to watch an automated exhibition match at 3 seconds per move.</p>
         </div>
 
@@ -286,10 +280,8 @@
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
   <script src="models/v6_6.js?v=38cc229c"></script>
-  <script src="models/v6_7.js?v=pulsemain01"></script>
+  <script src="models/v6_7.js?v=v67final01"></script>
   <script src="coach.js"></script>
-  <script src="models/v6_7_reserve.js?v=pulsemain01"></script>
-  <script src="models/v6_7_vanguard.js?v=pulsemain01"></script>
-  <script src="app.js?v=pulsemain01"></script>
+  <script src="app.js?v=v67final01"></script>
 </body>
 </html>

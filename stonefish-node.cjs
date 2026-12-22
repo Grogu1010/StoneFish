@@ -56,7 +56,7 @@ const releasedModels = Object.freeze({
   v64: Object.freeze({ id: 'v64', name: 'Stonefish_v6.4', functionName: 'getStonefishV64Move' }),
   v65: Object.freeze({ id: 'v65', name: 'Stonefish_v6.5', functionName: 'getStonefishV65Move' }),
   v66: Object.freeze({ id: 'v66', name: 'Stonefish_v6.6', functionName: 'getStonefishV66Move' }),
-  v67: Object.freeze({ id: 'v67', name: 'Stonefish_v6.7 Pulse', functionName: 'getStonefishV67Move' })
+  v67: Object.freeze({ id: 'v67', name: 'Stonefish_v6.7', functionName: 'getStonefishV67Move' })
 });
 
 function buildRuntime() {
