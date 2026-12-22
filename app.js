@@ -65,14 +65,6 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
-  if (typeof globalThis.getStonefishV67VanguardMove === 'function' && !models.v67vanguard) {
-    models.v67vanguard = {
-      name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · experimental',
-      subtitle: 'Looks for safe checks, escape squares and overloaded defenders.',
-      logic: ['Find supported threats', 'Assess king escape routes', 'Verify the strongest reply'],
-      getMove: resolveModelMove('getStonefishV67VanguardMove')
-    };
-  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Reserve', trait: 'Autonomous Deep Convergence · flagship',
