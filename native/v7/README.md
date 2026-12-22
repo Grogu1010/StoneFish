@@ -28,3 +28,9 @@ The GitHub Actions workflow builds on each of 16 runners. Each runner compares m
 The match uses the existing test worker with 50 distinct seeded openings, both colours, normal adaptive play and no ply cap. Artifacts contain fixed-work measurements and game records. Each move records coordinate notation, nodes, depth, score and elapsed milliseconds. Scores count draws as half a point. The approximate 95% interval uses the 50 opening-pair totals as observations. This measures the combined effect of native execution and extra time.
 
 The [initial match](https://github.com/Grogu1010/StoneFish/actions/runs/51087792813) with 3x budgets measured 2.25x actual time, 2.21x nodes per move and 1.038x fixed-work throughput. It scored 52 wins, 17 draws and 31 losses. The calibrated run repeats those openings, so these are related tests.
+
+## Dev browser build
+
+Dev loads the same generated C++ search compiled to WebAssembly SIMD. The browser target replaces the native Node interface with direct exports and maps vector operations to wasm_simd128.h. JavaScript provides the game interface and time management. No server-side engine or local compiler is needed to play.
+
+To regenerate the checked-in browser bundle on Ubuntu 24.04 with clang-18 and lld-18, run `WASM_CXX=clang++-18 node native/v7/build.cjs --browser` from the repository root. Commit models/dev/v7-kernel.js with any changes affecting generated code. The browser workflow checks the bundle and compares Chrome with native C++ at fixed node limits. The 100-game benchmarks above used native C++ on GitHub runners. Browser move times depend on the device.
