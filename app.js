@@ -65,11 +65,19 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
+  if (typeof globalThis.getStonefishV67ReserveMove === 'function' && !models.v67reserve) {
+    models.v67reserve = {
+      name: 'Stonefish_v6.7 Reserve', trait: 'Previous flagship',
+      subtitle: 'Adaptive search with deeper reply checks and solved king-and-pawn endings.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67ReserveMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
-      name: 'Stonefish_v6.7 Reserve', trait: 'Autonomous Deep Convergence · flagship',
-      subtitle: 'Adaptive search with deeper reply checks and solved king-and-pawn endings.',
-      logic: ['Autonomous self-stopping and bounded-regret rival proof', 'Fast tactical exits and exact endgame evaluation', 'Optimized WebAssembly search kernel with R=4 NMP'],
+      name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',
+      subtitle: 'Looks for safe checks, escape squares and overloaded defenders.',
+      logic: ['Find supported threats', 'Assess king escape routes', 'Verify the strongest reply'],
       getMove: resolveModelMove('getStonefishV67Move')
     };
   }
@@ -715,8 +723,8 @@ models.v62 = {
   getMove: resolveModelMove('getStonefishV62Move')
 };
 
-selectedModel = 'v66';
-modelSelect.value = 'v66';
+selectedModel = 'v67';
+modelSelect.value = 'v67';
 updateModelUI();
 updateWatchButtonLabel();
 resetGame();
@@ -1903,7 +1911,7 @@ if (sfClearTestModels) {
 }
 
 // Keep the initial playable opponent aligned with the latest released model.
-selectedModel = 'v66';
+selectedModel = 'v67';
 if (modelSelect) modelSelect.value = selectedModel;
 updateModelUI();
 updateWatchButtonLabel();

@@ -109,7 +109,8 @@
             <p class="bot-label">Your Opponent</p>
             <div class="model-row">
               <select id="model-select" class="model-select" aria-label="Choose Stonefish model">
-                <option value="v67" selected>Stonefish_v6.7 Reserve</option>
+                <option value="v67" selected>Stonefish_v6.7 Vanguard</option>
+                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -169,7 +170,8 @@
             <label class="bot-lab-field" for="watch-white">
               <span>White</span>
               <select id="watch-white" class="model-select bot-lab-select" aria-label="Choose White model for Bot Lab">
-                <option value="v67" selected>Stonefish_v6.7 Reserve</option>
+                <option value="v67" selected>Stonefish_v6.7 Vanguard</option>
+                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64">Stonefish_v6.4</option>
@@ -192,6 +194,8 @@
             <label class="bot-lab-field" for="watch-black">
               <span>Black</span>
               <select id="watch-black" class="model-select bot-lab-select" aria-label="Choose Black model for Bot Lab">
+                <option value="v67">Stonefish_v6.7 Vanguard</option>
+                <option value="v67reserve">Stonefish_v6.7 Reserve</option>
                 <option value="v66">Stonefish_v6.6</option>
                 <option value="v65">Stonefish_v6.5</option>
                 <option value="v64" selected>Stonefish_v6.4</option>
@@ -261,7 +265,8 @@
           <label><input type="checkbox" name="test-model" value="v62" /> Stonefish_v6.2</label>
           <label><input type="checkbox" name="test-model" value="v62zero" /> Stonefish_v6.2 Zero</label>
           <label><input type="checkbox" name="test-model" value="v63" /> Stonefish_v6.3</label>
-          <label><input type="checkbox" name="test-model" value="v67" checked /> Stonefish_v6.7 Reserve</label>
+          <label><input type="checkbox" name="test-model" value="v67" checked /> Stonefish_v6.7 Vanguard</label>
+          <label><input type="checkbox" name="test-model" value="v67reserve" /> Stonefish_v6.7 Reserve</label>
           <label><input type="checkbox" name="test-model" value="v66" checked /> Stonefish_v6.6</label>
           <label><input type="checkbox" name="test-model" value="v65" checked /> Stonefish_v6.5</label>
           <label><input type="checkbox" name="test-model" value="v64" checked /> Stonefish_v6.4</label>
@@ -330,8 +335,9 @@
   <script src="models/v6_4.js"></script>
   <script src="models/v6_5.js?v=9af1cef8"></script>
   <script src="models/v6_6.js?v=38cc229c"></script>
-  <script src="models/v6_7.js?v=f8ee31a2"></script>
-  <script src="app.js?v=f8ee31a2"></script>
-  <script src="diagnostics.js?v=f8ee31a2"></script>
+  <script src="models/v6_7.js?v=vgmain01"></script>
+  <script src="models/v6_7_reserve.js?v=vgmain01"></script>
+  <script src="app.js?v=vgmain01"></script>
+  <script src="diagnostics.js?v=vgmain01"></script>
 </body>
 </html>
