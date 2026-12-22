@@ -27,6 +27,8 @@ Normal play incorporates the opponent-history features of ARMX 1.5 and the recen
 
 There is a single native or browser search instance. No external ARMX script, opponent engine, second move selector, randomness or separate clock is used. Explicit search limits remain available for isolated kernel tests. A stable leader must pass a deeper search and every alternative is challenged at that same depth. An incomplete check is never treated as confirmation.
 
+During verification, v7 reduces late quiet moves less aggressively. A challenger that beats the leader's bound gets a full search near the front of the next two iterations. The engine still chooses only from completed searches. When a position has repeated and the halfmove counter is at least three, 393,216 nodes of the existing ceiling are reserved for cycle checks. This does not raise the maximum search size.
+
 ## Measurement
 
 The GitHub Actions workflow builds on each of 16 runners. Each runner compares move, promotion, score, completed depth and node count on 16 positions with a 300,000-node request. The first four warm up both engines. The remaining 12 alternate order, with resets outside timing. Throughput gain is total v6.7 wall time divided by total v7 wall time for matched work. All runners repeat the same positions.

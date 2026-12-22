@@ -192,7 +192,7 @@
     worker.postMessage(job);
   }
   function addWorker(run) {
-    const worker=new Worker('diagnostic-worker.js?v=v7armx01');
+    const worker=new Worker('diagnostic-worker.js?v=v7quiet01');
     worker.onerror=e=>finish(run,null,e.message||'Diagnostic worker failed to load');
     worker.onmessageerror=()=>finish(run,null,'Unreadable worker response');
     worker.onmessage=({data})=>{

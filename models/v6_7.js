@@ -619,6 +619,12 @@
         protectedRoots: threatened ? 12 : tactical ? 10 : trading ? 8 : 6 };
     }
 
+    // Keep the standard LMR table intact for the main search. Verification
+    // gives overlooked quiet replies one more ply before pruning them.
+    const normalReductions = confidenceMode ? memU8.slice(M_LMR_TABLE, M_LMR_TABLE + 2048) : null;
+    const reviewReductions = normalReductions?.map((r, i) =>
+      (i >> 6) >= 4 && (i & 63) >= 3 && r >= 2 ? r - 1 : r);
+
     function search(game, options = {}) {
       if (!game || game.game_over()) return { move: null, search: null };
       // v7 normal play uses completed iterations, not a wall-clock budget.
@@ -718,6 +724,23 @@
       let optTimeMs = natural ? softBaseMs : baseTimeMs;
       const softNodeLimit = nodeLimit ?? 9000000;
       const hardNodeLimit = nodeLimit ?? 12000000;
+      // Reserve work only in reversible lines with a real repetition threat.
+      const repetitionRisk = confidence && game.halfmove >= 3 &&
+        [...game.positionCounts.values()].some(count => count >= 2);
+      const mainLimit = hardNodeLimit - (repetitionRisk ? 393216 : 0);
+      let challengeThrough = 0;
+      let challengerWins = 0;
+      let challenger = 0;
+      function prioritizeRival(index) {
+        // Keep the leader first. The challenger gets a full re-search in
+        // second place, never an automatic promotion from a null-window bound.
+        challenger = memI32[rootMoveBase + index];
+        for (const base of [rootMoveBase, M_ROOT_SCORE_BUF >>> 2]) {
+          const item = memI32[base + index];
+          memI32.copyWithin(base + 2, base + 1, base + index);
+          memI32[base + 1] = item;
+        }
+      }
 
       let contempt = staticScore <= -40 ? -10 : 16;
       if (adaptive && contempt < 0 && staticScore > -200 && game.halfmove >= 3) {
@@ -882,11 +905,12 @@
 
       for (let depth = startingDepth; depth <= targetDepth; depth += 1) {
         const curNodes = W.getNodeCount();
-        if (fixedWork && curNodes >= hardNodeLimit) { stopReason = 'node-limit'; break; }
+        if (fixedWork && curNodes >= mainLimit) { stopReason = 'node-limit'; break; }
 
         const danger = (natural || confidence) && enemyQueen && prevScore > -400 && prevScore < 100;
         const verifyLead = (natural || confidence) && (
-          (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
+          (confidence && depth <= challengeThrough)
+          || (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
           || (exposed && prevScore >= 120 && lastFullDepth < 15)
           || (!confidence && rivalFailCount > 0)
           || (danger && exposed && lastFullDepth < 14)
@@ -1033,7 +1057,7 @@
           const nodesBefore = W.getNodeCount();
           const scale = remMs < 35 ? 0.90 : 0.98;
           const timeBudgetNodes = fixedWork ? hardNodeLimit : Math.max(512, Math.floor(remMs * estNodesPerMs * scale));
-          const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
+          const stepHardLimit = Math.min(mainLimit, nodesBefore + timeBudgetNodes);
 
           iterationLeader = memI32[rootMoveBase];
           aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
@@ -1121,6 +1145,10 @@
         previousIterationNodes = iterationWork;
         previousFullNodes = completedNodes;
 
+        if (confidence && challenger && iterBestMove === challenger) {
+          challengerWins++;
+          challenger = 0;
+        }
         const pvFlipped = completedDepth >= 6 && iterBestMove !== bestMove;
         const iterDrop = completedDepth >= 6 ? (iterBestScore - prevScore) : 0;
         if (pvFlipped) {
@@ -1169,32 +1197,43 @@
             // fail-high requires another complete iteration, not a guess.
             const margin = material.endgame ? 20 : 28;
             const floor = prevScore - margin, ceiling = prevScore + margin;
-            const limit = Math.min(hardNodeLimit, W.getNodeCount() + 1048576);
+            const limit = Math.min(mainLimit, W.getNodeCount() + 1572864);
             if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
             replyChecks++;
-            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
-            if (score <= -INF || W.getNodeCount() >= limit) {
-              replyAborts++;
-            } else if (score <= floor || score >= ceiling) {
-              replyFailures++;
-            } else {
-              // Use a null window at the SAME depth for every alternative.
-              // Accept a near tie. Never promote an unverified probe move.
-              allRivalAttempts++;
-              const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
-              let confirmed = 0;
-              for (let i = 1; i < rootLen; i++) {
-                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
-                if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
-                if (rival > threshold) { rivalFailCount++; break; }
-                confirmed++;
+            memU8.set(reviewReductions, M_LMR_TABLE);
+            try {
+              const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
+              if (score <= -INF || W.getNodeCount() >= limit) {
+                replyAborts++;
+              } else if (score <= floor || score >= ceiling) {
+                replyFailures++;
+              } else {
+                // Use a null window at the SAME depth for every alternative.
+                // Accept a near tie. Never promote an unverified probe move.
+                allRivalAttempts++;
+                const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
+                let confirmed = 0;
+                for (let i = 1; i < rootLen; i++) {
+                  const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
+                  if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
+                  if (rival > threshold) {
+                    rivalFailCount++;
+                    prioritizeRival(i);
+                    challengeThrough = depth + 2;
+                    break;
+                  }
+                  confirmed++;
+                }
+                if (confirmed === rootLen - 1) {
+                  allRivalConfirmed++;
+                  prevScore = score;
+                  convergenceExit = true;
+                  stopReason = 'verified';
+                  break;
+                }
               }
-              if (confirmed === rootLen - 1) {
-                allRivalConfirmed++;
-                convergenceExit = true;
-                stopReason = 'verified';
-                break;
-              }
+            } finally {
+              memU8.set(normalReductions, M_LMR_TABLE);
             }
             stableIterations = 0;
           }
@@ -1212,7 +1251,7 @@
         && (confidence ? W.getNodeCount() < hardNodeLimit : searchDeadline - performance.now() >= 20)
         && (prevScore >= 150 || prevScore === -contempt || [...game.positionCounts.values()].some(n => n >= 2))) {
         const escRem = confidence ? 0 : Math.min(140, searchDeadline - performance.now());
-        const budget = confidence ? 262144 : Math.floor(escRem * estNodesPerMs * 0.65);
+        const budget = confidence ? (repetitionRisk ? 393216 : 262144) : Math.floor(escRem * estNodesPerMs * 0.65);
         const limit = Math.min(hardNodeLimit, W.getNodeCount() + budget);
         const moves = Array.from(memI32.subarray(rootMoveBase, rootMoveBase + rootLen));
         escape = cycleExit(game, moves, bestMove, lastFullDepth, prevScore, -contempt, staticScore,
@@ -1233,7 +1272,7 @@
       const totalNodes = W.getNodeCount();
 
       const searchInfo = {
-        ...(confidence ? { stopReason, stableIterations, armx } : {}),
+        ...(confidence ? { stopReason, stableIterations, armx, challengerWins, repetitionRisk } : {}),
         depth: completedDepth,
         fullRootDepth: lastFullDepth,
         convergenceExit,
