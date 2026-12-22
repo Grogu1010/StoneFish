@@ -65,6 +65,14 @@ const models = {
 };
 
 function ensureLatestModelsRegistered() {
+  if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
+    models.v67 = {
+      name: 'Stonefish_v6.7', trait: 'Autonomous Deep Convergence · flagship',
+      subtitle: 'Self-deciding thinking depth and time, averaging roughly 3x faster per move than v6.6.',
+      logic: ['Autonomous self-stopping and bounded-regret rival proof', 'Fast tactical exits and exact endgame evaluation', 'Optimized WebAssembly search kernel with R=4 NMP'],
+      getMove: resolveModelMove('getStonefishV67Move')
+    };
+  }
   if (typeof globalThis.getStonefishV66Move === 'function' && !models.v66) {
     models.v66 = {
       name: 'Stonefish_v6.6', trait: 'ReplyGuard · flagship',
@@ -130,7 +138,7 @@ let selectedSquare = null;
 let legalTargets = [];
 let botThinking = false;
 let lastMoveSquares = [];
-let selectedModel = 'v66';
+let selectedModel = 'v67';
 let watchTimer = null;
 let watchMode = false;
 let testing = false;

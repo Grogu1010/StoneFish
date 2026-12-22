@@ -26,6 +26,7 @@ const manifest=Object.freeze({
   "models/v6_4.js",
   "models/v6_5.js",
   "models/v6_6.js",
+  "models/v6_7.js",
   "models/dev/closeproof.js",
   "models/dev/packed-v4.js"
 ]),
@@ -48,7 +49,8 @@ const manifest=Object.freeze({
   "ARMX/ARMX_1_1.js",
   "ARMX/ARMX_1_5.js",
   "ARMX/ARMX_1_5_Ultra.js",
-  "models/v6_6.js"
+  "models/v6_6.js",
+  "models/v6_7.js"
 ])
 });
 const marker='// END WORKER IMPORTS';

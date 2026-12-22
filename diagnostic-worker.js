@@ -5,7 +5,7 @@ importScripts('./test-worker.js?v=natural16');
 const engines = {};
 function engineFor(slot, key) {
   if (!engines[slot] || engines[slot].key !== key) {
-    const version = key === 'v66' ? '66' : key === 'v65' ? '65' : key === 'v64' ? '64' : null;
+    const version = key === 'v67' ? '67' : key === 'v66' ? '66' : key === 'v65' ? '65' : key === 'v64' ? '64' : null;
     if (!version) throw new Error('Unsupported diagnostic model: ' + key);
     const engine = globalThis['createStonefishV' + version + 'Engine']();
     engines[slot] = {
