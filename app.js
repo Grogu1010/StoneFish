@@ -73,6 +73,14 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67ReserveMove')
     };
   }
+  if (typeof globalThis.getStonefishV67ForgeMove === 'function' && !models.v67forge) {
+    models.v67forge = {
+      name: 'Stonefish_v6.7 Forge', trait: 'Experimental',
+      subtitle: 'Verifies discovered checks and learns which quiet moves improve the position.',
+      logic: ['Check tactical replies', 'Verify close alternatives', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67ForgeMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',

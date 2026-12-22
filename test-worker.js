@@ -2,7 +2,7 @@
 // same dependencies in one response, avoiding worker import network failures.
 if (!globalThis.__stonefishBundledWorker) {
   const suffix = self.location && self.location.search ? self.location.search : '';
-  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js","models/v6_4.js","models/v6_5.js","models/v6_6.js","models/v6_7.js","models/v6_7_reserve.js","models/dev/closeproof.js","models/dev/packed-v4.js"];
+  const assets = ["StonefishChess.js","models/v1.js","models/v2.js","models/v3.js","models/v4.js","models/v4_5.js","models/v5.js","models/v5_pro.js","models/v5_5.js","models/v6.js","models/v6_1.js","ARMX/ARMX-preview.js","ARMX/ARMX.js","ARMX/ARMX_1_1.js","ARMX/ARMX_1_5.js","ARMX/ARMX_1_5_Ultra.js","models/v6_2.js","models/v6_2_zero.js","models/v6_3.js","models/v6_4.js","models/v6_5.js","models/v6_6.js","models/v6_7.js","models/v6_7_reserve.js","models/v6_7_forge.js","models/dev/closeproof.js","models/dev/packed-v4.js"];
   for (const asset of assets) importScripts('./'+asset+suffix);
 }
 // END WORKER IMPORTS
@@ -27,6 +27,7 @@ const workerModels = {
   v66: getStonefishV66Move,
   v67: getStonefishV67Move,
   v67reserve: getStonefishV67ReserveMove,
+  v67forge: getStonefishV67ForgeMove,
   devcloseproof: globalThis.StonefishDevCloseProof.getStonefishV65Move,
   devpackedv4: globalThis.StonefishDevPackedV4.getStonefishV65Move
 };
@@ -97,6 +98,7 @@ async function playTestGame(whiteModelKey, blackModelKey, maxPlies = Infinity, o
   // binaries own separate instances and caches; no prior-game warmup.
   if ([whiteModelKey,blackModelKey].includes('v66')) stonefishV66ResetSearch();
   if ([whiteModelKey,blackModelKey].includes('v67reserve')) stonefishV67ReserveResetSearch();
+  if ([whiteModelKey,blackModelKey].includes('v67forge')) stonefishV67ForgeResetSearch();
   if ([whiteModelKey,blackModelKey].includes('v67')) stonefishV67ResetSearch();
   if ([whiteModelKey,blackModelKey].includes('v65')) stonefishV65ResetSearch();
   if ([whiteModelKey,blackModelKey].includes('devcloseproof')) globalThis.StonefishDevCloseProof.stonefishV65ResetSearch();

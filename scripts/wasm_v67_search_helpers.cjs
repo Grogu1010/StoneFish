@@ -164,7 +164,19 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchHelperFuncs(b, vectorPicker = true) {
+function addSearchHelperFuncs(b, vectorPicker = true, forge = false) {
+  if (forge) b.addFunc('learnQuietSwing', [['move',T_I32],['parent',T_I32],['child',T_I32]],T_VOID,
+    [['idx',T_I32],['old',T_I32],['delta',T_I32]],()=>d.seq(
+      d.if_(d.and(d.lt(d.abs32(d.get('parent')),d.i32(1500)),d.lt(d.abs32(d.get('child')),d.i32(1500))),[
+        // History belongs to the previous mover. Offset both tempo bonuses.
+        d.set('idx',d.add(d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I32,d.i32(4096),d.i32(0)),
+          d.or(d.shl(d.and(d.get('move'),d.i32(63)),d.i32(6)),d.and(d.shru(d.get('move'),d.i32(6)),d.i32(63))))),
+        d.set('old',h.ld32A(M.historyTable,d.get('idx'))),
+        d.set('delta',clamp32(d.sub(d.i32(24),d.add(d.get('parent'),d.get('child'))),-96,96)),
+        h.st32A(M.historyTable,d.get('idx'),d.sub(d.add(d.get('old'),d.get('delta')),
+          d.shr(d.mul(d.get('old'),d.abs32(d.get('delta'))),d.i32(14))))
+      ])
+    ));
   // 0. isExactDraw(ply) -> i32
   b.addFunc('isExactDraw', [['ply', T_I32]], T_I32, [
     ['i', T_I32], ['minIdx', T_I32], ['idx', T_I32], ['count', T_I32], ['curHash', T_I64]
@@ -678,7 +690,7 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
     ]),
     d.set('toSq', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('sqIdx', d.or(d.shl(d.and(d.get('m'), d.i32(63)), d.i32(6)), d.get('toSq'))),
-    d.set('bonus', d.min32(d.i32(400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
+    d.set('bonus', forge ? d.min32(d.i32(1350),d.mul(d.i32(28),d.mul(d.get('depth'),d.get('depth')))) : d.min32(d.i32(400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
     d.set('oldV', h.ld32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')))),
     h.st32A(M.historyTable, d.add(d.get('sIdxCur'), d.get('sqIdx')),
       d.sub(d.add(d.get('oldV'), d.get('bonus')), d.shr(d.mul(d.get('oldV'), d.get('bonus')), d.i32(14)))),
@@ -723,7 +735,7 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
     ['bonus', T_I32], ['oldV', T_I32], ['ci', T_I32], ['cm', T_I32]
   ], () => d.seq(
     d.set('us', d.gget('side')),
-    d.set('bonus', d.min32(d.i32(400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
+    d.set('bonus', forge ? d.min32(d.i32(1350),d.mul(d.i32(28),d.mul(d.get('depth'),d.get('depth')))) : d.min32(d.i32(400), d.shl(d.mul(d.get('depth'), d.get('depth')), d.i32(2)))),
     d.set('cap', d.and(d.shru(d.get('m'), d.i32(15)), d.i32(7))),
     d.if_(d.and(d.gt(d.get('cap'), d.i32(0)), d.le(d.get('cap'), d.i32(5))), [
       d.set('piece', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
@@ -782,6 +794,19 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
 
     d.set('fIdx', d.or(d.shl(d.get('from'), d.i32(6)), d.get('oppKing'))),
     d.set('lt', h.ld8sA(M.LINE_TYPE, d.get('fIdx'))),
+    ...(forge ? [
+      // Trace the real line after vacating the origin and occupying the
+      // destination. Only a matching friendly slider can give discovery.
+      d.if_(d.ne(d.get('lt'),d.i32(0)),[
+        d.set('allOcc',d.i64_or(d.i64_and(d.get('allOcc'),d.not64(d.bit64(d.get('from')))),d.bit64(d.get('to')))),
+        ...['Bishops','Rooks'].map((type,i)=>d.if_(d.eq(d.get('lt'),d.i32(i+1)),[
+          d.set('myNp',d.ifVal(d.eq(d.gget('side'),d.i32(1)),T_I64,
+            d.i64_or(d.gget('w'+type),d.gget('wQueens')),d.i64_or(d.gget('b'+type),d.gget('bQueens')))),
+          d.ret(d.eqz(d.i64_eqz(d.i64_and(d.get('myNp'),
+            d.call(i?'rookAttacks':'bishopAttacks',d.get('oppKing'),d.get('allOcc'))))))
+        ]))
+      ])
+    ] : [
     d.if_(d.and(d.ne(d.get('lt'), d.i32(0)), d.i64_eqz(d.i64_and(d.get('allOcc'), h.ld64A(M.BETWEEN_BB, d.get('fIdx'))))), [
       d.set('myNp', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I64, d.gget('wNonPawn'), d.gget('bNonPawn'))),
       d.if_(d.eqz(d.i64_eqz(d.i64_and(
@@ -791,8 +816,9 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
         d.if_(d.ne(h.ld8sA(M.LINE_TYPE, d.or(d.shl(d.get('to'), d.i32(6)), d.get('oppKing'))), d.get('lt')), [d.ret(d.i32(1))])
       ])
     ]),
+    ]),
     d.i32(0)
-  ));
+  ), forge);
 
   // 13. qsearch(alpha, beta, ply, qDepth) -> i32
   b.addFunc('qsearch', [['alpha', T_I32], ['beta', T_I32], ['ply', T_I32], ['qDepth', T_I32]], T_I32, [
@@ -962,7 +988,13 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
           d.ld32(d.get('mPtr'), 0))),
         d.set('sc', d.ld32(d.get('mPtr'), 0x10000)),
         d.set('mPtr', d.add(d.get('mPtr'), d.i32(4))),
-        d.brIfL('qCapturesDone', d.and(d.eqz(d.get('inCheck')), d.lt(d.get('sc'), d.i32(0)))),
+        d.blockL('qNextCapture',[
+        ...(forge ? [
+          d.if_(d.and(d.eqz(d.get('inCheck')),d.lt(d.get('sc'),d.i32(0))),[
+            d.brIfL('qCapturesDone',d.lt(d.get('qDepth'),d.i32(6))),
+            d.brIfL('qNextCapture',d.eqz(d.call('quietGivesCheckBeforeMake',d.get('m'))))
+          ])
+        ] : [d.brIfL('qCapturesDone', d.and(d.eqz(d.get('inCheck')), d.lt(d.get('sc'), d.i32(0))))]),
         d.if_(d.call('makeMove', d.get('m'), d.get('ply'), d.get('inCheck')), [
           d.set('legalCount', d.add(d.get('legalCount'), d.i32(1))),
           d.set('score', d.neg(d.call('qsearch', d.neg(d.get('beta')), d.neg(d.get('alpha')), d.add(d.get('ply'), d.i32(1)), d.sub(d.get('qDepth'), d.i32(1))))),
@@ -981,6 +1013,7 @@ function addSearchHelperFuncs(b, vectorPicker = true) {
             d.set('bestQMove', d.get('m')),
             d.if_(d.gt(d.get('score'), d.get('alpha')), [d.set('alpha', d.get('score'))])
           ])
+        ])
         ])
       )
     ]),

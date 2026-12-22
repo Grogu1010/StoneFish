@@ -178,7 +178,7 @@
   let sharedWasmModule = null;
   let sharedStaticSnapshot = null;
 
-  function createEngineInstance(customWasmB64) {
+  function createEngineInstance(customWasmB64, forge = false) {
     const wasmModule = customWasmB64
       ? new WebAssembly.Module(decodeWasmBase64(customWasmB64))
       : (sharedWasmModule ||= new WebAssembly.Module(decodeWasmBase64(WASM_B64)));
@@ -697,6 +697,7 @@
       let secondBestGap = 0;
       let completedRootRun = 0;
       let fullItersCompleted = 0;
+      let leaderShare = 0;
       let previousFullNodes = 0;
       let previousIterationNodes = 0;
       let previousGrowth = 2.4;
@@ -764,6 +765,12 @@
         if (prevScore >= 35 && prevScore < 325 && material.nonKingPieces > 4
           && lastFullDepth < 20) nextOpt *= 1.28;
         if (resolveBattle) nextOpt += Math.min(85, softBaseMs * 0.18);
+        // Reclaim time only after a stable leader took most of the iteration.
+        // Leave checks, failures, score drops and unsettled positions alone.
+        if (forge && completedRootRun >= 3 && !rootInCheck && !failLow && !rivalFailCount
+          && Math.abs(iterDrop) <= 15 && lastFullDepth >= 10 && leaderShare > 0.55) {
+          nextOpt *= 1 - Math.min(0.32, (leaderShare - 0.55) * 0.9);
+        }
         optTimeMs = Math.max(minOpt, Math.min(hardCapMs * 0.90, nextOpt));
         const nextHard = Math.min(hardCapMs, Math.max(maxTimeMs * (everDropped || rivalFailCount > 0 ? 1.05 : 0.90), optTimeMs * 1.65));
         if (nextHard > maxTimeMs || (completedRootRun >= 3 && !everDropped && !rivalFailCount && nextHard < maxTimeMs)) {
@@ -1004,6 +1011,7 @@
             break;
           }
 
+          if (forge) leaderShare = memI32[outBase + 5] / Math.max(1, dn);
           iterBestMove = memI32[outBase + 0];
           iterBestScore = memI32[outBase + 1];
           iterSecondScore = memI32[outBase + 2];
@@ -1177,8 +1185,8 @@
   let timedEngine;
   let fixedEngine;
 
-  scope.createStonefishV67Engine = function({ wasmB64 } = {}) {
-    const inst = createEngineInstance(wasmB64);
+  scope.createStonefishV67Engine = function({ wasmB64, forge = false } = {}) {
+    const inst = createEngineInstance(wasmB64, forge);
     let lastSearch = null;
     return {
       get SF67_LAST_SEARCH() { return lastSearch; },
