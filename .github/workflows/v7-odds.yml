@@ -1,0 +1,15 @@
+name: Verify Stonefish odds referee
+on:
+  push:
+    branches: [v7-odds]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/v7-odds.test.cjs
