@@ -14,7 +14,7 @@ test('Vanguard and Reserve have separate search and reset state', () => {
   const game = vm.runInContext('new Chess()',ctx);
   const before = game.fen();
   const a = ctx.engineFor('white','v67reserve');
-  const b = ctx.engineFor('black','v67');
+  const b = ctx.engineFor('black','v67vanguard');
   const move = a.move(game,{nodes:16384});
   assert.ok(a.search().nodes>0);
   assert.equal(b.search(),null);
@@ -33,6 +33,6 @@ test('Vanguard evaluates coordinated attack positions differently and preserves 
   const Chess=vm.runInContext('Chess',ctx);
   const reserve=ctx.createStonefishV67ReserveEngine();
   const game=new Chess('6k1/5ppp/8/4N3/2B5/3Q4/8/6K1 w - - 0 1');
-  assert.ok(reserve.evaluate(game)<ctx.stonefishV67EvaluateRaw(game));
+  assert.ok(reserve.evaluate(game)<ctx.createStonefishV67VanguardEngine().evaluate(game));
   assert.equal(reserve.evaluate(new Chess('6k1/8/7P/6K1/8/8/8/8 b - - 14 63')),0);
 });

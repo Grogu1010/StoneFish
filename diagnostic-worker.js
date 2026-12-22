@@ -1,11 +1,11 @@
 /* Diagnostic matches use the same opening generator and chess implementation
    as the existing tournament. Do not change the tournament protocol. */
-importScripts('./test-worker.js?v=vgmain01');
+importScripts('./test-worker.js?v=pulsemain01');
 
 const engines = {};
 function engineFor(slot, key) {
   if (!engines[slot] || engines[slot].key !== key) {
-    const version = key === 'v67reserve' ? '67Reserve' : key === 'v67' ? '67' : key === 'v66' ? '66' : key === 'v65' ? '65' : key === 'v64' ? '64' : null;
+    const version = key === 'v67reserve' ? '67Reserve' : key === 'v67vanguard' ? '67Vanguard' : key === 'v67' ? '67' : key === 'v66' ? '66' : key === 'v65' ? '65' : key === 'v64' ? '64' : null;
     if (!version) throw new Error('Unsupported diagnostic model: ' + key);
     const engine = globalThis['createStonefishV' + version + 'Engine']();
     engines[slot] = {

@@ -132,7 +132,7 @@ function subVal110(ptExpr, tbl) {
   return d.sub(h.ld32A(tbl, ptExpr), d.i32(110));
 }
 
-function addMovegenFuncs(b) {
+function addMovegenFuncs(b, pulse = false) {
   registerMagicTables(b);
 
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
@@ -741,6 +741,7 @@ function addMovegenFuncs(b) {
     ['packedState', T_I32], ['packedPh', T_I32], ['capPiece', T_I32], ['chgMat', T_I32], ['ct', T_I32],
     ['fromBit', T_I64], ['toBit', T_I64]
   ], () => d.seq(
+    ...(pulse ? [d.gset('pulsePtr',d.sub(d.gget('pulsePtr'),d.i32(256)))] : []),
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('piece', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
@@ -1092,6 +1093,7 @@ function addMovegenFuncs(b) {
     ]),
 
     d.set('moving', d.mul(d.get('us'), d.get('piece'))),
+    ...(pulse ? [d.call('pulsePush',d.get('from'),d.get('to'),d.get('moving'),d.get('promo'),d.get('flags'),d.get('capPiece'))] : []),
     d.set('fromHash', h.ld64A(M.Z_PIECE, zPieceIdx(d.get('moving'), d.get('from')))),
     d.set('hKey', d.i64_xor(d.gget('hash'),
       d.i64_xor(d.gget('zSide'), d.get('fromHash')))),

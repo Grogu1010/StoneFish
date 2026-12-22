@@ -28,6 +28,7 @@ const manifest=Object.freeze({
   "models/v6_6.js",
   "models/v6_7.js",
   "models/v6_7_reserve.js",
+  "models/v6_7_vanguard.js",
   "models/dev/closeproof.js",
   "models/dev/packed-v4.js"
 ]),

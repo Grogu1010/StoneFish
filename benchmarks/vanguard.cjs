@@ -10,7 +10,7 @@ const suites = {
   fresh: { start: 50, opponent: 'v66' },
   direct: { start: 50, opponent: 'v67reserve' }
 };
-const candidate = 'v67';
+const candidate = 'v67vanguard';
 function report(paths) {
   const rows = paths.flatMap(p => fs.readFileSync(p,'utf8').trim().split('\n').map(s=>JSON.parse(s)));
   assert.equal(rows.length,300);
@@ -51,7 +51,7 @@ async function run(shard,suite) {
       ctx.commitChosenMove=(game,move)=>{
         if (!moves.length) fen=game.fen();
         const key=game.side===1?w:b;
-        const info=key===candidate?ctx.SF67_LAST_SEARCH:key==='v67reserve'?ctx.SF67Reserve_LAST_SEARCH:ctx.SF66_LAST_SEARCH;
+        const info=key===candidate?ctx.SF67Vanguard_LAST_SEARCH:key==='v67reserve'?ctx.SF67Reserve_LAST_SEARCH:ctx.SF66_LAST_SEARCH;
         moves.push([move.from+move.to+(move.promotion||''),info.score,info.depth,Math.round(info.ms)]);
         commit(game,move);
       };

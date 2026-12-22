@@ -73,11 +73,19 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67ReserveMove')
     };
   }
-  if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
-    models.v67 = {
-      name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',
+  if (typeof globalThis.getStonefishV67VanguardMove === 'function' && !models.v67vanguard) {
+    models.v67vanguard = {
+      name: 'Stonefish_v6.7 Vanguard', trait: 'King safety',
       subtitle: 'Looks for safe checks, escape squares and overloaded defenders.',
       logic: ['Find supported threats', 'Assess king escape routes', 'Verify the strongest reply'],
+      getMove: resolveModelMove('getStonefishV67VanguardMove')
+    };
+  }
+  if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
+    models.v67 = {
+      name: 'Stonefish_v6.7 Pulse', trait: 'Neural evaluation · flagship',
+      subtitle: 'Combines classical evaluation with a compact neural network updated after each move.',
+      logic: ['Evaluate both perspectives', 'Rank quiet replies', 'Solve pawn endings'],
       getMove: resolveModelMove('getStonefishV67Move')
     };
   }

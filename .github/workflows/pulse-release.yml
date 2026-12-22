@@ -1,0 +1,20 @@
+name: Pulse release checks
+on:
+  push:
+    branches: [pulse-release-checks]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/pulse.test.cjs tests/vanguard.test.cjs tests/kpk_v67.test.cjs tests/v6_7.test.cjs tests/worker-assets.test.js
+      - run: |
+          node scripts/build_v6_7.cjs --inject-model
+          git diff --exit-code --stat models/v6_7.js

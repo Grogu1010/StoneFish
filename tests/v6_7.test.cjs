@@ -61,8 +61,8 @@ test('v6.7 default autonomous mode returns legal move without mutating position'
   assert.ok(info && info.armxVariant === 'v67');
   assert.ok(info.depth >= 6, 'autonomous search should reach meaningful depth');
   assert.ok(info.nodes > 0);
-  assert.equal(info.evalCacheHits, 0);
-  assert.equal(info.evalCacheMisses, 0);
+  assert.ok(info.evalCacheHits >= 0);
+  assert.ok(info.evalCacheMisses > 0);
   assert.ok(game.move(mv), 'returned move must be legal');
 });
 

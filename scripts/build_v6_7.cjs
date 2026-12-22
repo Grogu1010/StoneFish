@@ -12,12 +12,13 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true } = {}) {
+function buildV67WasmBytes({ vanguard = true, forge = false, compass = false, pulse = vanguard && !forge && !compass } = {}) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
-  addMovegenFuncs(b);
-  addEvalFuncs(b, vanguard);
-  addSearchFuncs(b);
+  if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
+  addMovegenFuncs(b, pulse);
+  addEvalFuncs(b, vanguard, pulse);
+  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse);
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v67-'));
@@ -355,10 +356,14 @@ function verifyV67Wasm(bytes) {
 
 if (require.main === module) {
   const vanguard = !process.argv.includes('--reserve');
-  const bytes = buildV67WasmBytes({ vanguard });
+  const pulse = vanguard && !process.argv.includes('--vanguard');
+  if (process.argv.includes('--forge') || process.argv.includes('--compass')) {
+    throw new Error('Use the corresponding experiment branch to regenerate earlier trials.');
+  }
+  const bytes = buildV67WasmBytes({ vanguard, pulse });
   const b64 = Buffer.from(bytes).toString('base64');
   if (process.argv.includes('--inject-model')) {
-    const modelPath = path.resolve(__dirname, '..', 'models', vanguard ? 'v6_7.js' : 'v6_7_reserve.js');
+    const modelPath = path.resolve(__dirname, '..', 'models', pulse ? 'v6_7.js' : vanguard ? 'v6_7_vanguard.js' : 'v6_7_reserve.js');
     const src = fs.readFileSync(modelPath, 'utf8');
     const marker = /(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
     if (!marker.test(src)) {
