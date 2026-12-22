@@ -12,11 +12,11 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true } = {}) {
+function buildV67WasmBytes({ vanguard = true, atlas = null } = {}) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
   addMovegenFuncs(b);
-  addEvalFuncs(b, vanguard);
+  addEvalFuncs(b, vanguard, atlas);
   addSearchFuncs(b);
   let bytes = b.build();
   if (process.env.WASM_OPT) {

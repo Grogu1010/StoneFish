@@ -1,0 +1,23 @@
+name: Fit Atlas
+on:
+  push:
+    branches: [v67-atlas-fit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51038547643
+          pattern: trial-*
+          merge-multiple: true
+          path: games
+      - run: node benchmarks/fit-atlas.cjs games/*.jsonl
