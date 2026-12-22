@@ -59,6 +59,27 @@ module.exports={Referee,materialFen,Chess};
 
 if(require.main===module){
   const [kind,id]=process.argv.slice(2),shard=Number(id);
+  if(id==='report'){
+    const games=Array.from({length:16},(_,i)=>fs.readFileSync('odds-'+kind+'-'+i+'.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s))).flat();
+    assert.equal(games.length,100);
+    assert.equal(new Set(games.map(g=>g.k)).size,100);
+    for(const g of games){
+      assert.equal(g.kind,kind);
+      assert.equal(g.side,g.k%2?-1:1);
+      const replay=new Referee(kind,g.side,Math.floor(g.k/2)%8);
+      assert.equal(replay.g.fen(),g.fen);
+      for(const [actor,uci] of g.moves){
+        assert.equal(replay.g.side,actor);
+        replay.play({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4]});
+      }
+      assert.notEqual(replay.result(),null);
+      assert.equal(replay.result()*g.side,g.result);
+    }
+    const count=x=>games.filter(g=>g.result===x).length;
+    const wins=count(1),losses=count(-1),draws=count(0);
+    console.log({kind,wins,losses,draws,passed:wins>0&&wins>=2*losses});
+    process.exit(0);
+  }
   assert(Number.isInteger(shard)&&shard>=0&&shard<16);
   const v7=require('./index.cjs');
   const ctx=vm.createContext({performance,atob,console});

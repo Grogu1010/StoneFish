@@ -21,7 +21,7 @@ test('white and black get their correct turn order without variant metadata',()=
     for(let i=0;i<line.length;i++){
       const g=r.view();
       assert.equal(g.side,order[i]);
-      assert.deepEqual(Object.keys(g),Object.keys(new Chess()));
+      assert.deepEqual(Object.keys(g),Object.keys(new Chess(g.fen())));
       if(r.second)assert.equal(g.ep,-1);
       g.reset();
       play(r,line[i]);
