@@ -1,0 +1,30 @@
+name: Train Pulse
+on:
+  push:
+    branches: [pulse-fit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51067494571
+          pattern: pulse-*
+          merge-multiple: true
+      - run: |
+          g++ -O3 -march=native -ffast-math -std=c++17 benchmarks/pulse/train.cpp -o train
+          ./train positions-{0..15}.bin
+          sha256sum pulse.bin
+          base64 -w 4000 pulse.bin | sed 's/^/NET /'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-net
+          path: pulse.bin
