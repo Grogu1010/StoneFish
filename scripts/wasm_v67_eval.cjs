@@ -41,6 +41,36 @@ function addEvalFuncs(b) {
     d.i64_and(h.ld64A(M.ORTH_MASK, sq), d.i64_or(d.gget(enemy + 'Rooks'), d.gget(enemy + 'Queens')))
   );
 
+  // End of continuation history is 0xe90000. The next 192 KiB are
+  // read-only king-and-pawn distances, indexed by pawn, kings and turn.
+  const KPK = 0xe90000;
+  b.addDataSegment(KPK, require('./kpk_v67.cjs').buildKPK());
+  b.addFunc('probeKPK', [], T_I32, [
+    ['p', T_I32], ['a', T_I32], ['b', T_I32], ['mask', T_I32],
+    ['turn', T_I32], ['id', T_I32], ['distance', T_I32]
+  ], () => d.seq(
+    d.if_(d.i64_eqz(d.gget('wPawns')), [
+      d.set('p', d.xor(d.ctz64(d.gget('bPawns')), d.i32(56))),
+      d.set('a', d.xor(d.gget('bk'), d.i32(56))),
+      d.set('b', d.xor(d.gget('wk'), d.i32(56))),
+      d.set('turn', d.gt(d.gget('side'), d.i32(0)))
+    ], [
+      d.set('p', d.ctz64(d.gget('wPawns'))),
+      d.set('a', d.gget('wk')),
+      d.set('b', d.gget('bk')),
+      d.set('turn', d.lt(d.gget('side'), d.i32(0)))
+    ]),
+    d.set('mask', d.ifVal(d.and(d.get('p'), d.i32(4)), T_I32, d.i32(7), d.i32(0))),
+    d.set('p', d.xor(d.get('p'), d.get('mask'))),
+    d.set('id', d.add(d.shl(d.sub(d.shr(d.get('p'), d.i32(3)), d.i32(1)), d.i32(2)), d.and(d.get('p'), d.i32(3)))),
+    d.set('id', d.add(d.shl(d.get('id'), d.i32(6)), d.xor(d.get('a'), d.get('mask')))),
+    d.set('id', d.add(d.shl(d.get('id'), d.i32(6)), d.xor(d.get('b'), d.get('mask')))),
+    d.set('distance', h.ld8uA(KPK, d.add(d.shl(d.get('id'), d.i32(1)), d.get('turn')))),
+    d.if_(d.eqz(d.get('distance')), [d.ret(d.i32(0))]),
+    d.mul(d.ifVal(d.get('turn'), T_I32, d.i32(-1), d.i32(1)),
+      d.sub(d.i32(900), d.mul(d.i32(4), d.get('distance'))))
+  ));
+
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
     ['wmc', T_I32], ['bmc', T_I32], ['bpc', T_I32], ['bPhase', T_I32], ['wRawMat', T_I32], ['bRawMat', T_I32]
@@ -1276,6 +1306,9 @@ function addEvalFuncs(b) {
 
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
     d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
+
+    d.if_(d.and(d.eqz(d.get('phase')), d.eq(d.add(d.get('wpc'), d.get('bpc')), d.i32(1))),
+      [d.ret(d.call('probeKPK'))]),
 
     // Mopup branch
     d.if_(d.or(
