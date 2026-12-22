@@ -27,7 +27,7 @@ Normal play incorporates the opponent-history features of ARMX 1.5 and the recen
 
 There is a single native or browser search instance. No external ARMX script, opponent engine, second move selector, randomness or separate clock is used. Explicit search limits remain available for isolated kernel tests. A stable leader must pass a deeper search and every alternative is challenged at that same depth. An incomplete check is never treated as confirmation.
 
-During verification, v7 reduces late quiet moves less aggressively. A challenger that beats the leader's bound gets a full search near the front of the next two iterations. The engine still chooses only from completed searches. When a position has repeated and the halfmove counter is at least three, 393,216 nodes of the existing ceiling are reserved for cycle checks. This does not raise the maximum search size.
+After the leading move and score settle, v7 uses two more iterative-deepening rounds to verify them. The second searches the entire root without root reductions. A different leader becomes the principal move and must earn its own confirmation. On a repeated position with at least three reversible plies, v7 reserves 393,216 nodes of its existing ceiling for cycle checks.
 
 ## Measurement
 

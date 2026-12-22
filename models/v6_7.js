@@ -619,12 +619,6 @@
         protectedRoots: threatened ? 12 : tactical ? 10 : trading ? 8 : 6 };
     }
 
-    // Keep the standard LMR table intact for the main search. Verification
-    // gives overlooked quiet replies one more ply before pruning them.
-    const normalReductions = confidenceMode ? memU8.slice(M_LMR_TABLE, M_LMR_TABLE + 2048) : null;
-    const reviewReductions = normalReductions?.map((r, i) =>
-      (i >> 6) >= 4 && (i & 63) >= 3 && r >= 2 ? r - 1 : r);
-
     function search(game, options = {}) {
       if (!game || game.game_over()) return { move: null, search: null };
       // v7 normal play uses completed iterations, not a wall-clock budget.
@@ -728,20 +722,10 @@
       const repetitionRisk = confidence && game.halfmove >= 3 &&
         [...game.positionCounts.values()].some(count => count >= 2);
       const mainLimit = hardNodeLimit - (repetitionRisk ? 393216 : 0);
-      let challengeThrough = 0;
+      // Schedule a complete root iteration as the confirmation search.
+      // The intermediate iteration warms the tree and orders all challengers.
+      let confirmAt = 0;
       let challengerWins = 0;
-      let challenger = 0;
-      function prioritizeRival(index) {
-        // Keep the leader first. The challenger gets a full re-search in
-        // second place, never an automatic promotion from a null-window bound.
-        challenger = memI32[rootMoveBase + index];
-        for (const base of [rootMoveBase, M_ROOT_SCORE_BUF >>> 2]) {
-          const item = memI32[base + index];
-          memI32.copyWithin(base + 2, base + 1, base + index);
-          memI32[base + 1] = item;
-        }
-      }
-
       let contempt = staticScore <= -40 ? -10 : 16;
       if (adaptive && contempt < 0 && staticScore > -200 && game.halfmove >= 3) {
         let edge = 0;
@@ -907,9 +891,10 @@
         const curNodes = W.getNodeCount();
         if (fixedWork && curNodes >= mainLimit) { stopReason = 'node-limit'; break; }
 
+        const confirming = confidence && depth === confirmAt;
         const danger = (natural || confidence) && enemyQueen && prevScore > -400 && prevScore < 100;
         const verifyLead = (natural || confidence) && (
-          (confidence && depth <= challengeThrough)
+          confirming
           || (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
           || (exposed && prevScore >= 120 && lastFullDepth < 15)
           || (!confidence && rivalFailCount > 0)
@@ -918,8 +903,12 @@
         const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
           || completedRootRun < 2 || secondBestGap < (armx?.trading ? 28 : 40);
-        let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10
-          && (!confidence || (stableIterations < 2 && lastFullDepth === completedDepth));
+        // Only late quiet moves outside the protected set can be reduced.
+        // A score above alpha always causes a full-depth re-search in C++.
+        const stableRoot = confidence && !verifyLead && !rootInCheck && !race
+          && lastFullDepth >= 9 && completedRootRun >= 2 && !armx.threatened
+          && Math.abs(prevScore - prevPrevScore) <= 24;
+        let reducedRoot = rootGuard && (confidence ? stableRoot : !uncertain && lastFullDepth >= 10);
         memI32[paramsBase + 11] = reducedRoot ? 1 : 0;
 
         const now = performance.now();
@@ -1019,7 +1008,7 @@
 
         // A verification failure can change uncertainty within the same
         // iteration. Reset both the native switch and depth bookkeeping.
-        if (reducedRoot && (replyAborts || rivalFailCount)) {
+        if (reducedRoot && !confidence && (replyAborts || rivalFailCount)) {
           reducedRoot = false;
           memI32[paramsBase + 11] = 0;
         }
@@ -1145,10 +1134,6 @@
         previousIterationNodes = iterationWork;
         previousFullNodes = completedNodes;
 
-        if (confidence && challenger && iterBestMove === challenger) {
-          challengerWins++;
-          challenger = 0;
-        }
         const pvFlipped = completedDepth >= 6 && iterBestMove !== bestMove;
         const iterDrop = completedDepth >= 6 ? (iterBestScore - prevScore) : 0;
         if (pvFlipped) {
@@ -1191,51 +1176,25 @@
             && (decisive || quietEnding || secondBestGap >= 150);
           const closeBattle = phase >= 8 && Math.abs(prevScore) < 160;
           const minDepth = clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11;
-          if (!reducedRoot && !verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
-              && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
-            // Search the leader in an aspiration window. A fail-low or
-            // fail-high requires another complete iteration, not a guess.
-            const margin = material.endgame ? 20 : 28;
-            const floor = prevScore - margin, ceiling = prevScore + margin;
-            const limit = Math.min(mainLimit, W.getNodeCount() + 1572864);
-            if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
-            replyChecks++;
-            memU8.set(reviewReductions, M_LMR_TABLE);
-            try {
-              const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
-              if (score <= -INF || W.getNodeCount() >= limit) {
-                replyAborts++;
-              } else if (score <= floor || score >= ceiling) {
-                replyFailures++;
-              } else {
-                // Use a null window at the SAME depth for every alternative.
-                // Accept a near tie. Never promote an unverified probe move.
-                allRivalAttempts++;
-                const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
-                let confirmed = 0;
-                for (let i = 1; i < rootLen; i++) {
-                  const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
-                  if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
-                  if (rival > threshold) {
-                    rivalFailCount++;
-                    prioritizeRival(i);
-                    challengeThrough = depth + 2;
-                    break;
-                  }
-                  confirmed++;
-                }
-                if (confirmed === rootLen - 1) {
-                  allRivalConfirmed++;
-                  prevScore = score;
-                  convergenceExit = true;
-                  stopReason = 'verified';
-                  break;
-                }
-              }
-            } finally {
-              memU8.set(normalReductions, M_LMR_TABLE);
+          if (confirmAt) {
+            const tolerance = material.endgame || armx.threatened ? 12 : 18;
+            if (pvFlipped || Math.abs(iterDrop) > tolerance || aspirationFailures) {
+              if (pvFlipped) { challengerWins++; rivalFailCount++; }
+              else replyFailures++;
+              confirmAt = 0;
+              stableIterations = 0;
+            } else if (confirming) {
+              // Completed full search beat every rival, including tactics.
+              allRivalConfirmed++;
+              convergenceExit = true;
+              stopReason = 'verified';
+              break;
             }
-            stableIterations = 0;
+          } else if (!verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
+              && depth + 2 <= targetDepth) {
+            allRivalAttempts++;
+            replyChecks++;
+            confirmAt = depth + 2;
           }
         }
       }
