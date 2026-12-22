@@ -30,6 +30,7 @@ const manifest=Object.freeze({
   "models/v6_7_reserve.js",
   "models/v6_7_forge.js",
   "models/v6_7_compass.js",
+  "models/v6_7_pulse.js",
   "models/dev/closeproof.js",
   "models/dev/packed-v4.js"
 ]),

@@ -21,7 +21,7 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false) {
+function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false) {
   addSearchHelperFuncs(b, vectorPicker, forge, compass);
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
@@ -979,6 +979,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false) 
         ])
       )
     ]),
+    ...(pulse ? [d.call('pulseReset')] : []),
     d.get('totalPieces')
   ), true);
 
@@ -987,7 +988,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false) 
     ['rootCount', T_I32], ['rootInCheck', T_I32], ['rLen', T_I32], ['i', T_I32], ['m', T_I32],
     ['historyWord', T_I64], ['historySigns', T_I64]
   ], () => d.seq(
-    d.gset('evalCacheEnabled', d.i32(0)),
+    d.gset('evalCacheEnabled', d.i32(pulse ? 1 : 0)),
     d.gset('rootSide', d.gget('side')),
     d.gset('nodeCount', d.i32(0)),
     d.gset('abortSearch', d.i32(0)),

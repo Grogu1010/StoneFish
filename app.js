@@ -89,6 +89,14 @@ function ensureLatestModelsRegistered() {
       getMove: resolveModelMove('getStonefishV67CompassMove')
     };
   }
+  if (typeof globalThis.getStonefishV67PulseMove === 'function' && !models.v67pulse) {
+    models.v67pulse = {
+      name: 'Stonefish_v6.7 Pulse', trait: 'Experimental',
+      subtitle: 'Blends the classical evaluation with a small incremental neural network.',
+      logic: ['Update both neural perspectives', 'Rank quiet replies', 'Solve pawn endings'],
+      getMove: resolveModelMove('getStonefishV67PulseMove')
+    };
+  }
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
       name: 'Stonefish_v6.7 Vanguard', trait: 'King safety · flagship',

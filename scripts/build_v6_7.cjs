@@ -12,12 +12,13 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true, forge = false, compass = false } = {}) {
+function buildV67WasmBytes({ vanguard = true, forge = false, compass = false, pulse = false } = {}) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
-  addMovegenFuncs(b);
-  addEvalFuncs(b, vanguard);
-  addSearchFuncs(b, true, forge || compass, compass);
+  if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
+  addMovegenFuncs(b, pulse);
+  addEvalFuncs(b, vanguard, pulse);
+  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse);
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v67-'));
@@ -355,13 +356,14 @@ function verifyV67Wasm(bytes) {
 
 if (require.main === module) {
   const vanguard = !process.argv.includes('--reserve');
-  const compass = process.argv.includes('--compass');
+  const pulse = process.argv.includes('--pulse');
+  const compass = pulse || process.argv.includes('--compass');
   const forge = compass || process.argv.includes('--forge');
   if (forge && !vanguard) throw Error('Forge requires Vanguard');
-  const bytes = buildV67WasmBytes({ vanguard, forge, compass });
+  const bytes = buildV67WasmBytes({ vanguard, forge, compass, pulse });
   const b64 = Buffer.from(bytes).toString('base64');
   if (process.argv.includes('--inject-model')) {
-    const modelPath = path.resolve(__dirname, '..', 'models', compass ? 'v6_7_compass.js' : forge ? 'v6_7_forge.js' : vanguard ? 'v6_7.js' : 'v6_7_reserve.js');
+    const modelPath = path.resolve(__dirname, '..', 'models', pulse ? 'v6_7_pulse.js' : compass ? 'v6_7_compass.js' : forge ? 'v6_7_forge.js' : vanguard ? 'v6_7.js' : 'v6_7_reserve.js');
     const src = fs.readFileSync(modelPath, 'utf8');
     const marker = /(\/\* __WASM_B64_START__ \*\/\s*')[^']*('\s*\/\* __WASM_B64_END__ \*\/)/;
     if (!marker.test(src)) {

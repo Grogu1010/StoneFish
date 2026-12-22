@@ -19,7 +19,7 @@ test('all classic worker dependencies execute as one payload without network imp
   for(const name of Object.keys(manifest)){
     const {context}=boot(buildWorkerBundle(name),name);
     if(name==='test-worker.js'){
-      assert.equal(vm.runInContext('Object.keys(workerModels).length',context),23);
+      assert.equal(vm.runInContext('Object.keys(workerModels).length',context),24);
       assert.equal(vm.runInContext('Object.values(workerModels).every(f=>typeof f==="function")',context),true);
       assert.equal(vm.runInContext('typeof getStonefishV63Move',context),'function');
       assert.equal(vm.runInContext('typeof getStonefishV64Move',context),'function');
@@ -27,7 +27,7 @@ test('all classic worker dependencies execute as one payload without network imp
       assert.equal(vm.runInContext('typeof getStonefishV67Move',context),'function');
       assert.equal(vm.runInContext('typeof StonefishDevCloseProof.getStonefishV65Move',context),'function');
       assert.equal(vm.runInContext('typeof StonefishDevPackedV4.getStonefishV65Move',context),'function');
-      for (const model of ['v65','v66','v67','v67reserve','v67forge','v67compass','devcloseproof','devpackedv4']) {
+      for (const model of ['v65','v66','v67','v67reserve','v67forge','v67compass','v67pulse','devcloseproof','devpackedv4']) {
         const valid=vm.runInContext(`(()=>{const g=new Chess(),fen=g.fen(),m=workerModels[${JSON.stringify(model)}](g,{nodes:4096});return g.fen()===fen&&!!g.move(m)})()`,context);
         assert.equal(valid,true,model);
       }
