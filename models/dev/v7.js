@@ -5,7 +5,9 @@
   scope.createStonefishV7Engine = function() {
     let scale = 1;
     const clock = { now: () => scope.performance.now() / scale };
-    const core = scope.createStonefishV67Engine({ clock });
+    const wasmB64 = scope.StonefishV7Kernel;
+    if (!wasmB64) throw new Error('Missing Stonefish v7 C++ browser build');
+    const core = scope.createStonefishV67Engine({ clock, wasmB64, forge: true });
     return {
       get SF7_LAST_SEARCH() { return core.SF67_LAST_SEARCH; },
       stonefishV7ResetSearch: core.stonefishV67ResetSearch,

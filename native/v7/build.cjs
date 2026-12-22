@@ -3,6 +3,7 @@
 'use strict';
 const fs=require('node:fs'), assert=require('node:assert/strict');
 process.chdir(__dirname);
+const browser=process.argv.includes('--browser');
 const model=fs.readFileSync('../../models/v6_7.js','utf8');
 const bytes=Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
 assert(WebAssembly.validate(bytes));
@@ -38,9 +39,9 @@ while(p<bytes.length){
     });break;
     case 8:start=u();break;
     case 10:
-      emit('#include "runtime.hpp"');
-      emit('static thread_local unsigned char *mem;');
-      globals.forEach(({t,val},i)=>emit('static thread_local '+t+' g'+i+'='+val+';'));
+      emit(browser?'#include "browser.hpp"':'#include "runtime.hpp"');
+      emit(browser?'alignas(64) static unsigned char mem['+pages*65536+'];':'static thread_local unsigned char *mem;');
+      globals.forEach(({t,val},i)=>emit((browser?'static ':'static thread_local ')+t+' g'+i+'='+val+';'));
       funcs.forEach((_,i)=>emit(signature(i)+';'));
       assert.equal(u(),funcs.length);
       funcs.forEach((_,i)=>compile(i));break;
@@ -54,17 +55,38 @@ while(p<bytes.length){
   }
   assert.equal(p,end);
 }
-emit('NAPI_MODULE_INIT(){ initMemory(env,exports,mem,'+pages*65536+');');
+emit(browser?'extern "C" __attribute__((export_name("v7Init"))) U init(){':
+  'NAPI_MODULE_INIT(){ initMemory(env,exports,mem,'+pages*65536+');');
 data.forEach(emit);
 if(start!==undefined)emit('f'+start+'();');
+if(browser)emit('return U(mem);}');
 for(const [key,i] of bindings){
+  if(browser){
+    assert(/^[a-zA-Z0-9_]+$/.test(key));
+    const {args,ret}=funcs[i];
+    emit('extern "C" __attribute__((export_name("'+key+'"))) '+ret+' wrap'+i+'('+
+      args.map((t,j)=>t+' a'+j).join(',')+'){return f'+i+'('+args.map((_,j)=>'a'+j).join(',')+');}');
+    continue;
+  }
   if(!/^([A-Za-z0-9_]+)$/.test(key))throw Error(key);
   if(!funcs[i].args.every(t=>t==='U')||!['U','void'].includes(funcs[i].ret))continue;
   emit('bindFunction<f'+i+'>(env,exports,"'+key+'");');
 }
-emit('return exports;}');
+if(!browser)emit('return exports;}');
 fs.writeFileSync('engine.cpp',out.join('\n'));
-require('node:child_process').execFileSync(process.env.CXX||'g++',[
+if(browser){
+  require('node:child_process').execFileSync(process.env.WASM_CXX||'clang++',[
+    '--target=wasm32','-std=c++20','-O3','-msimd128','-mbulk-memory','-ffreestanding','-nostdlib',
+    '-Wl,--no-entry','-Wl,--export-memory','-Wl,-z,stack-size=2097152','-Wl,--strip-all',
+    'engine.cpp','-o','engine.wasm'],{stdio:'inherit'});
+  const binary=fs.readFileSync('engine.wasm');
+  const module=new WebAssembly.Module(binary);
+  assert.deepEqual(WebAssembly.Module.imports(module),[]);
+  assert(WebAssembly.Module.exports(module).some(x=>x.name==='v7Init'));
+  fs.writeFileSync('../../models/dev/v7-kernel.js',
+    '// Generated from the C++ search with node native/v7/build.cjs --browser\n'+
+    "globalThis.StonefishV7Kernel = '"+binary.toString('base64')+"';\n");
+}else require('node:child_process').execFileSync(process.env.CXX||'g++',[
  '-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
  '-I'+(process.env.NODE_INCLUDE||require('node:path').resolve(process.execPath,'../../include/node')),
  'engine.cpp','-o','engine.node'],{stdio:'inherit'});
@@ -143,7 +165,7 @@ function compile(i){
     }
     if(op>=103&&op<=138){
       const wide=op>=121,n=op-(wide?121:103),t=wide?'Q':'U',s=wide?'int64_t':'int32_t';
-      if(n<3){push(t,'std::'+['countl_zero','countr_zero','popcount'][n]+'('+pop()+')');continue;}
+      if(n<3){push(t,(browser?'bitops::':'std::')+['countl_zero','countr_zero','popcount'][n]+'('+pop()+')');continue;}
       let b=pop(),a=pop();
       if([6,8,14].includes(n))a=s+'('+a+')';
       if([6,8].includes(n))b=s+'('+b+')';

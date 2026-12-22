@@ -185,9 +185,11 @@
     const wasmInst = new WebAssembly.Instance(wasmModule, {});
     const W = wasmInst.exports;
     const memBuf = W.memory.buffer;
-    const memI8 = new Int8Array(memBuf);
-    const memU8 = new Uint8Array(memBuf);
-    const memI32 = new Int32Array(memBuf);
+    // The compiled C++ target owns a separate stack and static data.
+    const offset = W.v7Init ? W.v7Init() : 0;
+    const memI8 = new Int8Array(memBuf, offset);
+    const memU8 = new Uint8Array(memBuf, offset);
+    const memI32 = new Int32Array(memBuf, offset);
 
     const Z_PIECE_HI = sharedStaticSnapshot ? sharedStaticSnapshot.pieceHi : new Int32Array(13 * 64);
     const Z_PIECE_LO = sharedStaticSnapshot ? sharedStaticSnapshot.pieceLo : new Int32Array(13 * 64);
