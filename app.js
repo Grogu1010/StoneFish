@@ -67,8 +67,8 @@ const models = {
 function ensureLatestModelsRegistered() {
   if (typeof globalThis.getStonefishV67Move === 'function' && !models.v67) {
     models.v67 = {
-      name: 'Stonefish_v6.7', trait: 'Autonomous Deep Convergence · flagship',
-      subtitle: 'Self-deciding thinking depth and time, averaging roughly 3x faster per move than v6.6.',
+      name: 'Stonefish_v6.7 Reserve', trait: 'Autonomous Deep Convergence · flagship',
+      subtitle: 'Adaptive search with deeper reply checks and solved king-and-pawn endings.',
       logic: ['Autonomous self-stopping and bounded-regret rival proof', 'Fast tactical exits and exact endgame evaluation', 'Optimized WebAssembly search kernel with R=4 NMP'],
       getMove: resolveModelMove('getStonefishV67Move')
     };

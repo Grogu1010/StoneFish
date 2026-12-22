@@ -41,6 +41,36 @@ function addEvalFuncs(b) {
     d.i64_and(h.ld64A(M.ORTH_MASK, sq), d.i64_or(d.gget(enemy + 'Rooks'), d.gget(enemy + 'Queens')))
   );
 
+  // End of continuation history is 0xe90000. The next 192 KiB are
+  // read-only king-and-pawn distances, indexed by pawn, kings and turn.
+  const KPK = 0xe90000;
+  b.addDataSegment(KPK, require('./kpk_v67.cjs').buildKPK());
+  b.addFunc('probeKPK', [], T_I32, [
+    ['p', T_I32], ['a', T_I32], ['b', T_I32], ['mask', T_I32],
+    ['turn', T_I32], ['id', T_I32], ['distance', T_I32]
+  ], () => d.seq(
+    d.if_(d.i64_eqz(d.gget('wPawns')), [
+      d.set('p', d.xor(d.ctz64(d.gget('bPawns')), d.i32(56))),
+      d.set('a', d.xor(d.gget('bk'), d.i32(56))),
+      d.set('b', d.xor(d.gget('wk'), d.i32(56))),
+      d.set('turn', d.gt(d.gget('side'), d.i32(0)))
+    ], [
+      d.set('p', d.ctz64(d.gget('wPawns'))),
+      d.set('a', d.gget('wk')),
+      d.set('b', d.gget('bk')),
+      d.set('turn', d.lt(d.gget('side'), d.i32(0)))
+    ]),
+    d.set('mask', d.ifVal(d.and(d.get('p'), d.i32(4)), T_I32, d.i32(7), d.i32(0))),
+    d.set('p', d.xor(d.get('p'), d.get('mask'))),
+    d.set('id', d.add(d.shl(d.sub(d.shr(d.get('p'), d.i32(3)), d.i32(1)), d.i32(2)), d.and(d.get('p'), d.i32(3)))),
+    d.set('id', d.add(d.shl(d.get('id'), d.i32(6)), d.xor(d.get('a'), d.get('mask')))),
+    d.set('id', d.add(d.shl(d.get('id'), d.i32(6)), d.xor(d.get('b'), d.get('mask')))),
+    d.set('distance', h.ld8uA(KPK, d.add(d.shl(d.get('id'), d.i32(1)), d.get('turn')))),
+    d.if_(d.eqz(d.get('distance')), [d.ret(d.i32(0))]),
+    d.mul(d.ifVal(d.get('turn'), T_I32, d.i32(-1), d.i32(1)),
+      d.sub(d.i32(900), d.mul(d.i32(4), d.get('distance'))))
+  ));
+
   // 1. evaluateMopup(wmc, bmc, bpc, bPhase, wRawMat, bRawMat) -> i32
   b.addFunc('evaluateMopup', [
     ['wmc', T_I32], ['bmc', T_I32], ['bpc', T_I32], ['bPhase', T_I32], ['wRawMat', T_I32], ['bRawMat', T_I32]
@@ -619,6 +649,7 @@ function addEvalFuncs(b) {
     ['sameP', T_I32], ['kScale', T_I32], ['wkL', T_I32], ['bkL', T_I32], ['tDiff', T_I32],
     ['allOcc', T_I64], ['notWOcc', T_I64], ['notBOcc', T_I64], ['notWPawnAtk', T_I64], ['notBPawnAtk', T_I64],
     ['wPawnsL', T_I64], ['bPawnsL', T_I64],
+    ['wControl', T_I64], ['bControl', T_I64], ['wMinorControl', T_I64], ['bMinorControl', T_I64],
     ['att', T_I64], ['wKZone', T_I64], ['bKZone', T_I64], ['fPass', T_I64], ['pieces', T_I64]
   ], () => d.seq(
     d.set('mg', d.i32(0)),
@@ -643,6 +674,9 @@ function addEvalFuncs(b) {
     d.set('bKZone', d.i64_or(h.ld64A(M.KING_ATK, d.get('wkL')), d.bit64(d.get('wkL')))),
     d.set('bKZone', d.i64_or(d.get('bKZone'), d.i64_shl(d.get('bKZone'), d.i64(8n)))),
 
+    // Keep friendly blockers in the defence map before masking mobility.
+    d.set('wControl', d.i64_or(d.get('wPawnAtk'), h.ld64A(M.KING_ATK, d.get('wkL')))),
+    d.set('bControl', d.i64_or(d.get('bPawnAtk'), h.ld64A(M.KING_ATK, d.get('bkL')))),
     // White pieces
     d.set('pieces', d.gget('wNonPawn')),
     d.if_(d.leu(d.popcnt64(d.get('pieces')), d.i32(16)), [
@@ -662,7 +696,10 @@ function addEvalFuncs(b) {
             d.set('eg', d.add(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notWOcc'))),
+        d.set('att', h.ld64A(M.KNIGHT_ATK, d.get('sq'))),
+        d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
+        d.set('wMinorControl', d.i64_or(d.get('wMinorControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk'))))),
         d.set('mg', d.add(d.get('mg'), h.ld32A(M.MOB_N_MG, d.get('mob')))),
         d.set('eg', d.add(d.get('eg'), h.ld32A(M.MOB_N_EG, d.get('mob')))),
@@ -676,7 +713,10 @@ function addEvalFuncs(b) {
       d.set('pieces', d.gget('wBishops')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.set('att', d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
+        d.set('wMinorControl', d.i64_or(d.get('wMinorControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
           d.set('mg', d.sub(d.get('mg'), d.i32(22))),
           d.set('eg', d.sub(d.get('eg'), d.i32(16)))
@@ -741,7 +781,9 @@ function addEvalFuncs(b) {
             d.set('eg', d.add(d.get('eg'), d.i32(10)))
           ])
         ]),
-        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.set('att', d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk'))))),
         d.set('mg', d.add(d.get('mg'), h.ld32A(M.MOB_R_MG, d.get('mob')))),
         d.set('eg', d.add(d.get('eg'), h.ld32A(M.MOB_R_EG, d.get('mob')))),
@@ -755,7 +797,9 @@ function addEvalFuncs(b) {
       d.set('pieces', d.gget('wQueens')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notWOcc'))),
+        d.set('att', d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('wControl', d.i64_or(d.get('wControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notWOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notBPawnAtk'))))),
         d.set('mg', d.add(d.get('mg'), h.ld32A(M.MOB_Q_MG, d.get('mob')))),
         d.set('eg', d.add(d.get('eg'), h.ld32A(M.MOB_Q_EG, d.get('mob')))),
@@ -796,7 +840,10 @@ function addEvalFuncs(b) {
             d.set('eg', d.sub(d.get('eg'), d.i32(14)))
           ])
         ]),
-        d.set('att', d.i64_and(h.ld64A(M.KNIGHT_ATK, d.get('sq')), d.get('notBOcc'))),
+        d.set('att', h.ld64A(M.KNIGHT_ATK, d.get('sq'))),
+        d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
+        d.set('bMinorControl', d.i64_or(d.get('bMinorControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk'))))),
         d.set('mg', d.sub(d.get('mg'), h.ld32A(M.MOB_N_MG, d.get('mob')))),
         d.set('eg', d.sub(d.get('eg'), h.ld32A(M.MOB_N_EG, d.get('mob')))),
@@ -810,7 +857,10 @@ function addEvalFuncs(b) {
       d.set('pieces', d.gget('bBishops')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('bishopAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.set('att', d.call('bishopAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
+        d.set('bMinorControl', d.i64_or(d.get('bMinorControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.if_(d.i64_eqz(d.i64_and(d.get('att'), d.i64_sub(d.get('att'), d.i64(1n)))), [
           d.set('mg', d.add(d.get('mg'), d.i32(22))),
           d.set('eg', d.add(d.get('eg'), d.i32(16)))
@@ -875,7 +925,9 @@ function addEvalFuncs(b) {
             d.set('eg', d.sub(d.get('eg'), d.i32(10)))
           ])
         ]),
-        d.set('att', d.i64_and(d.call('rookAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.set('att', d.call('rookAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk'))))),
         d.set('mg', d.sub(d.get('mg'), h.ld32A(M.MOB_R_MG, d.get('mob')))),
         d.set('eg', d.sub(d.get('eg'), h.ld32A(M.MOB_R_EG, d.get('mob')))),
@@ -889,7 +941,9 @@ function addEvalFuncs(b) {
       d.set('pieces', d.gget('bQueens')),
       d.while_(d.eqz(d.i64_eqz(d.get('pieces'))),
         h.popLsb('pieces', 'sq'),
-        d.set('att', d.i64_and(d.call('queenAttacks', d.get('sq'), d.get('allOcc')), d.get('notBOcc'))),
+        d.set('att', d.call('queenAttacks', d.get('sq'), d.get('allOcc'))),
+        d.set('bControl', d.i64_or(d.get('bControl'), d.get('att'))),
+        d.set('att', d.i64_and(d.get('att'), d.get('notBOcc'))),
         d.set('mob', d.min32(d.i32(31), d.popcnt64(d.i64_and(d.get('att'), d.get('notWPawnAtk'))))),
         d.set('mg', d.sub(d.get('mg'), h.ld32A(M.MOB_Q_MG, d.get('mob')))),
         d.set('eg', d.sub(d.get('eg'), h.ld32A(M.MOB_Q_EG, d.get('mob')))),
@@ -910,6 +964,25 @@ function addEvalFuncs(b) {
       d.set('bAtkCnt', h.ld32A(M.out, d.i32(26))),
       d.set('bAtkWt', h.ld32A(M.out, d.i32(27)))
     ]),
+
+    // Count each loose target once. A defended rook or queen can still lose
+    // an exchange to a minor, but do not double-count an undefended target.
+    ...['w', 'b'].map(us => {
+      const them = us === 'w' ? 'b' : 'w';
+      const apply = us === 'w' ? d.add : d.sub;
+      const defenders = d.get(them + 'Control');
+      const loose = d.i64_and(d.get(us + 'Control'), d.not64(defenders));
+      const heavy = d.i64_or(d.gget(them + 'Rooks'), d.gget(them + 'Queens'));
+      const exchange = d.i64_and(d.get(us + 'MinorControl'), d.i64_and(heavy, defenders));
+      return d.seq(
+        d.set('tDiff', d.add(
+          d.mul(d.i32(32), d.popcnt64(d.i64_and(loose, d.gget(them + 'NonPawn')))),
+          d.mul(d.i32(18), d.popcnt64(exchange)))),
+        d.set('hits', d.popcnt64(d.i64_and(loose, d.gget(them + 'Pawns')))),
+        d.set('mg', apply(d.get('mg'), d.add(d.get('tDiff'), d.mul(d.i32(10), d.get('hits'))))),
+        d.set('eg', apply(d.get('eg'), d.add(d.get('tDiff'), d.mul(d.i32(16), d.get('hits')))))
+      );
+    }),
 
     // Direct pawn threats against enemy non-pawn pieces
     d.set('tDiff', d.sub(
@@ -1233,6 +1306,9 @@ function addEvalFuncs(b) {
 
     d.set('wmc', d.min32(d.i32(16), d.popcnt64(d.gget('wNonPawn')))),
     d.set('bmc', d.min32(d.i32(16), d.popcnt64(d.gget('bNonPawn')))),
+
+    d.if_(d.and(d.eqz(d.get('phase')), d.eq(d.add(d.get('wpc'), d.get('bpc')), d.i32(1))),
+      [d.ret(d.call('probeKPK'))]),
 
     // Mopup branch
     d.if_(d.or(
