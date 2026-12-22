@@ -1,0 +1,40 @@
+name: Learn quiet moves
+on:
+  push:
+    branches: [v67-compass-fit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51038547643
+          merge-multiple: true
+          path: data0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51049508582
+          merge-multiple: true
+          path: data1
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51053019534
+          merge-multiple: true
+          path: data2
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51057049411
+          merge-multiple: true
+          path: holdout
+      - run: node benchmarks/fit-compass.cjs data*/*.jsonl holdout/*.jsonl
