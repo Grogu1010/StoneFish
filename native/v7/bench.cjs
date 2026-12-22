@@ -68,13 +68,15 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.challengerWins||0,!!info.repetitionRisk]);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
     assert.equal(moves.length,result.metrics.v7.moves+result.metrics.v67.moves);
     const played=moves.filter((_,index)=>index%2===(side==='white'?0:1));
-    const row={k,side,fen,nodes,depth,...result,first:played[0][3],peak:Math.max(...played.map(m=>m[3])),
+    const row={k,side,fen,nodes,depth,...result,
+      challengerWins:played.reduce((s,m)=>s+m[6],0),repeatMoves:played.filter(m=>m[7]).length,
+      escapes:played.filter(m=>m[5]==='cycle-exit').length,first:played[0][3],peak:Math.max(...played.map(m=>m[3])),
       last:played.at(-1)[3],capped:played.filter(m=>m[5]==='node-limit').length};
     console.log('Game',JSON.stringify(row));
     fs.appendFileSync(file,JSON.stringify({...row,moves})+'\n');
@@ -110,6 +112,24 @@ function report(){
   }
   summary.timeRatio=summary.v7.ms/summary.v67.ms;
   summary.workRatio=summary.v7.nodes/summary.v67.nodes;
+  summary.challengerWins=sum(rows,r=>r.challengerWins);
+  summary.repeatMoves=sum(rows,r=>r.repeatMoves);
+  summary.escapes=sum(rows,r=>r.escapes);
+  if(process.env.BASELINE_DIR){
+    const old=shards.flatMap(i=>fs.readFileSync(process.env.BASELINE_DIR+'/games-'+i+'.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s)));
+    assert.equal(old.length,100);
+    const changes=rows.map(row=>{
+      const before=old.find(g=>g.openingIndex===row.openingIndex&&g.side===row.side);
+      assert.equal(before.fen,row.fen);
+      return {id:row.openingIndex,points:points(row)-points(before),wins:Number(points(row)===1)-Number(points(before)===1)};
+    });
+    const paired=key=>{
+      const differences=openings().map(id=>sum(changes.filter(c=>c.id===id),c=>c[key]));
+      const delta=sum(differences,x=>x);
+      return {delta,margin95:2.01*50*Math.sqrt(sum(differences,x=>(x-delta/50)**2)/(50*49))};
+    };
+    summary.paired={wins:paired('wins'),score:paired('points'),improved:changes.filter(c=>c.points>0).length,worse:changes.filter(c=>c.points<0).length};
+  }
   console.log('RESULT',JSON.stringify(summary));
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Stonefish v7 vs v6.7\n\n    '+JSON.stringify(summary,null,2).replaceAll('\n','\n    ')+'\n');
 }
