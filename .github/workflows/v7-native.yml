@@ -2,6 +2,7 @@ name: Stonefish v7 native
 on:
   push:
     branches: [v7-native, v7-forcing-lines]
+    paths: ['scripts/**', 'native/v7/**', 'models/v6_7.js']
   workflow_dispatch:
     inputs:
       start:
