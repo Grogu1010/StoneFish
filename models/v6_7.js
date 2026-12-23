@@ -696,7 +696,6 @@
       const requestedNodes = deterministic ? (confidence ? 4194304 : 12000000) : options.nodes;
       let stopReason = 'depth';
       let stableIterations = 0;
-      let verificationDepth = 0;
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
         throw new RangeError('nodes must be an integer from 256 to 12000000');
       }
@@ -952,7 +951,6 @@
         const curNodes = W.getNodeCount();
         if (fixedWork && curNodes >= hardNodeLimit) { stopReason = 'node-limit'; break; }
 
-        const verifying = confidence && depth === verificationDepth;
         const danger = (natural || confidence) && enemyQueen && prevScore > -400 && prevScore < 100;
         const verifyLead = (natural || confidence) && (
           (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
@@ -960,7 +958,7 @@
           || (!confidence && rivalFailCount > 0)
           || (danger && exposed && lastFullDepth < 14)
         );
-        const uncertain = verifying || verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
+        const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
           || completedRootRun < 2 || secondBestGap < (armx?.trading ? 28 : 40);
         let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10
@@ -1167,7 +1165,6 @@
 
         if (aborted) {
           stopReason = 'node-limit';
-          if (verifying) replyAborts++;
           const candidate = memI32[outBase];
           const score = memI32[outBase + 1];
           const leaderScore = memI32[outBase + 3];
@@ -1223,21 +1220,6 @@
         if (confidence) {
           // Count only consecutive completed iterations with a stable principal
           // move and score. A narrow gap calls for a deeper verification.
-          if (verifying) {
-            // A complete principal-variation search gives the best move AND
-            // its score. Retain both even if verification changes the leader.
-            verificationDepth = 0;
-            if (!pvFlipped && Math.abs(iterDrop) <= (material.endgame ? 20 : 28)) {
-              allRivalConfirmed++;
-              convergenceExit = true;
-              stopReason = 'verified';
-              break;
-            }
-            if (pvFlipped) rivalFailCount++;
-            else replyFailures++;
-            stableIterations = 0;
-            continue;
-          }
           const stable = bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 18;
           stableIterations = stable ? stableIterations + 1 : 0;
           // Follow v6.7's convergence thresholds without a minimum duration.
@@ -1250,13 +1232,38 @@
           const minDepth = clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11;
           if (!reducedRoot && !verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
               && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
-            // Go directly to the verification horizon. Let native PVS
-            // order the alternatives and re-search a successful challenger.
-            // An aborted pass falls back to the last complete iteration.
+            // Search the leader in an aspiration window. A fail-low or
+            // fail-high requires another complete iteration, not a guess.
+            const margin = material.endgame ? 20 : 28;
+            const floor = prevScore - margin, ceiling = prevScore + margin;
+            const limit = Math.min(hardNodeLimit, W.getNodeCount() + 1048576);
+            if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
             replyChecks++;
-            allRivalAttempts++;
-            verificationDepth = depth + 2;
-            depth++;
+            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
+            if (score <= -INF || W.getNodeCount() >= limit) {
+              replyAborts++;
+            } else if (score <= floor || score >= ceiling) {
+              replyFailures++;
+            } else {
+              // Use a null window at the SAME depth for every alternative.
+              // Accept a near tie. Never promote an unverified probe move.
+              allRivalAttempts++;
+              const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
+              let confirmed = 0;
+              for (let i = 1; i < rootLen; i++) {
+                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
+                if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
+                if (rival > threshold) { rivalFailCount++; break; }
+                confirmed++;
+              }
+              if (confirmed === rootLen - 1) {
+                allRivalConfirmed++;
+                convergenceExit = true;
+                stopReason = 'verified';
+                break;
+              }
+            }
+            stableIterations = 0;
           }
         }
       }
