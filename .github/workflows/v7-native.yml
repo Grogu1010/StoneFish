@@ -1,7 +1,7 @@
 name: Stonefish v7 native
 on:
   push:
-    branches: [v7-native]
+    branches: [v7-native, v7-position]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,8 +25,10 @@ jobs:
           name: v7-${{ matrix.shard }}
           path: |
             games-*.jsonl
-            speed-*.json
   report:
+    permissions:
+      actions: read
+      contents: read
     needs: match
     runs-on: ubuntu-24.04
     steps:
@@ -37,4 +39,14 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: github.ref_name == 'v7-position'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51194563462
+          pattern: v7-*
+          path: previous
+          merge-multiple: true
       - run: node native/v7/bench.cjs report
+        env:
+          BASELINE_DIR: ${{ github.ref_name == 'v7-position' && 'previous' || '' }}

@@ -27,11 +27,17 @@ Normal play incorporates the opponent-history features of ARMX 1.5 and the recen
 
 There is a single native or browser search instance. No external ARMX script, opponent engine, second move selector, randomness or separate clock is used. Explicit search limits remain available for isolated kernel tests. A stable leader must pass a deeper search and every alternative is challenged at that same depth. An incomplete check is never treated as confirmation.
 
+## Positional tables and search
+
+The positioning experiment uses 656 integer adjustments to the v7 instance's private tables. They cover mirrored piece placement, mobility outside enemy pawn attacks and passed-pawn ranks for both phases. The frozen Pulse network stays in place. The offline training program fits the remaining error against the earlier Pulse labels. Its held-out result is a proxy based on the stored classical score and an additive phase blend. Full matches measure playing strength. See the [fit log](https://github.com/Grogu1010/StoneFish/actions/runs/51205078760).
+
+For a stable move, v7 jumps to a full root search two plies deeper. A completed search can replace the leader and update the score directly. If interrupted at the node limit it uses the last completed result.
+
 ## Measurement
 
-The GitHub Actions workflow builds on each of 16 runners. Each runner compares move, promotion, score, completed depth and node count on 16 positions with a 300,000-node request. The first four warm up both engines. The remaining 12 alternate order, with resets outside timing. Throughput gain is total v6.7 wall time divided by total v7 wall time for matched work. All runners repeat the same positions.
+The native workflow compares the compiled engine with the browser kernel at fixed node limits before each shard starts.
 
-The match uses the existing test worker with 50 distinct seeded openings, both colours, normal play and no ply cap. Artifacts contain fixed-work measurements and game records. Each move records coordinate notation, nodes, depth, score and elapsed milliseconds. Scores count draws as half a point. The approximate 95% interval uses the 50 opening-pair totals as observations. The previous timed matches below predate this baseline.
+The match uses the existing test worker with 50 distinct seeded openings, both colours, normal play and no ply cap. Artifacts contain game records. Each move records coordinate notation, nodes, depth, score and elapsed milliseconds. Scores count draws as half a point. The approximate 95% interval uses the 50 opening-pair totals as observations. The previous timed matches below predate this baseline.
 
 The [initial match](https://github.com/Grogu1010/StoneFish/actions/runs/51087792813) with 3x budgets measured 2.25x actual time, 2.21x nodes per move and 1.038x fixed-work throughput. It scored 52 wins, 17 draws and 31 losses. The calibrated run repeats those openings, so these are related tests.
 

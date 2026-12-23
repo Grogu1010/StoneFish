@@ -467,6 +467,73 @@
       }
     }
 
+    if (confidenceMode) {
+      // Learned after Pulse, using the frozen network. Fit run 51205078760.
+      // Patch only this v7 instance AFTER the shared v6.7 snapshot is saved.
+      const fit = [
+        0,0,0,0,-2,-5,-1,-2,1,-4,-3,-9,-3,-5,-6,-8,
+        -1,-3,-2,-5,4,-3,-3,3,2,-3,0,-3,0,0,0,0,
+        6,16,8,13,6,4,5,6,6,4,2,7,4,5,8,4,
+        5,3,3,4,0,1,3,4,0,4,9,-1,3,-4,-4,1,
+        5,9,14,8,5,6,9,4,4,5,8,8,2,1,6,6,
+        5,2,4,5,6,3,5,4,-2,3,5,0,3,-1,-1,-1,
+        2,2,3,2,-3,2,2,3,-2,5,2,1,0,1,2,2,
+        1,3,3,5,1,1,4,2,0,-2,-1,1,2,0,-1,0,
+        -2,1,0,1,1,2,2,-2,2,-2,0,1,0,-2,-2,-2,
+        0,-2,3,0,0,1,-1,2,-4,-3,0,-1,-2,-3,-3,-3,
+        -2,-3,1,0,0,0,7,1,-2,4,3,-1,-1,-2,1,-3,
+        0,0,1,-3,0,2,-1,-2,1,1,0,-1,-1,0,1,-2,
+        -3,7,12,13,13,13,12,12,7,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        16,16,7,7,7,7,8,6,9,4,3,-4,-5,-4,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        -2,-2,0,2,0,2,2,2,1,3,5,3,4,7,11,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        -2,2,-1,-1,-1,-1,-1,0,0,-1,-1,0,1,-1,0,1,
+        3,2,4,6,2,0,-3,-6,-2,-7,-1,-2,0,0,0,0,
+        0,-2,-12,-9,-5,-9,-4,0,0,0,0,0,-2,0,-2,-2,
+        -2,0,-2,-1,-1,-1,-2,-1,-3,-2,-2,-1,-4,-3,0,0,
+        -12,-4,0,0,0,0,0,0,4,-6,-4,-4,0,-2,-4,-7,
+        -2,-6,-2,-2,-4,-5,-4,-5,-2,-6,-4,-3,0,-4,-1,-5,
+        -3,-4,-7,-4,-5,-6,-5,-11,-5,-4,-7,-10,-6,-6,-5,-3,
+        -6,-8,-4,-5,-7,-3,-3,-1,-3,-3,-1,-1,-5,-1,-1,0,
+        -4,-3,-6,-2,-5,-6,-3,-3,-5,-4,-7,-4,-4,-3,-5,-3,
+        -6,-7,-6,-5,-5,-6,-5,-3,-6,-8,-6,-4,-4,-6,-9,-4,
+        -5,-6,-7,-6,-2,-2,-2,-2,-7,-5,-5,-3,-7,-5,-10,-7,
+        -5,-6,-1,-6,-3,-6,-5,-4,-4,-3,-2,-2,-8,-6,-3,-6,
+        -6,-3,-6,-5,-10,-8,-8,-11,2,3,1,1,0,0,-3,0,
+        4,-1,0,0,3,1,1,-1,3,0,1,-4,2,2,-2,-3,
+        3,4,-1,-4,-1,-1,-2,-5,-14,-13,-11,-9,-9,-6,-8,-7,
+        -9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,-1,-1,-10,-4,-3,-3,-6,-8,
+        -11,-11,-14,-12,-11,-12,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,-14,-7,-7,-8,-4,-4,-6,-6,
+        -6,-6,-8,-9,-9,-14,-16,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,3,0,-7,-6,-7,-2,-2,-3,
+        -4,-3,-5,-3,-4,3,0,-3,-4,-9,-6,-11,-12,-16,-15,-16,
+        -7,-16,-3,-4,0,0,0,0,0,3,3,4,-2,-4,-11,0
+      ];
+      for (let phaseIndex = 0; phaseIndex < 2; phaseIndex++) {
+        const start = 328 * phaseIndex;
+        const pst = (phaseIndex ? M_EG_PST : M_MG_PST) >>> 2;
+        for (let t = 1; t <= 6; t++) for (let sq = 0; sq < 64; sq++) {
+          const cell = (t-1)*32 + (sq >> 3)*4 + Math.min(sq&7, 7-(sq&7));
+          memI32[pst + t*64 + sq] += fit[start + cell];
+        }
+        for (let t = 0; t < 4; t++) {
+          const mob = MOB_TABLES[2*t + phaseIndex][0] >>> 2;
+          for (let n = 0; n < 32; n++) memI32[mob+n] += fit[start+192+t*32+n];
+        }
+        const passed = (phaseIndex ? M_PASSED_EG : M_PASSED_MG) >>> 2;
+        for (let rank = 1; rank <= 6; rank++) memI32[passed+rank] += fit[start+320+rank];
+      }
+      // Keep incremental packed values identical to the full evaluation tables.
+      for (let i = 64; i < 448; i++) {
+        memI32[(0xF800 >>> 2)+i] = (memI32[(M_MG_PST >>> 2)+i]&65535)
+          | (memI32[(M_EG_PST >>> 2)+i] << 16);
+      }
+    }
+
     const rootHistoryHashes = new Map();
     const rootHistBase = M_ROOT_HIST_HASH >>> 2;
     const paramsBase = M_PARAMS >>> 2;
@@ -629,6 +696,7 @@
       const requestedNodes = deterministic ? (confidence ? 4194304 : 12000000) : options.nodes;
       let stopReason = 'depth';
       let stableIterations = 0;
+      let verificationDepth = 0;
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
         throw new RangeError('nodes must be an integer from 256 to 12000000');
       }
@@ -884,6 +952,7 @@
         const curNodes = W.getNodeCount();
         if (fixedWork && curNodes >= hardNodeLimit) { stopReason = 'node-limit'; break; }
 
+        const verifying = confidence && depth === verificationDepth;
         const danger = (natural || confidence) && enemyQueen && prevScore > -400 && prevScore < 100;
         const verifyLead = (natural || confidence) && (
           (race && Math.abs(prevScore) < 250 && lastFullDepth < 16)
@@ -891,7 +960,7 @@
           || (!confidence && rivalFailCount > 0)
           || (danger && exposed && lastFullDepth < 14)
         );
-        const uncertain = verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
+        const uncertain = verifying || verifyLead || !adaptive || sharp || lastFullDepth < 9 || bestMove !== prevBestMove
           || Math.abs(prevScore - prevPrevScore) > 24 || prevScore < -25
           || completedRootRun < 2 || secondBestGap < (armx?.trading ? 28 : 40);
         let reducedRoot = !uncertain && rootGuard && lastFullDepth >= 10
@@ -1098,6 +1167,7 @@
 
         if (aborted) {
           stopReason = 'node-limit';
+          if (verifying) replyAborts++;
           const candidate = memI32[outBase];
           const score = memI32[outBase + 1];
           const leaderScore = memI32[outBase + 3];
@@ -1153,6 +1223,21 @@
         if (confidence) {
           // Count only consecutive completed iterations with a stable principal
           // move and score. A narrow gap calls for a deeper verification.
+          if (verifying) {
+            // A complete principal-variation search gives the best move AND
+            // its score. Retain both even if verification changes the leader.
+            verificationDepth = 0;
+            if (!pvFlipped && Math.abs(iterDrop) <= (material.endgame ? 20 : 28)) {
+              allRivalConfirmed++;
+              convergenceExit = true;
+              stopReason = 'verified';
+              break;
+            }
+            if (pvFlipped) rivalFailCount++;
+            else replyFailures++;
+            stableIterations = 0;
+            continue;
+          }
           const stable = bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 18;
           stableIterations = stable ? stableIterations + 1 : 0;
           // Follow v6.7's convergence thresholds without a minimum duration.
@@ -1165,38 +1250,13 @@
           const minDepth = clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11;
           if (!reducedRoot && !verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
               && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
-            // Search the leader in an aspiration window. A fail-low or
-            // fail-high requires another complete iteration, not a guess.
-            const margin = material.endgame ? 20 : 28;
-            const floor = prevScore - margin, ceiling = prevScore + margin;
-            const limit = Math.min(hardNodeLimit, W.getNodeCount() + 1048576);
-            if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
+            // Go directly to the verification horizon. Let native PVS
+            // order the alternatives and re-search a successful challenger.
+            // An aborted pass falls back to the last complete iteration.
             replyChecks++;
-            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
-            if (score <= -INF || W.getNodeCount() >= limit) {
-              replyAborts++;
-            } else if (score <= floor || score >= ceiling) {
-              replyFailures++;
-            } else {
-              // Use a null window at the SAME depth for every alternative.
-              // Accept a near tie. Never promote an unverified probe move.
-              allRivalAttempts++;
-              const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
-              let confirmed = 0;
-              for (let i = 1; i < rootLen; i++) {
-                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
-                if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
-                if (rival > threshold) { rivalFailCount++; break; }
-                confirmed++;
-              }
-              if (confirmed === rootLen - 1) {
-                allRivalConfirmed++;
-                convergenceExit = true;
-                stopReason = 'verified';
-                break;
-              }
-            }
-            stableIterations = 0;
+            allRivalAttempts++;
+            verificationDepth = depth + 2;
+            depth++;
           }
         }
       }
