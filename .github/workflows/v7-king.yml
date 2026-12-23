@@ -1,77 +1,25 @@
-name: v7 king network vs v6.7 on fresh openings
+name: Save tested king evaluator on its experimental branch
 on:
   push:
     branches: [v7-king-net]
-  workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
   actions: read
 jobs:
-  match:
-    strategy:
-      fail-fast: false
-      max-parallel: 16
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+  save:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51218017609
-          name: king-net
-      - run: node native/v7/build.cjs --king
-      - run: node --test native/v7/king-test.cjs
-      - run: node native/v7/king-match.cjs verify ${{ matrix.shard }}
-      - run: node native/v7/king-match.cjs match ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: v7-${{ matrix.shard }}
-          path: |
-            games-*.jsonl
-  report:
-    permissions:
-      actions: read
-      contents: read
-    needs: match
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: v7-*
-          merge-multiple: true
-      - run: node native/v7/king-match.cjs report
-  browser:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51218017609
-          name: king-net
-      - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
-      - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser --king
-      - run: node native/v7/build.cjs --king
-      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
-      - run: |
-          python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          CHROME=$(which google-chrome) node native/v7/browser-test.cjs
-      - run: node --test tests/worker-assets.test.js tests/pulse.test.cjs tests/v6_7.test.cjs tests/kpk_v67.test.cjs
-      - uses: actions/upload-artifact@v4
-        with:
+          run-id: 51221515309
           name: king-browser
-          path: |
-            models/dev/v7-kernel.js
-            king-net.bin
-            native/v7/engine.wasm
+          path: tested
+      - run: |
+          test "$(wc -c < tested/king-net.bin)" = 199936
+          cp tested/king-net.bin native/v7/king-net.bin
+          cp tested/models/dev/v7-kernel.js models/dev/v7-kernel.js
+          git add -f native/v7/king-net.bin models/dev/v7-kernel.js
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pin the tested king weights and corresponding C++ WebAssembly build"
+          git push origin HEAD:refs/heads/v7-king-net
