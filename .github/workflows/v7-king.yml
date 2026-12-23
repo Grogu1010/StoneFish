@@ -1,4 +1,4 @@
-name: v7 king network vs v6.7
+name: v7 king network vs v6.7 on fresh openings
 on:
   push:
     branches: [v7-king-net]
@@ -46,17 +46,7 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
-      - uses: actions/download-artifact@v4
-        if: github.ref_name == 'v7-king-net'
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51194563462
-          pattern: v7-*
-          path: previous
-          merge-multiple: true
       - run: node native/v7/king-match.cjs report
-        env:
-          BASELINE_DIR: ${{ github.ref_name == 'v7-king-net' && 'previous' || '' }}
   browser:
     runs-on: ubuntu-24.04
     steps:
@@ -78,3 +68,10 @@ jobs:
           trap 'kill "$server"' EXIT
           CHROME=$(which google-chrome) node native/v7/browser-test.cjs
       - run: node --test tests/worker-assets.test.js tests/pulse.test.cjs tests/v6_7.test.cjs tests/kpk_v67.test.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: king-browser
+          path: |
+            models/dev/v7-kernel.js
+            king-net.bin
+            native/v7/engine.wasm

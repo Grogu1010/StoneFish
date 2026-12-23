@@ -27,7 +27,7 @@ if(process.argv[2]==='verify')verify();
 
 function openings(){
   const seen=new Set(),ids=[];
-  for(let id=701;id<950&&ids.length<50;id++){
+  for(let id=1201;id<1450&&ids.length<50;id++){
     const g=position(id),key=g.fen().split(' ').slice(0,4).join(' ');
     if(!seen.has(key)&&!g.game_over()){seen.add(key);ids.push(id);}
   }
