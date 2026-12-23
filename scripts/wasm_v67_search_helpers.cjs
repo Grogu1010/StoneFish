@@ -164,7 +164,7 @@ function pickHighestScoreVector() {
   );
 }
 
-function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = false, forcing = false) {
+function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = false) {
   const policy = compass ? require('./compass.cjs') : null;
   if (policy) policy.build(b);
   if (forge) b.addFunc('learnQuietSwing', [['move',T_I32],['parent',T_I32],['child',T_I32]],T_VOID,
@@ -826,7 +826,7 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = f
 
   // 13. qsearch(alpha, beta, ply, qDepth) -> i32
   b.addFunc('qsearch', [['alpha', T_I32], ['beta', T_I32], ['ply', T_I32], ['qDepth', T_I32]], T_I32, [
-    ['myKing', T_I32], ['inCheck', T_I32], ['isPV', T_I32], ['isTtPv', T_I32], ['origAlpha', T_I32], ['qTTDepth', T_I32], ...(forcing ? [['quietChecks', T_I32]] : []),
+    ['myKing', T_I32], ['inCheck', T_I32], ['isPV', T_I32], ['isTtPv', T_I32], ['origAlpha', T_I32], ['qTTDepth', T_I32],
     ['ttBucket', T_I32], ['ttPtr', T_I32], ['ttPtr2', T_I32], ['ttTag', T_I32],
     ['ttHit', T_I32], ['w2', T_I32], ['fl2', T_I32],
     ['ttWord2', T_I32], ['ttStaticEval', T_I32], ['ttBestQ', T_I32], ['ttVal', T_I32], ['flag', T_I32], ['bound', T_I32],
@@ -953,17 +953,7 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = f
       d.if_(d.le(d.get('qDepth'), d.i32(0)), [d.ret(d.get('standPat'))])
     ]),
 
-    // Include quiet checking moves on the first quiescence ply only.
-    // All evasions remain mandatory. Avoid generating quiets on distant fail-lows.
-    ...(forcing ? [
-      d.set('quietChecks', d.and(d.eq(d.get('qDepth'), d.i32(7)),
-        d.and(d.eqz(d.get('inCheck')), d.and(d.eqz(d.get('usedLazy')),
-          d.or(d.get('isPV'), d.ge(d.get('standPat'), d.sub(d.get('alpha'), d.i32(100)))))))),
-      d.set('count', d.call('generatePseudoMoves', d.get('ply'),
-        d.eqz(d.or(d.get('inCheck'), d.get('quietChecks')))))
-    ] : [
     d.set('count', d.call('generatePseudoMoves', d.get('ply'), d.eqz(d.get('inCheck')))),
-    ]),
     ...filterEvasionList('count', 'inCheck', d.get('ply')),
     d.set('base', h.addr4(M.moveBuf, d.shl(d.get('ply'), d.i32(8)))),
     d.set('filtered', d.get('count')),
@@ -975,9 +965,7 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = f
       d.for_('mPtr', d.get('base'), d.ltu(d.get('mPtr'), d.get('mEnd')), d.add(d.get('mPtr'), d.i32(4)),
         d.set('m', d.ld32(d.get('mPtr'), 0)),
         d.set('promo', d.and(d.shru(d.get('m'), d.i32(18)), d.i32(7))),
-        d.if_(forcing ? d.ifVal(d.and(d.get('quietChecks'), d.eqz(d.and(d.shru(d.get('m'), d.i32(15)), d.i32(63)))),
-          T_I32, d.call('quietGivesCheckBeforeMake', d.get('m')), d.or(d.ne(d.get('promo'), d.i32(0)),
-          d.ge(d.add(d.get('deltaBase'), h.ld32A(M.MG_VAL, d.and(d.shru(d.get('m'), d.i32(15)), d.i32(7)))), d.get('alpha')))) : d.or(d.ne(d.get('promo'), d.i32(0)),
+        d.if_(d.or(d.ne(d.get('promo'), d.i32(0)),
           d.ge(d.add(d.get('deltaBase'), h.ld32A(M.MG_VAL, d.and(d.shru(d.get('m'), d.i32(15)), d.i32(7)))), d.get('alpha'))), [
           d.st32(d.get('wPtr'), d.get('m'), 0),
           d.set('wPtr', d.add(d.get('wPtr'), d.i32(4)))

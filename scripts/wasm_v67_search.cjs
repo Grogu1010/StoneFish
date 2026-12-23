@@ -22,7 +22,7 @@ const {
 } = require('./wasm_v67_search_helpers.cjs');
 
 function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false, forcing = false) {
-  addSearchHelperFuncs(b, vectorPicker, forge, compass, forcing);
+  addSearchHelperFuncs(b, vectorPicker, forge, compass);
   // Compare TT depths in the same units used at storage. A singular
   // exclusion search at the same ply already received its depth budget.
   const checkDepth = () => [
