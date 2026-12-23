@@ -47,14 +47,4 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
-      - uses: actions/download-artifact@v4
-        if: env.OPENING_START == '701'
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51218181387
-          pattern: v7-*
-          path: previous
-          merge-multiple: true
       - run: node native/v7/bench.cjs report
-        env:
-          BASELINE_DIR: ${{ env.OPENING_START == '701' && 'previous' || '' }}
