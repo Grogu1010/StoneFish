@@ -14,6 +14,7 @@ function position(id){
   return g;
 }
 function verify(){
+  if(process.argv[3]!==undefined) ctx.StonefishV7Kernel=fs.readFileSync('native/v7/king.wasm').toString('base64');
   const web=ctx.createStonefishV7Engine();
   for(let id=800;id<808;id++){
     const g=position(id),opts={nodes:65536};
@@ -111,6 +112,10 @@ function report(){
       return {delta,margin95:2.01*50*Math.sqrt(sum(differences,x=>(x-delta/50)**2)/(50*49))};
     };
     summary.paired={wins:paired('wins'),score:paired('points'),improved:changes.filter(c=>c.points>0).length,worse:changes.filter(c=>c.points<0).length};
+  }
+  for(const side of ['white','black']){
+    const games=rows.filter(r=>r.side===side);
+    summary[side]={wins:games.filter(r=>points(r)===1).length,draws:games.filter(r=>points(r)===0.5).length,losses:games.filter(r=>points(r)===0).length};
   }
   console.log('RESULT',JSON.stringify(summary));
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Stonefish v7 vs v6.7\n\n    '+JSON.stringify(summary,null,2).replaceAll('\n','\n    ')+'\n');

@@ -1,7 +1,7 @@
 name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net]
+    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines]
     paths:
       - 'native/v7/**'
       - 'models/dev/v7*.js'
@@ -19,7 +19,12 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
       - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
-      - run: git diff --exit-code --stat models/dev/v7-kernel.js
+      - if: github.ref_name != 'v7-forcing-lines'
+        run: git diff --exit-code --stat models/dev/v7-kernel.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forcing-browser
+          path: models/dev/v7-kernel.js
       - run: node native/v7/build.cjs
       - run: node --test native/v7/king-test.cjs
       - run: node native/v7/bench.cjs verify

@@ -21,7 +21,7 @@ function buildV67WasmBytes({ kingNet = null, vanguard = true, forge = false, com
   } else if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
   addMovegenFuncs(b, pulse, kingNet ? 512 : 256);
   addEvalFuncs(b, vanguard, pulse);
-  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse);
+  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse, !!kingNet);
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v67-'));

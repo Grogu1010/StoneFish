@@ -21,8 +21,15 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false) {
-  addSearchHelperFuncs(b, vectorPicker, forge, compass);
+function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false, forcing = false) {
+  addSearchHelperFuncs(b, vectorPicker, forge, compass, forcing);
+  // Compare TT depths in the same units used at storage. A singular
+  // exclusion search at the same ply already received its depth budget.
+  const checkDepth = () => [
+    d.set('inCheck', checkAtPly()),
+    d.if_(d.and(forcing ? d.and(d.ne(d.get('inCheck'), d.i32(0)), d.eqz(d.get('excludedMove'))) : d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))),
+      [d.set('depth', d.add(d.get('depth'), d.i32(1)))])
+  ];
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
   b.addFunc('alphaBeta', [
@@ -90,6 +97,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.set('ttFlag', d.i32(0)),
     d.set('oppEvidence', d.i32(0)),
 
+    ...(forcing ? checkDepth() : []),
     emitTTProbe(),
     d.if_(d.get('ttHit'), [
       d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 10)),
@@ -128,8 +136,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     ]),
 
     d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', checkAtPly()),
-    d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
+    ...(!forcing ? checkDepth() : []),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
       d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(4)))))), [
