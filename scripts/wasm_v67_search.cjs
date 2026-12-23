@@ -986,6 +986,18 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
         ])
       )
     ]),
+    // Decide once per root. Clear position-dependent scores if the
+    // evaluation context changes between successive timed searches.
+    ...(forcing ? [
+      d.set('idx', d.ifVal(d.and(d.get('forceCache'),
+        d.le(d.mul(d.gget('side'),d.sub(d.gget('incWRawMat'),d.gget('incBRawMat'))),d.i32(-140))),
+        T_I32,d.gget('side'),d.i32(0))),
+      d.if_(d.ne(d.get('idx'), d.gget('counterSide')), [
+        d.gset('counterSide',d.get('idx')),
+        d.memoryClear(M.ttTable, M.TT_SIZE * 16),
+        d.call('clearEvalCache')
+      ])
+    ] : []),
     ...(pulse ? [d.call('pulseReset')] : []),
     d.get('totalPieces')
   ), true);

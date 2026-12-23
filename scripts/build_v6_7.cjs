@@ -20,6 +20,7 @@ function buildV67WasmBytes({ kingNet = null, vanguard = true, forge = false, com
     require('../native/v7/king.cjs').install(b,kingNet);
   } else if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
   addMovegenFuncs(b, pulse, kingNet ? 512 : 256);
+  if (kingNet) b.addGlobal('counterSide', require('./wasm_dsl.cjs').T_I32, true, 0);
   addEvalFuncs(b, vanguard, pulse, !!kingNet);
   addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse, !!kingNet);
   let bytes = b.build();
