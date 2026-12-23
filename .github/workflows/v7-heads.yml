@@ -1,0 +1,26 @@
+name: Learn v7 policy and outcome probabilities
+on:
+  push:
+    branches: [v7-learning]
+    paths: ['native/v7/fit-heads.cjs', '.github/workflows/v7-heads.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51277593998
+          pattern: learn-*
+          merge-multiple: true
+      - run: node native/v7/fit-heads.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heads
+          path: heads.json
