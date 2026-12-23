@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const {M}=require('../../scripts/wasm_v67_layout.cjs');
 const {initV67TablesInWasmMemory}=require('../../scripts/build_v6_7.cjs');
-const bytes=fs.readFileSync('king-net.bin');
+const bytes=fs.readFileSync(require.resolve('./king-net.bin'));
 const weight=(r,i)=>bytes.readInt16LE(256*r+2*i);
 const Chess=vm.runInNewContext(fs.readFileSync('StonefishChess.js','utf8')+'\nChess');
 function scalar(g){

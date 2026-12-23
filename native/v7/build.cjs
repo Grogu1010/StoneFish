@@ -4,13 +4,11 @@
 const fs=require('node:fs'), assert=require('node:assert/strict');
 process.chdir(__dirname);
 const browser=process.argv.includes('--browser');
-const model=fs.readFileSync('../../models/v6_7.js','utf8');
-const kingNet=process.argv.includes('--king');
-const bytes=kingNet ? Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
-  kingNet:fs.readFileSync('../../king-net.bin')
-})) : Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
+const bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+  kingNet:fs.readFileSync('king-net.bin')
+}));
 assert(WebAssembly.validate(bytes));
-if(kingNet)fs.writeFileSync('king.wasm',bytes);
+fs.writeFileSync('king.wasm',bytes);
 let p=8;
 const byte=()=>bytes[p++];
 function leb(signed=false){

@@ -14,36 +14,21 @@ function position(id){
   return g;
 }
 function verify(){
-  const old=ctx.createStonefishV67Engine();
-  const rows=[];
-  for(let id=800;id<816;id++){
-    const g=position(id);
-    const test=which=>{
-      const native=which==='v7';
-      if(native)v7.reset();else old.stonefishV67ResetSearch();
-      const options={nodes:300000};
-      const start=performance.now();
-      const m=native?v7.move(g,options):old.getStonefishV67Move(g,options);
-      const ms=performance.now()-start;
-      const {score,depth,nodes}=native?v7.last:old.SF67_LAST_SEARCH;
-      return {ms,info:[m.from,m.to,m.promotion,score,depth,nodes]};
-    };
-    const [a,b]=id%2?[test('v7'),test('v67')]:[test('v67'),test('v7')];
-    assert.deepEqual(a.info,b.info);
-    assert(a.info[5]>0);
-    const result={id,v7:id%2?a.ms:b.ms,v67:id%2?b.ms:a.ms,info:a.info};
-    console.log(JSON.stringify(result));
-    if(id>=804)rows.push(result);
+  const web=ctx.createStonefishV7Engine();
+  for(let id=800;id<808;id++){
+    const g=position(id),opts={nodes:65536};
+    const a=v7.move(g,opts),b=web.getStonefishV7Move(g,opts);
+    const signature=(m,s)=>[m.from,m.to,m.promotion,s.score,s.depth,s.nodes];
+    assert.deepEqual(signature(a,v7.last),signature(b,web.SF7_LAST_SEARCH));
   }
-  const total=k=>rows.reduce((s,r)=>s+r[k],0);
-  fs.writeFileSync('speed-'+process.argv[3]+'.json',JSON.stringify(rows));
-  console.log('Fixed work',JSON.stringify({speed:total('v67')/total('v7'),ms7:total('v7'),ms67:total('v67')}));
 }
 if(process.argv[2]==='verify')verify();
 
 function openings(){
   const seen=new Set(),ids=[];
-  for(let id=701;id<950&&ids.length<50;id++){
+  const start=Number(process.env.OPENING_START||701);
+  assert(Number.isSafeInteger(start)&&start>0&&start<1000000);
+  for(let id=start;id<start+250&&ids.length<50;id++){
     const g=position(id),key=g.fen().split(' ').slice(0,4).join(' ');
     if(!seen.has(key)&&!g.game_over()){seen.add(key);ids.push(id);}
   }
@@ -68,12 +53,16 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms)]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.rivalFailCount||0,info.replyChecks||0]);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
     assert.equal(moves.length,result.metrics.v7.moves+result.metrics.v67.moves);
-    const row={k,side,fen,nodes,depth,...result};
+    const played=moves.filter((_,index)=>index%2===(side==='white'?0:1));
+    const row={k,side,fen,nodes,depth,...result,
+      changedLeaders:played.reduce((s,m)=>s+m[6],0),checks:played.reduce((s,m)=>s+m[7],0),
+      escapes:played.filter(m=>m[5]==='cycle-exit').length,first:played[0][3],peak:Math.max(...played.map(m=>m[3])),
+      last:played.at(-1)[3],capped:played.filter(m=>m[5]==='node-limit').length};
     console.log('Game',JSON.stringify(row));
     fs.appendFileSync(file,JSON.stringify({...row,moves})+'\n');
   }
@@ -81,10 +70,7 @@ async function match(shard){
 function report(){
   const shards=Array.from({length:16},(_,i)=>i);
   const rows=shards.flatMap(i=>fs.readFileSync('games-'+i+'.jsonl','utf8').trim().split('\n').map(x=>JSON.parse(x)));
-  const timings=shards.map(i=>JSON.parse(fs.readFileSync('speed-'+i+'.json','utf8')));
   const sum=(xs,f)=>xs.reduce((s,x)=>s+f(x),0);
-  const speed=xs=>sum(xs,x=>x.v67)/sum(xs,x=>x.v7);
-  for(const t of timings)assert.equal(t.length,12);
   assert.equal(rows.length,100);
   assert.equal(new Set(rows.map(x=>x.k)).size,100);
   assert.equal(new Set(rows.map(x=>x.fen.split(' ').slice(0,4).join(' '))).size,50);
@@ -100,7 +86,7 @@ function report(){
   const summary={wins:rows.filter(x=>points(x)===1).length,draws:rows.filter(x=>points(x)===0.5).length,
     losses:rows.filter(x=>points(x)===0).length,score,
     margin95:2.01*50*Math.sqrt(sum(pairs,x=>(x-score/50)**2)/(50*49)),
-    speed:speed(timings.flat()),runnerSpeeds:timings.map(speed)};
+    capped:sum(rows,r=>r.capped)};
   for(const key of ['v7','v67']){
     const moves=sum(rows,x=>x.metrics[key].moves);
     summary[key]={moves,ms:sum(rows,x=>x.metrics[key].thinkMs)/moves,
@@ -108,6 +94,24 @@ function report(){
   }
   summary.timeRatio=summary.v7.ms/summary.v67.ms;
   summary.workRatio=summary.v7.nodes/summary.v67.nodes;
+  summary.changedLeaders=sum(rows,r=>r.changedLeaders);
+  summary.checks=sum(rows,r=>r.checks);
+  summary.escapes=sum(rows,r=>r.escapes);
+  if(process.env.BASELINE_DIR){
+    const old=shards.flatMap(i=>fs.readFileSync(process.env.BASELINE_DIR+'/games-'+i+'.jsonl','utf8').trim().split('\n').map(s=>JSON.parse(s)));
+    assert.equal(old.length,100);
+    const changes=rows.map(row=>{
+      const before=old.find(g=>g.openingIndex===row.openingIndex&&g.side===row.side);
+      assert.equal(before.fen,row.fen);
+      return {id:row.openingIndex,points:points(row)-points(before),wins:Number(points(row)===1)-Number(points(before)===1)};
+    });
+    const paired=key=>{
+      const differences=openings().map(id=>sum(changes.filter(c=>c.id===id),c=>c[key]));
+      const delta=sum(differences,x=>x);
+      return {delta,margin95:2.01*50*Math.sqrt(sum(differences,x=>(x-delta/50)**2)/(50*49))};
+    };
+    summary.paired={wins:paired('wins'),score:paired('points'),improved:changes.filter(c=>c.points>0).length,worse:changes.filter(c=>c.points<0).length};
+  }
   console.log('RESULT',JSON.stringify(summary));
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Stonefish v7 vs v6.7\n\n    '+JSON.stringify(summary,null,2).replaceAll('\n','\n    ')+'\n');
 }

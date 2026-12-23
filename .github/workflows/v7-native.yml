@@ -3,6 +3,13 @@ on:
   push:
     branches: [v7-native]
   workflow_dispatch:
+    inputs:
+      start:
+        description: First opening seed for 50 colour-reversed pairs
+        default: '701'
+        type: string
+env:
+  OPENING_START: ${{ inputs.start || '701' }}
 permissions:
   contents: read
 jobs:
@@ -25,7 +32,6 @@ jobs:
           name: v7-${{ matrix.shard }}
           path: |
             games-*.jsonl
-            speed-*.json
   report:
     needs: match
     runs-on: ubuntu-24.04

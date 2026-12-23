@@ -1,7 +1,7 @@
 name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx]
+    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net]
     paths:
       - 'native/v7/**'
       - 'models/dev/v7*.js'
@@ -21,6 +21,8 @@ jobs:
       - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
       - run: git diff --exit-code --stat models/dev/v7-kernel.js
       - run: node native/v7/build.cjs
+      - run: node --test native/v7/king-test.cjs
+      - run: node native/v7/bench.cjs verify
       - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
       - run: |
           python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
