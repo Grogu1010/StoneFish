@@ -40,6 +40,12 @@ const round1=first.map(c=>evaluate(c,41000,6)).sort(sort);
 const [a,b]=round1.map(x=>x.cfg);
 const next=[a,b,{...a,policy:b.policy,protect:b.protect,tie:b.tie},
   {...b,mix:Math.round((a.mix+b.mix)/2),protect:a.protect}];
+// Mutate any duplicate after crossover before spending games on it.
+const seen=new Set();
+for(const c of next){
+  while(seen.has(JSON.stringify(c)))c.mix=c.mix>=98?52:c.mix+3;
+  seen.add(JSON.stringify(c));
+}
 const round2=next.map(c=>evaluate(c,41500,8)).sort(sort);
 const winner=round2[0].cfg;
 console.log('SELECT',JSON.stringify(winner));

@@ -1,27 +1,34 @@
-name: Save tested learning build on experimental branch
+name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [v7-learning]
-    paths: ['.github/workflows/v7-browser.yml']
+    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines, v7-learning]
+    paths:
+      - 'scripts/wasm_v67_search*.cjs'
+      - 'native/v7/**'
+      - 'models/dev/v7*.js'
+      - 'models/v6_7.js'
+      - '.github/workflows/v7-browser.yml'
+  workflow_dispatch:
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
-  save:
+  browser:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 51278726875
-          name: learned-browser
-          path: tested
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
+      - run: node native/v7/make-host.cjs && git diff --exit-code --stat models/dev/v7.js
+      - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
+      - run: git diff --exit-code --stat models/dev/v7-kernel.js
+      - run: node native/v7/build.cjs
+      - run: node --test native/v7/king-test.cjs native/v7/learning-test.cjs
+      - run: node native/v7/bench.cjs verify
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
       - run: |
-          test "$(wc -c < tested/native/v7/king-net.bin)" = 399872
-          for f in native/v7/heads.json native/v7/king-net.bin native/v7/selected.json native/v7/selection.json models/dev/v7.js models/dev/v7-kernel.js; do
-            cp "tested/$f" "$f"
-            git add -f "$f"
-          done
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pin the selected network, policy, WDL and matching browser build"
-          git push origin HEAD:refs/heads/v7-learning
+          python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          CHROME=$(which google-chrome) node native/v7/browser-test.cjs
+      - run: node --test tests/worker-assets.test.js tests/pulse.test.cjs tests/v6_7.test.cjs tests/kpk_v67.test.cjs

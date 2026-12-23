@@ -1,14 +1,50 @@
-name: v7 two-generation selection
+name: v7 bounded learning cycle
 on:
+  workflow_dispatch:
   push:
     branches: [v7-learning]
-    paths: ['native/v7/arena.cjs', 'native/v7/make-host.cjs', 'native/v7/strategy.cjs', 'native/v7/king.cjs', 'scripts/wasm_v67_*.cjs', '.github/workflows/v7-evolve.yml']
-  workflow_dispatch:
+    paths: ['native/v7/next-generation.txt']
 permissions:
   contents: read
   actions: read
+env:
+  GENERATION: ${{ github.run_number }}
+  OPENING_START: 51001
 jobs:
+  play:
+    strategy:
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node native/v7/build.cjs
+      - run: node native/v7/learn.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learn-${{ matrix.shard }}
+          path: learn-*.jsonl
+  fit:
+    needs: play
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: learn-*
+          merge-multiple: true
+      - run: node native/v7/fit-heads.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heads
+          path: heads.json
   select:
+    needs: fit
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -22,14 +58,6 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 51277694143
-          name: king-net
-          path: native/v7
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51277945197
           name: heads
           path: native/v7
       - run: node native/v7/make-host.cjs && node native/v7/build.cjs
@@ -37,6 +65,9 @@ jobs:
       - run: node reference/native/v7/build.cjs
       - run: node native/v7/arena.cjs
       - run: node native/v7/make-host.cjs
+      - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
+      - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
+      - run: node native/v7/bench.cjs verify
       - uses: actions/upload-artifact@v4
         with:
           name: evolved
@@ -46,3 +77,42 @@ jobs:
             native/v7/selected.json
             native/v7/selection.json
             models/dev/v7.js
+            models/dev/v7-kernel.js
+  match:
+    needs: select
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: evolved
+      - run: node native/v7/build.cjs
+      - run: node native/v7/bench.cjs verify ${{ matrix.shard }}
+      - run: node native/v7/bench.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-${{ matrix.shard }}
+          path: |
+            games-*.jsonl
+  report:
+    permissions:
+      actions: read
+      contents: read
+    needs: match
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v7-*
+          merge-multiple: true
+      - run: node native/v7/bench.cjs report

@@ -1,8 +1,11 @@
 name: Learn v7 policy and outcome probabilities
 on:
-  push:
-    branches: [v7-learning]
-    paths: ['native/v7/fit-heads.cjs', '.github/workflows/v7-heads.yml']
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Completed self-play run
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -16,7 +19,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51277593998
+          run-id: ${{ inputs.source }}
           pattern: learn-*
           merge-multiple: true
       - run: node native/v7/fit-heads.cjs

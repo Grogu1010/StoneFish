@@ -1,8 +1,5 @@
 name: v7 self-play and deeper mistake review
 on:
-  push:
-    branches: [v7-learning]
-    paths: ['native/v7/learn.cjs', '.github/workflows/v7-learn.yml']
   workflow_dispatch:
 permissions:
   contents: read

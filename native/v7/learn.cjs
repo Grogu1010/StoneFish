@@ -18,7 +18,7 @@ const shard=Number(process.argv[2]), file='learn-'+shard+'.jsonl';
 fs.writeFileSync(file,'');
 const uci=m=>m.from+m.to+(m.promotion||'');
 for(let k=0;k<128;k++){
-  const id=20000+16*k+shard,g=position(id),rows=[];
+  const id=20000+Number(process.env.GENERATION||0)*100000+16*k+shard,g=position(id),rows=[];
   v7.reset();
   for(let ply=0;ply<240&&!g.game_over();ply++){
     const fen=g.fen(),m=v7.move(g,{nodes:1024});
