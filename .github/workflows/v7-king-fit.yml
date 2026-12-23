@@ -1,0 +1,29 @@
+name: Train v7 king placement network
+on:
+  push:
+    branches: [v7-king-net]
+    paths: ['native/v7/train-king.cpp', '.github/workflows/v7-king-fit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51067494571
+          pattern: pulse-*
+          merge-multiple: true
+      - run: |
+          g++ -O3 -march=native -ffast-math -std=c++17 native/v7/train-king.cpp -o train
+          ./train positions-{0..15}.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: king-net
+          path: king-net.bin
