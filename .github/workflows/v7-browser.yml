@@ -1,7 +1,7 @@
 name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines, v7-learning]
+    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines, v7-learning, v7-learning-scale]
     paths:
       - 'scripts/wasm_v67_search*.cjs'
       - 'native/v7/**'

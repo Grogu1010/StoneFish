@@ -1,27 +1,47 @@
-name: Save tested learning build on experimental branch
+name: v7 offline scaled-network match
 on:
-  push:
-    branches: [v7-learning-scale]
-    paths: ['.github/workflows/v7-scale-test.yml']
+  workflow_dispatch:
+    inputs:
+      start:
+        description: First opening seed for 50 colour-reversed pairs
+        default: '701'
+        type: string
+env:
+  OPENING_START: ${{ inputs.start || '701' }}
 permissions:
-  contents: write
-  actions: read
+  contents: read
 jobs:
-  save:
+  match:
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node native/v7/build.cjs
+      - run: node native/v7/bench.cjs verify ${{ matrix.shard }}
+      - run: node native/v7/bench.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-${{ matrix.shard }}
+          path: |
+            games-*.jsonl
+  report:
+    permissions:
+      actions: read
+      contents: read
+    needs: match
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          github-token: ${{ github.token }}
-          run-id: 51283427223
-          name: scaled
-          path: tested
-      - run: |
-          test "$(wc -c < tested/native/v7/king-net.bin)" = 399872
-          for f in native/v7/king-net.bin models/dev/v7-kernel.js; do
-            cp "tested/$f" "$f"
-            git add -f "$f"
-          done
-          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pin the 32.68M-position network and verified Chrome build"
-          git push origin HEAD:refs/heads/v7-learning-scale
+          pattern: v7-*
+          merge-multiple: true
+      - run: node native/v7/bench.cjs report
