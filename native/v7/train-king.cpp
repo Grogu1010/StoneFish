@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <vector>
 using namespace std;
-constexpr int H=128, B=768, OUT=B+1, ROWS=OUT+12;
+constexpr int H=256, B=768, OUT=B+1, ROWS=OUT+12;
 struct Record {int8_t board[64],side;uint8_t phase;int16_t base,target,pad;};
 static_assert(sizeof(Record)==72);
 struct Example {int16_t ids[32];int count,bucket;float phase,base,target;};
@@ -27,12 +27,14 @@ void load(const char* file,bool validation){
   while(in.read((char*)&r,sizeof r)){
     Example x={};
     x.phase=r.phase/24.f;
-    x.base=r.base/256.f;
+    x.base=0;
     x.target=r.target*(1.10f/256.f);
     int white=-1,black=-1;
     uint64_t key=17;
     for(int s=0;s<64;s++)if(r.board[s]){
       int type=abs(r.board[s])-1;
+      constexpr int material[]={100,320,335,505,975,0};
+      x.base+=(r.side*r.board[s]>0?1:-1)*material[type]/256.f;
       assert(type>=0&&type<6&&x.count<32);
       if(type==5){
         int file=s&7;
@@ -103,7 +105,7 @@ float check(){
   for(auto& x:valid){
     float d=predict<false>(x,0);
     before+=abs(x.base-x.target);
-    after+=abs(x.base-x.target+max(-.78125f,min(.78125f,d)));
+    after+=abs(x.base-x.target+max(-2.f,min(2.f,d)));
   }
   printf("validation MAE %.3f -> %.3f cp\n",before*256/valid.size(),after*256/valid.size());
   fflush(stdout);
@@ -114,12 +116,12 @@ int main(int argc,char** argv){
   for(int i=1;i<argc;i++)load(argv[i],i==16);
   printf("Training %zu validation %zu\n",train.size(),valid.size());
   assert(train.size()>150000&&valid.size()>10000);
-  normal_distribution<float> rnd(0,.047f);
+  normal_distribution<float> rnd(0,.032f);
   for(int k=0;k<ROWS;k++)for(auto& a:net[k].v)a=k==B?.18f:rnd(gen);
   int step=0;float minErr=1e9;
-  for(int epoch=0;epoch<48;epoch++){
+  for(int epoch=0;epoch<60;epoch++){
     shuffle(train.begin(),train.end(),gen);
-    float lr=epoch<20?.0025:epoch<34?.0012:epoch<43?.0005:.00015;
+    float lr=epoch<24?.002:epoch<44?.001:epoch<55?.0004:.00012;
     for(size_t j=0;j<train.size();j++){
       predict<true>(train[j],gen()%2?7:0);
       if(j%2048==2047||j+1==train.size())update(lr,++step);

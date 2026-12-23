@@ -1,7 +1,7 @@
-name: Train v7 king placement network
+name: Train v7 256-unit standalone position network
 on:
   push:
-    branches: [v7-king-net]
+    branches: [v7-learning]
     paths: ['native/v7/train-king.cpp', '.github/workflows/v7-king-fit.yml']
   workflow_dispatch:
 permissions:
