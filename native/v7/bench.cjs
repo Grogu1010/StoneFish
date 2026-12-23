@@ -54,13 +54,18 @@ async function match(shard){
       assert(info&&Number.isFinite(info.nodes)&&Number.isFinite(info.depth));
       nodes[key]+=info.nodes;
       depth[key]+=info.depth;
-      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.rivalFailCount||0,info.replyChecks||0]);
+      moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,Math.round(info.ms),info.stopReason,info.rivalFailCount||0,info.replyChecks||0,info.tacticalRoots||0,info.wdl||null,info.armx?.bias||0]);
+      if(info.wdl)assert(info.wdl.length===3&&Math.abs(info.wdl.reduce((s,x)=>s+x)-1)<1e-6);
       commit(g,m);
     };
     const result=await ctx.playTestGame(w,b,Infinity,id);
     assert.equal(moves.length,result.metrics.v7.moves+result.metrics.v67.moves);
     const played=moves.filter((_,index)=>index%2===(side==='white'?0:1));
     const row={k,side,fen,nodes,depth,...result,
+      tieChoices:played.filter(m=>m[5]==='verified-tie').length,
+      tacticalPositions:played.filter(m=>m[8]>0).length,
+      learnedPositions:played.filter(m=>m[9]).length,
+      adaptivePositions:played.filter(m=>m[10]!==0).length,
       changedLeaders:played.reduce((s,m)=>s+m[6],0),checks:played.reduce((s,m)=>s+m[7],0),
       escapes:played.filter(m=>m[5]==='cycle-exit').length,first:played[0][3],peak:Math.max(...played.map(m=>m[3])),
       last:played.at(-1)[3],capped:played.filter(m=>m[5]==='node-limit').length};
@@ -93,6 +98,8 @@ function report(){
     summary[key]={moves,ms:sum(rows,x=>x.metrics[key].thinkMs)/moves,
       nodes:sum(rows,x=>x.nodes[key])/moves,depth:sum(rows,x=>x.depth[key])/moves};
   }
+  for(const key of ['tieChoices','tacticalPositions','learnedPositions','adaptivePositions'])summary[key]=sum(rows,r=>r[key]);
+  assert(summary.learnedPositions>0&&summary.tacticalPositions>0&&summary.adaptivePositions>0);
   summary.timeRatio=summary.v7.ms/summary.v67.ms;
   summary.workRatio=summary.v7.nodes/summary.v67.nodes;
   summary.changedLeaders=sum(rows,r=>r.changedLeaders);

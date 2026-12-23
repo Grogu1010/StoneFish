@@ -1,7 +1,7 @@
 name: Stonefish v7 C++ browser build
 on:
   push:
-    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines]
+    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines, v7-learning]
     paths:
       - 'scripts/wasm_v67_search*.cjs'
       - 'native/v7/**'
@@ -10,6 +10,7 @@ on:
       - '.github/workflows/v7-browser.yml'
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
 jobs:
   browser:
@@ -18,9 +19,23 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51278294319
+          name: evolved
       - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
       - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
-      - run: git diff --exit-code --stat models/dev/v7-kernel.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learned-browser
+          path: |
+            native/v7/heads.json
+            native/v7/king-net.bin
+            native/v7/selected.json
+            native/v7/selection.json
+            models/dev/v7.js
+            models/dev/v7-kernel.js
       - run: node native/v7/build.cjs
       - run: node --test native/v7/king-test.cjs
       - run: node native/v7/bench.cjs verify
