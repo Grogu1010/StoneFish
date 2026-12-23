@@ -1,91 +1,27 @@
-name: v7 large training set vs v6.7
+name: Save tested learning build on experimental branch
 on:
   push:
-    branches: [v7-learning]
+    branches: [v7-learning-scale]
     paths: ['.github/workflows/v7-scale-test.yml']
-  workflow_dispatch:
 permissions:
+  contents: write
   actions: read
-  contents: read
-env:
-  OPENING_START: '701'
 jobs:
-  match:
-    strategy:
-      fail-fast: false
-      max-parallel: 16
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+  save:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 51280309141
-          name: large-net
-          path: native/v7
-      - run: node native/v7/build.cjs
-      - run: node native/v7/bench.cjs verify ${{ matrix.shard }}
-      - run: node native/v7/bench.cjs match ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: v7-${{ matrix.shard }}
-          path: |
-            games-*.jsonl
-  report:
-    permissions:
-      actions: read
-      contents: read
-    needs: match
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: v7-*
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51230346521
-          pattern: v7-*
-          path: previous
-          merge-multiple: true
-      - run: node native/v7/bench.cjs report
-        env:
-          BASELINE_DIR: previous
-  browser:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 51280309141
-          name: large-net
-          path: native/v7
-      - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
-      - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
-      - uses: actions/upload-artifact@v4
-        with:
+          run-id: 51283427223
           name: scaled
-          path: |
-            native/v7/king-net.bin
-            models/dev/v7-kernel.js
-      - run: node native/v7/build.cjs
-      - run: node --test native/v7/king-test.cjs
-      - run: node native/v7/bench.cjs verify
-      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
+          path: tested
       - run: |
-          python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          CHROME=$(which google-chrome) node native/v7/browser-test.cjs
-      - run: node --test tests/worker-assets.test.js tests/pulse.test.cjs tests/v6_7.test.cjs tests/kpk_v67.test.cjs
+          test "$(wc -c < tested/native/v7/king-net.bin)" = 399872
+          for f in native/v7/king-net.bin models/dev/v7-kernel.js; do
+            cp "tested/$f" "$f"
+            git add -f "$f"
+          done
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pin the 32.68M-position network and verified Chrome build"
+          git push origin HEAD:refs/heads/v7-learning-scale
