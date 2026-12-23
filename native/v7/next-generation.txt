@@ -1,0 +1,1 @@
+Cycle 1 — self-play, two selection rounds and paired validation at seed 51001.

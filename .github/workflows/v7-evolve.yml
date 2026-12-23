@@ -68,6 +68,13 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
       - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
       - run: node native/v7/bench.cjs verify
+      - run: node --test native/v7/learning-test.cjs
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
+      - run: |
+          python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          CHROME=$(which google-chrome) node native/v7/browser-test.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: evolved
@@ -101,6 +108,17 @@ jobs:
           name: v7-${{ matrix.shard }}
           path: |
             games-*.jsonl
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e0478f7c0ec7dbf95db6bad94804ac8a8b67f49
+          path: reference
+          persist-credentials: false
+      - run: node native/v7/build.cjs && node native/v7/bench.cjs match ${{ matrix.shard }}
+        working-directory: reference
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-${{ matrix.shard }}
+          path: reference/games-*.jsonl
   report:
     permissions:
       actions: read
@@ -115,4 +133,11 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: reference-*
+          path: previous
+          merge-multiple: true
       - run: node native/v7/bench.cjs report
+        env:
+          BASELINE_DIR: previous
