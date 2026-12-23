@@ -1,0 +1,59 @@
+name: Matched v7 rounds 23 and 27
+on:
+  push:
+    branches: [v7-matched-23-27]
+permissions:
+  contents: read
+  actions: read
+env:
+  OPENING_START: 90001
+jobs:
+  games:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        round: [23, 27]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51299890562
+          name: checkpoint-${{ matrix.round == 23 && '22' || '26' }}
+          path: native/v7
+      - run: |
+          test -s native/v7/heads.json
+          test -s native/v7/selected.json
+          node native/v7/make-host.cjs
+          node native/v7/build.cjs
+          node native/v7/bench.cjs verify ${{ matrix.shard }}
+          node native/v7/bench.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matched-${{ matrix.round }}-${{ matrix.shard }}
+          path: games-*.jsonl
+  report:
+    needs: games
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        round: [23, 27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: matched-${{ matrix.round }}-*
+          merge-multiple: true
+      - run: node native/v7/bench.cjs report
+        env:
+          ROUND: ${{ matrix.round }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matched-score-${{ matrix.round }}
+          path: score.json
