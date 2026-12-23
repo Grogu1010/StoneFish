@@ -35,7 +35,7 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b, vanguard = false, pulse = false) {
+function addEvalFuncs(b, vanguard = false, pulse = false, threats = false) {
   const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
@@ -994,6 +994,7 @@ function addEvalFuncs(b, vanguard = false, pulse = false) {
       );
     }),
 
+    ...(threats ? ['wControl','bControl','wPawnAtk','bPawnAtk'].map(key=>d.gset('net'+key,d.get(key))) : []),
     ...(tactics ? tactics.score() : []),
 
     // Direct pawn threats against enemy non-pawn pieces

@@ -4,7 +4,7 @@ const {M,h}=require('../../scripts/wasm_v67_layout.cjs');
 const {T_I32:I,T_V128:V,T_VOID:VOID,i32:i,get:g,gget:G}=d;
 // Two perspectives of 128 signed 16-bit units per feature. Three king layouts
 // each have middlegame and endgame weights for both perspectives.
-const BASE=0xed0000,BIAS=BASE+768*512,HEAD=BIAS+512,ROOT=0xf40000;
+const BASE=0xed0000,BIAS=BASE+808*512,HEAD=BIAS+512,ROOT=0xf40000;
 const lanes=Array.from({length:32},(_,k)=>k*16);
 const ptr=(p,n)=>d.add(p,i(n));
 const load=(p,n=0)=>d.v128Load(p,n);
@@ -14,16 +14,18 @@ const store=(p,n,v)=>({op:'simd',kind:'v128.store',opcode:11,args:[[ptr(p,n),I],
 const row=(p,sq)=>d.add(i(BASE),d.shl(d.add(sq,d.shl(
   d.ifVal(d.gt(p,i(0)),I,d.sub(p,i(1)),d.sub(i(5),p)),i(6))),i(9)));
 function install(b,bytes){
-  if(bytes.length!==781*256) throw Error('invalid king network');
+  if(bytes.length!==821*256) throw Error('invalid king network');
   const weights=Buffer.alloc(HEAD-BASE+3072);
-  for(let j=0;j<768;j++){
-    const rev=(j<384?j+384:j-384)^56;
+  for(let j=0;j<808;j++){
+    const rev=j>=768?(j<788?j+20:j-20):((j<384?j+384:j-384)^56);
     bytes.copy(weights,j*512,j*256,j*256+256);
     bytes.copy(weights,j*512+256,rev*256,rev*256+256);
   }
-  for(let s=0;s<2;s++)bytes.copy(weights,BIAS-BASE+s*256,768*256,769*256);
-  bytes.copy(weights,HEAD-BASE,769*256);
+  for(let s=0;s<2;s++)bytes.copy(weights,BIAS-BASE+s*256,808*256,809*256);
+  bytes.copy(weights,HEAD-BASE,809*256);
   b.addDataSegment(BASE,weights);
+  for(const key of ['wControl','bControl','wPawnAtk','bPawnAtk'])
+    b.addGlobal('net'+key,d.T_I64,true,0n);
   b.addGlobal('pulsePtr',I,true,ROOT);
   b.addFunc('pulseReset',[],VOID,[['sq',I],['p',I],['r',I]],()=>d.seq(
     d.gset('pulsePtr',i(ROOT)),
@@ -62,9 +64,28 @@ function install(b,bytes){
     return d.ifVal(d.lt(file,i(3)),I,i(0),d.ifVal(d.lt(file,i(5)),I,i(1),i(2)));
   };
   const sum=name=>[0,1,2,3].map(k=>d.i32x4Extract(g(name),k)).reduce(d.add);
-  b.addFunc('pulseDelta',[],I,[['us',I],['opp',I],['mg',V],['eg',V],['x',V],['head',I],['phase',I],['a',I],['z',I]],()=>d.seq(
-    d.set('us',d.ifVal(d.eq(G('side'),i(1)),I,G('pulsePtr'),ptr(G('pulsePtr'),256))),
-    d.set('opp',d.ifVal(d.eq(G('side'),i(1)),I,ptr(G('pulsePtr'),256),G('pulsePtr'))),
+  // Reuse the mobility attack maps. Add transient features in a private
+  // frame, leaving the incrementally maintained piece placements intact.
+  const scratch=HEAD+3072;
+  const attacked=(us,them)=>d.i64_and(G(us+'Occ'),d.i64_and(
+    G('net'+them+'Control'), d.not64(d.bit64(G(us+'k')))));
+  const has=map=>d.eqz(d.i64_eqz(d.i64_and(g('bit'),G('net'+map))));
+  b.addFunc('pulseDelta',[],I,[['remaining',d.T_I64],['bit',d.T_I64],['square',I],['feature',I],['frame',I],['us',I],['opp',I],['mg',V],['eg',V],['x',V],['head',I],['phase',I],['a',I],['z',I]],()=>d.seq(
+    d.set('frame',G('pulsePtr')),
+    ...['w','b'].map(us=>{
+      const them=us==='w'?'b':'w';
+      return d.for_('remaining',attacked(us,them),d.eqz(d.i64_eqz(g('remaining'))),
+        d.i64_and(g('remaining'),d.i64_sub(g('remaining'),d.i64(1n))),
+        d.set('square',d.ctz64(g('remaining'))),
+        d.set('bit',d.bit64(g('square'))),
+        d.set('feature',d.add(i(BASE+(us==='w'?768:788)*512),d.shl(d.add(
+          d.shl(d.sub(d.abs32(h.getBoard(g('square'))),i(1)),i(2)),
+          d.add(d.shl(has(them+'PawnAtk'),i(1)),has(us+'Control'))),i(9)))),
+        ...lanes.map(n=>store(i(scratch),n,plus(load(g('frame'),n),load(g('feature'),n)))),
+        d.set('frame',i(scratch)));
+    }),
+    d.set('us',d.ifVal(d.eq(G('side'),i(1)),I,g('frame'),ptr(g('frame'),256))),
+    d.set('opp',d.ifVal(d.eq(G('side'),i(1)),I,ptr(g('frame'),256),g('frame'))),
     d.set('phase',d.min32(G('incPhase'),i(24))),
     d.set('a',wing(G('wk'))),d.set('z',wing(G('bk'))),
     d.set('head',d.ifVal(d.or(d.eq(g('a'),i(1)),d.eq(g('z'),i(1))),I,i(0),

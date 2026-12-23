@@ -1,7 +1,7 @@
 name: Stonefish v7 native
 on:
   push:
-    branches: [v7-native, v7-forcing-lines]
+    branches: [v7-native, v7-forcing-lines, v7-threat-net]
     paths: ['scripts/**', 'native/v7/**', 'models/v6_7.js']
   workflow_dispatch:
     inputs:
@@ -12,6 +12,7 @@ on:
 env:
   OPENING_START: ${{ inputs.start || '701' }}
 permissions:
+  actions: read
   contents: read
 jobs:
   match:
@@ -25,7 +26,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51266279085
+          name: king-net
+          path: native/v7
       - run: node native/v7/build.cjs
+      - run: node --test native/v7/king-test.cjs
       - run: node native/v7/bench.cjs verify ${{ matrix.shard }}
       - run: node native/v7/bench.cjs match ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
@@ -47,4 +55,13 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51230346521
+          pattern: v7-*
+          path: previous
+          merge-multiple: true
       - run: node native/v7/bench.cjs report
+        env:
+          BASELINE_DIR: previous
