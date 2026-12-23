@@ -1,7 +1,7 @@
 name: Stonefish v7 native
 on:
   push:
-    branches: [v7-native, v7-forcing-lines]
+    branches: [v7-native, v7-forcing-lines, v7-recapture]
     paths: ['scripts/**', 'native/v7/**', 'models/v6_7.js']
   workflow_dispatch:
     inputs:
@@ -47,4 +47,13 @@ jobs:
         with:
           pattern: v7-*
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51230346521
+          pattern: v7-*
+          path: previous
+          merge-multiple: true
       - run: node native/v7/bench.cjs report
+        env:
+          BASELINE_DIR: previous

@@ -60,6 +60,25 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     ['cIdx', T_I32], ['cIdx2', T_I32], ['cIdx3', T_I32], ['cOld', T_I32], ['cTarget', T_I32], ['cWeight', T_I32],
     ['bestPromo', T_I32], ['bestCap', T_I32]
   ], () => d.seq(
+    // Extend real recaptures on the principal variation before handing
+    // depth zero to quiescence. Checks already have a separate extension.
+    // A capture consumes material and the ply bound limits repeated trades.
+    ...(forcing ? [
+      d.if_(d.and(
+        d.and(d.ge(d.get('depth'), d.i32(0)), d.le(d.get('depth'), d.i32(7))),
+        d.and(d.and(d.ge(d.get('ply'), d.i32(2)), d.lt(d.get('ply'), d.i32(18))),
+          d.and(d.eqz(d.get('excludedMove')), d.and(
+            d.gt(d.sub(d.get('beta'), d.get('alpha')), d.i32(1)),
+            d.ne(d.and(d.get('prevMove'), d.i32(7 << 15)), d.i32(0)))))), [
+        d.set('prev2Move', h.ld32A(M.moveStack, d.sub(d.get('ply'), d.i32(2)))),
+        d.if_(andThen(d.and(
+          d.ne(d.and(d.get('prev2Move'), d.i32(7 << 15)), d.i32(0)),
+          d.eqz(d.and(d.xor(d.get('prevMove'), d.get('prev2Move')), d.i32(63 << 6)))),
+          d.eqz(checkAtPly())), [
+          d.set('depth', d.add(d.get('depth'), d.i32(1)))
+        ])
+      ])
+    ] : []),
     d.if_(d.le(d.get('depth'), d.i32(0)), [d.ret(d.call('qsearch', d.get('alpha'), d.get('beta'), d.get('ply'), d.i32(7)))]),
 
     d.gset('nodeCount', d.add(d.gget('nodeCount'), d.i32(1))),
