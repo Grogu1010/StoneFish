@@ -1,0 +1,103 @@
+name: One overnight round
+on:
+  workflow_call:
+    inputs:
+      round:
+        type: number
+        required: true
+      parent:
+        type: number
+        required: true
+      seed:
+        type: number
+        required: true
+    outputs:
+      again:
+        value: ${{ jobs.fit.outputs.again }}
+permissions:
+  actions: read
+  contents: read
+env:
+  ROUND: ${{ inputs.round }}
+  OPENING_START: ${{ inputs.seed }}
+  GENERATION: ${{ inputs.seed }}
+jobs:
+  games:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.round == 1
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51296555168
+          name: evolved
+      - uses: actions/download-artifact@v4
+        if: inputs.round > 1
+        with:
+          name: checkpoint-${{ inputs.parent }}
+      - id: run
+        run: node native/v7/night-run.cjs play ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: steps.run.outputs.done == 'yes'
+        with:
+          name: batch-${{ inputs.round }}-${{ matrix.shard }}
+          retention-days: 1
+          path: |
+            learn-*.jsonl
+            games-*.jsonl
+  fit:
+    needs: games
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    outputs:
+      again: ${{ steps.fit.outputs.again }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e0478f7c0ec7dbf95db6bad94804ac8a8b67f49
+          path: reference
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.round == 1
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51296555168
+          name: evolved
+      - uses: actions/download-artifact@v4
+        if: inputs.round > 1
+        with:
+          name: checkpoint-${{ inputs.parent }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: batch-${{ inputs.round }}-*
+          merge-multiple: true
+      - id: fit
+        run: node native/v7/night-run.cjs fit
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('score.json') != ''
+        with:
+          name: result-${{ inputs.round }}
+          path: |
+            score.json
+            games-*.jsonl
+      - uses: actions/upload-artifact@v4
+        if: steps.fit.outputs.done == 'yes'
+        with:
+          name: checkpoint-${{ inputs.round }}
+          path: |
+            native/v7/heads.json
+            native/v7/selected.json
+            native/v7/selection.json
+            models/dev/v7.js

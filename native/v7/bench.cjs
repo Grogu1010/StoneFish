@@ -124,6 +124,7 @@ function report(){
     const games=rows.filter(r=>r.side===side);
     summary[side]={wins:games.filter(r=>points(r)===1).length,draws:games.filter(r=>points(r)===0.5).length,losses:games.filter(r=>points(r)===0).length};
   }
+  if(process.env.ROUND)fs.writeFileSync('score.json',JSON.stringify({round:Number(process.env.ROUND),seed:Number(process.env.OPENING_START),...summary},null,2));
   console.log('RESULT',JSON.stringify(summary));
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Stonefish v7 vs v6.7\n\n    '+JSON.stringify(summary,null,2).replaceAll('\n','\n    ')+'\n');
 }
