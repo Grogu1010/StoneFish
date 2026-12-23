@@ -132,7 +132,7 @@ function subVal110(ptExpr, tbl) {
   return d.sub(h.ld32A(tbl, ptExpr), d.i32(110));
 }
 
-function addMovegenFuncs(b, pulse = false) {
+function addMovegenFuncs(b, pulse = false, frameBytes = 256) {
   registerMagicTables(b);
 
   b.addFunc('isSquareAttacked', [['sq', T_I32], ['bySide', T_I32]], T_I32, [
@@ -741,7 +741,7 @@ function addMovegenFuncs(b, pulse = false) {
     ['packedState', T_I32], ['packedPh', T_I32], ['capPiece', T_I32], ['chgMat', T_I32], ['ct', T_I32],
     ['fromBit', T_I64], ['toBit', T_I64]
   ], () => d.seq(
-    ...(pulse ? [d.gset('pulsePtr',d.sub(d.gget('pulsePtr'),d.i32(256)))] : []),
+    ...(pulse ? [d.gset('pulsePtr',d.sub(d.gget('pulsePtr'),d.i32(frameBytes)))] : []),
     d.set('from', d.and(d.get('m'), d.i32(63))),
     d.set('to', d.and(d.shru(d.get('m'), d.i32(6)), d.i32(63))),
     d.set('piece', d.and(d.shru(d.get('m'), d.i32(12)), d.i32(7))),
