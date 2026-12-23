@@ -958,7 +958,7 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = f
     ...(forcing ? [
       d.set('quietChecks', d.and(d.eq(d.get('qDepth'), d.i32(7)),
         d.and(d.eqz(d.get('inCheck')), d.and(d.eqz(d.get('usedLazy')),
-          d.or(d.get('isPV'), d.ge(d.get('standPat'), d.sub(d.get('alpha'), d.i32(100))))))),
+          d.or(d.get('isPV'), d.ge(d.get('standPat'), d.sub(d.get('alpha'), d.i32(100)))))))),
       d.set('count', d.call('generatePseudoMoves', d.get('ply'),
         d.eqz(d.or(d.get('inCheck'), d.get('quietChecks')))))
     ] : [
