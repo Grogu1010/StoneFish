@@ -1,7 +1,7 @@
-name: Stonefish v7 native
+name: v7 searchOnly vs v6.7
 on:
   push:
-    branches: [v7-native, v7-position]
+    branches: [v7-native, v7-searchonly]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           pattern: v7-*
           merge-multiple: true
       - uses: actions/download-artifact@v4
-        if: github.ref_name == 'v7-position'
+        if: github.ref_name == 'v7-searchonly'
         with:
           github-token: ${{ github.token }}
           run-id: 51194563462
@@ -49,4 +49,4 @@ jobs:
           merge-multiple: true
       - run: node native/v7/bench.cjs report
         env:
-          BASELINE_DIR: ${{ github.ref_name == 'v7-position' && 'previous' || '' }}
+          BASELINE_DIR: ${{ github.ref_name == 'v7-searchonly' && 'previous' || '' }}
