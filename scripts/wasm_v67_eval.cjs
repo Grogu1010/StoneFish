@@ -35,7 +35,8 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b, vanguard = false, pulse = false) {
+function addEvalFuncs(b, vanguard = false, pulse = false, counterplay = false) {
+  const initiative = counterplay ? require('../native/v7/counterplay.cjs') : null;
   const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
@@ -994,7 +995,7 @@ function addEvalFuncs(b, vanguard = false, pulse = false) {
       );
     }),
 
-    ...(tactics ? tactics.score() : []),
+    ...(tactics ? tactics.score(initiative) : []),
 
     // Direct pawn threats against enemy non-pawn pieces
     d.set('tDiff', d.sub(
@@ -1415,6 +1416,7 @@ function addEvalFuncs(b, vanguard = false, pulse = false) {
       ])
     ]),
 
+    ...(initiative ? ['w','b'].map(initiative.resources) : []),
     // Opposite-colored bishops endgame scaling
     d.if_(d.and(
       d.and(d.eq(h.getPCnt(d.i32(3)), d.i32(1)), d.eq(h.getPCnt(d.i32(10)), d.i32(1))),

@@ -15,7 +15,7 @@ function track(c, piece) {
   ];
 }
 
-function score() {
+function score(initiative = null) {
   return colours.map(us => {
     const them = us === 'w' ? 'b' : 'w';
     const apply = us === 'w' ? d.add : d.sub;
@@ -52,6 +52,7 @@ function score() {
         d.if_(d.gt(d.get('danger'),d.i32(0)), [
           d.set('danger',d.add(d.get('danger'),weighted(9,d.max32(d.i32(0),d.sub(d.i32(3),d.get('hits'))))))
         ]),
+        ...(initiative ? [initiative.pressure(us)] : []),
         d.set('mg',apply(d.get('mg'),d.get('danger'))),
         d.set('eg',apply(d.get('eg'),d.shr(d.get('danger'),d.i32(2))))
       ])
