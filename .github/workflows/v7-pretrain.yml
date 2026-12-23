@@ -1,0 +1,36 @@
+name: v7 continuation pretraining and fine-tuning
+on:
+  push:
+    branches: [v7-learning]
+    paths: ['benchmarks/pulse/pretrain-v7.cpp','.github/workflows/v7-pretrain.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51067494571
+          pattern: pulse-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51279270073
+          pattern: continuations-*
+          merge-multiple: true
+      - run: |
+          g++ -O3 -march=native -ffast-math -std=c++17 benchmarks/pulse/pretrain-v7.cpp -o train
+          ./train positions-{0..15}.bin extra-{0..14}.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: large-net
+          path: king-net.bin
