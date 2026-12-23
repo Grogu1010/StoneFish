@@ -1,0 +1,26 @@
+name: Fit v7 positional corrections
+on:
+  push:
+    branches: [v7-position]
+    paths: ['native/v7/fit-position.cpp','.github/workflows/v7-position-fit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51067494571
+          pattern: pulse-*
+          merge-multiple: true
+      - run: |
+          node -e "require('fs').writeFileSync('pulse.bin',Buffer.from(require('./scripts/pulse-weights.json').weights,'base64'))"
+          g++ -O3 -march=native -std=c++17 native/v7/fit-position.cpp -o fit
+          ./fit positions-{0..15}.bin
