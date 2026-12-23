@@ -10,10 +10,10 @@
 #include <unordered_set>
 #include <vector>
 using namespace std;
-constexpr int H=128, B=768, OUT=B+1, ROWS=OUT+12;
+constexpr int H=128, B=808, OUT=B+1, ROWS=OUT+12;
 struct Record {int8_t board[64],side;uint8_t phase;int16_t base,target,pad;};
 static_assert(sizeof(Record)==72);
-struct Example {int16_t ids[32];int count,bucket;float phase,base,target;};
+struct Example {int16_t ids[64];int count,bucket;float phase,base,target;};
 struct alignas(64) Row {float v[H];};
 Row net[ROWS],grad[ROWS],mom[ROWS],var2[ROWS],best[ROWS];
 vector<Example> train,valid;
@@ -45,6 +45,28 @@ void load(const char* file,bool validation){
     assert(white>=0&&black>=0);
     x.bucket=white==1||black==1?0:white==black?1:2;
     if(!seen.insert(key).second)continue;
+    // Colour-relative threat features, invariant to file mirroring.
+    int attack[2][64]={};
+    for(int s=0;s<64;s++)if(int piece=r.board[s]){
+      int t=abs(piece), side=piece<0;
+      for(int dx=-2;dx<=2;dx++)for(int dy=-2;dy<=2;dy++){
+        int m=max(abs(dx),abs(dy));
+        if(t==2 ? abs(dx*dy)!=2 : m!=1)continue;
+        if(t==1 && (!dx || dy!=(side?-1:1)))continue;
+        if(t==4 && dx*dy)continue;
+        if(t==3 && (!dx || !dy))continue;
+        for(int f=s%8+dx,y=s/8+dy;f>=0&&f<8&&y>=0&&y<8;f+=dx,y+=dy){
+          int sq=y*8+f;
+          attack[side][sq]|=t==1?2:1;
+          if(r.board[sq]||t<3||t==6)break;
+        }
+      }
+    }
+    for(int s=0;s<64;s++){
+      int p=r.board[s],side=p<0,t=abs(p);
+      if(!p||t==6||!attack[!side][s])continue;
+      x.ids[x.count++]=768+(p*r.side>0?0:20)+4*(t-1)+(attack[!side][s]&2)+(attack[side][s]!=0);
+    }
     (validation?valid:train).push_back(x);
   }
 }
@@ -52,10 +74,10 @@ inline float clip(float a){return min(1.f,max(0.f,a));}
 template<bool back> float predict(const Example& x,int flip){
   const int head=OUT+4*x.bucket;
   Row a=net[B],b=a;
-  int idx[32],rev[32];
+  int idx[64],rev[64];
   for(int k=0;k<x.count;k++){
-    int j=idx[k]=x.ids[k]^flip;
-    int z=rev[k]=(j<384?j+384:j-384)^56;
+    int j=idx[k]=x.ids[k]^(x.ids[k]<768?flip:0);
+    int z=rev[k]=j>=768?(j<788?j+20:j-20):((j<384?j+384:j-384)^56);
     for(int i=0;i<H;i++){a.v[i]+=net[j].v[i];b.v[i]+=net[z].v[i];}
   }
   const float mg=x.phase,eg=1-mg;
