@@ -5,7 +5,7 @@ const fs=require('node:fs'),vm=require('node:vm');
 const {M}=require('../../scripts/wasm_v67_layout.cjs');
 const {initV67TablesInWasmMemory}=require('../../scripts/build_v6_7.cjs');
 const bytes=fs.readFileSync(require.resolve('./king-net.bin'));
-const weight=(r,i)=>bytes.readInt16LE(256*r+2*i);
+const weight=(r,i)=>bytes.readInt16LE(512*r+2*i);
 const Chess=vm.runInNewContext(fs.readFileSync('StonefishChess.js','utf8')+'\nChess');
 function scalar(g){
   let phase=0,mg=0,eg=0;
@@ -19,7 +19,7 @@ function scalar(g){
   const wing=s=>[0,0,0,1,1,2,2,2][s%8];
   const a=wing(g.kingSq[1]),b=wing(g.kingSq[-1]);
   const bucket=a===1||b===1?0:a===b?1:2,head=769+4*bucket;
-  for(let j=0;j<128;j++){
+  for(let j=0;j<256;j++){
     let a=weight(768,j),b=a;
     for(const id of ids){
       a+=weight(id,j);b+=weight((id<384?id+384:id-384)^56,j);

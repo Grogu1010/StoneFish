@@ -35,7 +35,7 @@ function pawnShield(side) {
   ]);
 }
 
-function addEvalFuncs(b, vanguard = false, pulse = false) {
+function addEvalFuncs(b, vanguard = false, pulse = false, learned = false) {
   const tactics = vanguard ? require('./vanguard_eval.cjs') : null;
   const pinRay = (sq, enemy) => d.i64_or(
     d.i64_and(h.ld64A(M.DIAG_MASK, sq), d.i64_or(d.gget(enemy + 'Bishops'), d.gget(enemy + 'Queens'))),
@@ -1491,7 +1491,13 @@ function addEvalFuncs(b, vanguard = false, pulse = false) {
       d.sub(d.get('tapered'), d.and(d.shr(d.get('tapered'), d.i32(31)), d.i32(23))), d.i32(24)))),
     // Keep solved and bare-king branches exact. Bound the residual outside
     // the training range and retain the classical pawn-only evaluator.
-    ...(pulse ? [d.if_(d.and(d.gt(d.get('phase'),d.i32(0)),d.lt(d.abs32(d.get('val')),d.i32(1100))),[
+    ...(learned ? [d.if_(d.and(d.gt(d.get('phase'),d.i32(0)),d.lt(d.abs32(d.get('val')),d.i32(20000))),[
+      // The neural score predicts position value independently of classical mobility.
+      d.set('adj',d.add(d.mul(d.gget('side'),d.get('rawDiff')),
+        d.max32(d.i32(-512),d.min32(d.i32(512),d.call('pulseDelta'))))),
+      d.set('val',d.div(d.add(d.mul(d.get('adj'),h.ld32A(M.params,d.i32(15))),
+        d.mul(d.get('val'),d.sub(d.i32(100),h.ld32A(M.params,d.i32(15))))),d.i32(100)))
+    ])] : pulse ? [d.if_(d.and(d.gt(d.get('phase'),d.i32(0)),d.lt(d.abs32(d.get('val')),d.i32(1100))),[
       d.set('val',d.add(d.get('val'),d.max32(d.i32(-200),d.min32(d.i32(200),d.call('pulseDelta')))))
     ])] : []),
     d.if_(d.gget('evalCacheEnabled'), [

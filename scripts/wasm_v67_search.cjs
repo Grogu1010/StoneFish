@@ -1159,15 +1159,22 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
       d.loopL('sdLp', [
         d.brIfL('sdDone', d.ge(d.get('i'), d.get('rLen'))),
         d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
+        // Root policy flags occupy 4096 i32 cells beyond the accumulator stack.
+        // Search speculative attacks one ply further without late root reductions.
+        ...(forcing ? [
+          d.set('replyDepth',d.add(d.sub(d.get('depth'),d.i32(1)),
+            d.and(d.ge(d.get('depth'),d.i32(4)),d.ne(d.and(
+              h.ld32A(0xfc0000,d.and(d.get('m'),d.i32(4095))),d.i32(2)),d.i32(0)))))
+        ] : []),
         d.set('nodesBeforeRoot', d.gget('nodeCount')),
         d.drop(d.call('makeMove', d.get('m'), d.i32(0), d.i32(1))),
         h.st32A(M.moveStack, d.i32(0), d.get('m')),
         d.if_(d.eqz(d.get('i')), [
-          d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
+          d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
         ], [
           d.set('reduction', d.i32(0)),
           d.if_(andThen(
-            d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
+            d.and(d.and(forcing ? d.and(d.get('reduceRootMoves'),d.eqz(h.ld32A(0xfc0000,d.and(d.get('m'),d.i32(4095))))) : d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
               d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
             d.eqz(checkChild(d.i32(1)))),
@@ -1178,7 +1185,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
             d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0))))
           ]),
           d.if_(d.and(d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.lt(d.get('sc'), d.get('beta'))), d.eqz(d.gget('abortSearch'))), [
-            d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
+            d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
           ])
         ]),
         d.call('unmakeMove', d.get('m'), d.i32(0)),

@@ -1,0 +1,48 @@
+name: v7 two-generation selection
+on:
+  push:
+    branches: [v7-learning]
+    paths: ['native/v7/arena.cjs', 'native/v7/make-host.cjs', 'native/v7/strategy.cjs', 'native/v7/king.cjs', 'scripts/wasm_v67_*.cjs', '.github/workflows/v7-evolve.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e0478f7c0ec7dbf95db6bad94804ac8a8b67f49
+          path: reference
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51277694143
+          name: king-net
+          path: native/v7
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51277945197
+          name: heads
+          path: native/v7
+      - run: node native/v7/make-host.cjs && node native/v7/build.cjs
+      - run: node --test native/v7/king-test.cjs && node native/v7/bench.cjs verify 0
+      - run: node reference/native/v7/build.cjs
+      - run: node native/v7/arena.cjs
+      - run: node native/v7/make-host.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evolved
+          path: |
+            native/v7/heads.json
+            native/v7/king-net.bin
+            native/v7/selected.json
+            native/v7/selection.json
+            models/dev/v7.js
