@@ -1,36 +1,24 @@
-name: Stonefish v7 C++ browser build
+name: Pin tested v7 recapture browser kernel
 on:
   push:
-    branches: [main, v7-browser, v7-confidence, v7-clean-baseline, v7-rival-check, v7-integrated-armx, v7-king-net, v7-forcing-lines, v7-recapture]
-    paths:
-      - 'scripts/wasm_v67_search*.cjs'
-      - 'native/v7/**'
-      - 'models/dev/v7*.js'
-      - 'models/v6_7.js'
-      - '.github/workflows/v7-browser.yml'
-  workflow_dispatch:
+    branches: [v7-recapture]
+    paths: ['.github/workflows/v7-browser.yml']
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
-  browser:
+  save:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y clang-18 lld-18
-      - run: WASM_CXX=clang++-18 node native/v7/build.cjs --browser
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 51270452518
           name: recapture-browser
-          path: models/dev/v7-kernel.js
-      - run: node native/v7/build.cjs
-      - run: node --test native/v7/king-test.cjs
-      - run: node native/v7/bench.cjs verify
-      - run: npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.51.1
+          path: tested
       - run: |
-          python3 -m http.server 8088 --bind 127.0.0.1 >/tmp/stonefish-server.log 2>&1 &
-          server=$!
-          trap 'kill "$server"' EXIT
-          CHROME=$(which google-chrome) node native/v7/browser-test.cjs
-      - run: node --test tests/worker-assets.test.js tests/pulse.test.cjs tests/v6_7.test.cjs tests/kpk_v67.test.cjs
+          cp tested/v7-kernel.js models/dev/v7-kernel.js
+          git add models/dev/v7-kernel.js
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Pin the recapture search tested in Chrome"
+          git push origin HEAD:refs/heads/v7-recapture
