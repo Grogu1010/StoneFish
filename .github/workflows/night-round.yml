@@ -13,7 +13,7 @@ on:
         required: true
     outputs:
       again:
-        value: ${{ jobs.fit.outputs.again }}
+        value: ${{ jobs.gate.outputs.again }}
 permissions:
   actions: read
   contents: read
@@ -95,9 +95,103 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.fit.outputs.done == 'yes'
         with:
+          name: candidate-${{ inputs.round }}
+          path: |
+            native/v7/heads.json
+            native/v7/selected.json
+            native/v7/selection.json
+            models/dev/v7.js
+
+  validate:
+    needs: fit
+    if: needs.fit.outputs.again == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        model: [parent, candidate]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    env:
+      OPENING_START: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: matrix.model == 'parent' && inputs.round == 1
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51299890562
+          name: checkpoint-26
+      - uses: actions/download-artifact@v4
+        if: matrix.model == 'parent' && inputs.round > 1
+        with:
+          name: checkpoint-${{ inputs.parent }}
+      - uses: actions/download-artifact@v4
+        if: matrix.model == 'candidate'
+        with:
+          name: candidate-${{ inputs.round }}
+      - run: |
+          node native/v7/make-host.cjs
+          node native/v7/build.cjs
+          node native/v7/bench.cjs verify ${{ matrix.shard }}
+          node native/v7/bench.cjs match ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ inputs.round }}-${{ matrix.model }}-${{ matrix.shard }}
+          path: games-*.jsonl
+  gate:
+    needs: validate
+    runs-on: ubuntu-24.04
+    outputs:
+      again: ${{ steps.gate.outputs.again }}
+    env:
+      OPENING_START: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: validation-${{ inputs.round }}-parent-*
+          merge-multiple: true
+      - run: |
+          node native/v7/bench.cjs report
+          mv score.json parent-score.json
+          rm games-*.jsonl
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: validation-${{ inputs.round }}-candidate-*
+          merge-multiple: true
+      - run: |
+          node native/v7/bench.cjs report
+          mv score.json candidate-score.json
+      - id: gate
+        run: |
+          node -e 'const p=require("./parent-score.json"),c=require("./candidate-score.json");const accept=c.score>=p.score+3 && c.timeRatio<=p.timeRatio*1.03;console.log(JSON.stringify({parent:p.score,candidate:c.score,accept}));require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"accept="+accept+"\nagain=yes\n")'
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.accept == 'true'
+        with:
+          name: candidate-${{ inputs.round }}
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.accept != 'true' && inputs.round == 1
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51299890562
+          name: checkpoint-26
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.accept != 'true' && inputs.round > 1
+        with:
+          name: checkpoint-${{ inputs.parent }}
+      - uses: actions/upload-artifact@v4
+        with:
           name: checkpoint-${{ inputs.round }}
           path: |
             native/v7/heads.json
             native/v7/selected.json
             native/v7/selection.json
             models/dev/v7.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate-result-${{ inputs.round }}
+          path: |
+            parent-score.json
+            candidate-score.json
