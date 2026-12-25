@@ -1,7 +1,7 @@
 'use strict';
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
-const deadline=Date.parse('2026-12-23T20:28:00Z');
+const deadline=Date.now()+ 105*60*1000;
 const env=process.env;
 const [task,shard]=process.argv.slice(2);
 function output(k,v){fs.appendFileSync(env.GITHUB_OUTPUT,k+'='+v+'\n');}
