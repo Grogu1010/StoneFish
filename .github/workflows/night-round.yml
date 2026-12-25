@@ -19,7 +19,7 @@ permissions:
   contents: read
 env:
   ROUND: ${{ inputs.round }}
-  OPENING_START: ${{ inputs.seed }}
+  OPENING_START: 90001
   GENERATION: ${{ inputs.seed }}
 jobs:
   games:
@@ -38,8 +38,8 @@ jobs:
         if: inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51296555168
-          name: evolved
+          run-id: 51299890562
+          name: checkpoint-26
       - uses: actions/download-artifact@v4
         if: inputs.round > 1
         with:
@@ -50,7 +50,7 @@ jobs:
         if: steps.run.outputs.done == 'yes'
         with:
           name: batch-${{ inputs.round }}-${{ matrix.shard }}
-          retention-days: 1
+          retention-days: 7
           path: |
             learn-*.jsonl
             games-*.jsonl
@@ -73,8 +73,8 @@ jobs:
         if: inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51296555168
-          name: evolved
+          run-id: 51299890562
+          name: checkpoint-26
       - uses: actions/download-artifact@v4
         if: inputs.round > 1
         with:
