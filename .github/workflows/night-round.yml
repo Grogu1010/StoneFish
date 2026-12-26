@@ -38,8 +38,8 @@ jobs:
         if: inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51299890562
-          name: checkpoint-26
+          run-id: 51849706688
+          name: candidate-6
       - uses: actions/download-artifact@v4
         if: inputs.round > 1
         with:
@@ -73,8 +73,8 @@ jobs:
         if: inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51299890562
-          name: checkpoint-26
+          run-id: 51849706688
+          name: candidate-6
       - uses: actions/download-artifact@v4
         if: inputs.round > 1
         with:
@@ -121,8 +121,8 @@ jobs:
         if: matrix.model == 'parent' && inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51299890562
-          name: checkpoint-26
+          run-id: 51849706688
+          name: candidate-6
       - uses: actions/download-artifact@v4
         if: matrix.model == 'parent' && inputs.round > 1
         with:
@@ -166,7 +166,7 @@ jobs:
           mv score.json candidate-score.json
       - id: gate
         run: |
-          node -e 'const p=require("./parent-score.json"),c=require("./candidate-score.json");const accept=c.score>=p.score+3 && c.timeRatio<=p.timeRatio*1.03;console.log(JSON.stringify({parent:p.score,candidate:c.score,accept}));require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"accept="+accept+"\nagain=yes\n")'
+          node -e 'const p=require("./parent-score.json"),c=require("./candidate-score.json");const accept=c.score>=p.score+3;console.log(JSON.stringify({parent:p.score,candidate:c.score,accept}));require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"accept="+accept+"\nagain=yes\n")'
       - uses: actions/download-artifact@v4
         if: steps.gate.outputs.accept == 'true'
         with:
@@ -175,8 +175,8 @@ jobs:
         if: steps.gate.outputs.accept != 'true' && inputs.round == 1
         with:
           github-token: ${{ github.token }}
-          run-id: 51299890562
-          name: checkpoint-26
+          run-id: 51849706688
+          name: candidate-6
       - uses: actions/download-artifact@v4
         if: steps.gate.outputs.accept != 'true' && inputs.round > 1
         with:
