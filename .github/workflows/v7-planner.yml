@@ -2,7 +2,7 @@ name: StoneFish v7 strategic phases
 on:
   push:
     branches: [v7-strategic-150]
-    paths: ['.github/workflows/v7-planner.yml']
+    paths: ['.github/workflows/v7-planner.yml', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,9 @@ jobs:
           git diff --exit-code models/dev/v7.js
           node native/v7/build.cjs
           node native/v7/bench.cjs verify 0
+          node native/v7/plan-parity.cjs
   play:
+    if: contains(github.event.head_commit.message, '[match]')
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 300

@@ -1,0 +1,39 @@
+// Cross-check raw kernel and native translator at the same explicit node limit.
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const Chess=vm.runInThisContext(fs.readFileSync('StonefishChess.js','utf8')+';Chess');
+const ctx={atob,performance,StonefishV7Kernel:fs.readFileSync('native/v7/king.wasm').toString('base64')};
+vm.runInNewContext(fs.readFileSync('models/dev/v7.js','utf8'),ctx);
+const web=ctx.createStonefishV7Engine();
+const native=process.argv.includes('--wasm-only')?null:require('./index.cjs');
+const games=[
+  new Chess(),
+  new Chess('7k/8/5KQ1/8/8/8/8/8 w - - 0 1'),
+  new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'),
+  new Chess('4k3/P7/8/8/8/8/7p/4K3 w - - 0 1'),
+  new Chess('r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1'),
+  new Chess('6k1/8/8/8/5p2/8/6P1/6K1 w - - 0 1')
+];
+const game=new Chess();
+for(const u of ['e2e4','e7e5','g1f3','b8c6','f1c4','g8f6'])assert(game.move({from:u.slice(0,2),to:u.slice(2)}));
+games.push(game);
+const state=g=>JSON.stringify([g.fen(),g.historyStack,g.kingSq,[...g.positionCounts]]);
+const key=(m,s)=>[m.from,m.to,m.promotion,s.nodes,s.depth,s.score,s.phase,s.extensions,s.guarded];
+for(const g of games)for(let phase=1;phase<=6;phase++){
+  const opts={nodes:16384,phase},before=state(g);
+  const m=web.getStonefishV7Move(g,opts),a=key(m,web.SF7_LAST_SEARCH);
+  assert.equal(state(g),before);
+  if(native){
+    const n=native.move(g,opts);
+    assert.deepEqual(a,key(n,native.last));
+    assert.equal(state(g),before);
+  }
+  assert.equal(a[6],phase);
+  assert(a[7]<=3);
+  if(phase<6)assert.equal(a[7]+a[8],0);
+  assert(g.move(m));
+  if(g===games[1])assert(g.in_checkmate());
+  g._undoRaw();
+  assert.equal(state(g),before);
+}
+console.log(games.length*6,'engine checks passed',native?'native and Wasm':'Wasm');
