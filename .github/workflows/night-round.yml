@@ -53,7 +53,6 @@ jobs:
           retention-days: 7
           path: |
             learn-*.jsonl
-            games-*.jsonl
   fit:
     needs: games
     runs-on: ubuntu-24.04
@@ -86,13 +85,6 @@ jobs:
       - id: fit
         run: node native/v7/night-run.cjs fit
       - uses: actions/upload-artifact@v4
-        if: hashFiles('score.json') != ''
-        with:
-          name: result-${{ inputs.round }}
-          path: |
-            score.json
-            games-*.jsonl
-      - uses: actions/upload-artifact@v4
         if: steps.fit.outputs.done == 'yes'
         with:
           name: candidate-${{ inputs.round }}
@@ -109,7 +101,7 @@ jobs:
     timeout-minutes: 105
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 32
       matrix:
         model: [parent, candidate]
         shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
