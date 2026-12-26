@@ -41,3 +41,17 @@ for(const g of samples)for(let phase=1;phase<=6;phase++){
   assert.equal(key,state(g));
 }
 console.log('Strategic fixtures and 36 phase/position state checks passed');
+// Recorded signal activation regressions. Each expected sign is relative to
+// the moving side. These are not engine labels for the best chess move.
+const fixtures=require('./plan-fixtures.json');
+assert.deepEqual(fixtures.map(r=>r[0]),Array.from({length:150},(_,i)=>i+1));
+const cache=new Map();
+for(const [id,fen,history,score,uci,expected] of fixtures){
+  const key=JSON.stringify([fen,history,score]),g=new Chess(fen);
+  for(const u of history)assert(g.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'}));
+  if(!cache.has(key))cache.set(key,Planner.evaluate(g,6,score));
+  const row=cache.get(key).find(({m})=>g._alg(m.from)+g._alg(m.to)+(g._typeChar(m.promotion)||'')===uci);
+  assert(row,'missing move '+id);
+  assert.equal(Math.sign(row.v[id]),expected,'signal '+id);
+}
+console.log('All 150 recorded feature activations reproduced');

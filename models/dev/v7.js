@@ -268,7 +268,7 @@ const Planner = (() => {
     if(phase>=2){
       f[54]=Number(weakWings.size===2);
       f[64]=-a.danger;
-      f[67]=-e.stakes.filter(x=>!a.control[x]&&dx(x,a.k)<=1).length;
+      f[67]=-e.stakes.filter(x=>a.control[x]<=1&&dx(x,a.k)<=1).length;
       f[69]=-e.men.filter(x=>Math.abs(b[x])!==6&&at[x].some(y=>b[y]*s>=0&&!a.pawn[y])).length;
     }
     if(phase>=3){
