@@ -1,0 +1,69 @@
+name: StoneFish v7 strategic phases
+on:
+  push:
+    branches: [v7-strategic-150]
+    paths: ['.github/workflows/v7-planner.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          node native/v7/plan-test.cjs
+          node native/v7/make-host.cjs
+          git diff --exit-code models/dev/v7.js
+          node native/v7/build.cjs
+          node native/v7/bench.cjs verify 0
+  play:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      max-parallel: 16
+      fail-fast: true
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ee79ca0a80735b4a016b092b2e50c22365a5b442
+          path: reference
+          persist-credentials: false
+      - run: |
+          node native/v7/build.cjs
+          node reference/native/v7/build.cjs
+      - run: PLAN_REFERENCE=v67 node native/v7/plan-match.cjs play ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v67-${{ matrix.shard }}
+          path: plan-v67-*.jsonl
+      - run: node native/v7/plan-match.cjs play ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint-${{ matrix.shard }}
+          path: plan-checkpoint-*.jsonl
+  report:
+    needs: play
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          node native/v7/plan-match.cjs report
+          PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase-results
+          path: summary-*.json
