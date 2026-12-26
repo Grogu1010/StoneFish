@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  supersede:
+    if: github.event.head_commit.message == 'Replace capped experiment with autonomous v7 matches [match]'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Stop only the obsolete capped tournament
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          old=51927314305
+          repo=Grogu1010/StoneFish
+          head=$(gh run view "$old" -R "$repo" --json headSha --jq .headSha)
+          test "$head" = b9f68d498a928998e31f6b7b25d90f8d698b9b9b
+          if [ "$(gh run view "$old" -R "$repo" --json status --jq .status)" = in_progress ]; then
+            gh run cancel "$old" -R "$repo"
+          fi
   checks:
     runs-on: ubuntu-24.04
     steps:
@@ -21,9 +38,9 @@ jobs:
           node native/v7/plan-parity.cjs
   play:
     if: contains(github.event.head_commit.message, '[match]')
-    needs: checks
+    needs: [checks, supersede]
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 360
     strategy:
       max-parallel: 16
       fail-fast: true
@@ -40,6 +57,7 @@ jobs:
           persist-credentials: false
       - run: |
           node native/v7/build.cjs
+          node native/v7/plan-autonomy.cjs reference/models/dev/v7.js
           node reference/native/v7/build.cjs
       - run: PLAN_REFERENCE=v67 node native/v7/plan-match.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4

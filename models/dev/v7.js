@@ -1212,9 +1212,10 @@ function rank(g,mem,base,len,score,armx,phase){
       const deterministic = confidenceMode && options.timeMs === undefined && options.nodes === undefined;
       const confidence = deterministic && options.depth === undefined
         && !options.requireFullDepth && !options.requireFullRootDepth;
-      const requestedNodes = deterministic ? (confidence ? 4194304 : 12000000) : options.nodes;
+      const requestedNodes = options.nodes;
       let stopReason = 'depth';
       let stableIterations = 0;
+      const leaders = [];
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
         throw new RangeError('nodes must be an integer from 256 to 12000000');
       }
@@ -1224,7 +1225,7 @@ function rank(g,mem,base,len,score,armx,phase){
       // Explicit limits are reserved for controlled kernel diagnostics.
       const armx = confidence ? opponentEvidence(game, material) : null;
 
-      if (nodeLimit !== null) {
+      if (deterministic || nodeLimit !== null) {
         W.clearSearchTables();
         W.clearEvalCache();
       }
@@ -1246,7 +1247,13 @@ function rank(g,mem,base,len,score,armx,phase){
         };
       }
 
-      const fixedWork = nodeLimit !== null;
+      const fixedWork = deterministic || nodeLimit !== null;
+      // The older signed i32 kernels poll only on multiples of 256. This
+      // reserved non-aligned value cannot be reached by a signed poll.
+      // New kernels explicitly recognise the sentinel in both searches.
+      const unlimited = 0x7fffffff;
+      const kernelBudget = n => n === Infinity ? unlimited : n;
+      const nodesRead = () => (W.getNodeCount() >>> 0) + (W.getNodeHigh?.() >>> 0) * 4294967296;
       const requireFullDepth = options.requireFullDepth === true || options.requireFullRootDepth === true;
       // Share v6.7 root ordering and aspiration policy, keeping its clock separate.
       const adaptive = confidence || (!fixedWork && !requireFullDepth && options.timeMs === undefined);
@@ -1265,7 +1272,7 @@ function rank(g,mem,base,len,score,armx,phase){
         exposed = shield === 0 || rank >= 2;
       }
 
-      const targetDepth = options.depth ?? (material.endgame ? 34 : 30);
+      const targetDepth = options.depth ?? (confidence ? Infinity : material.endgame ? 34 : 30);
       const natural = !confidence && adaptive && options.depth === undefined;
       const plyCount = game.historyStack ? game.historyStack.length : 0;
       const openingPhase = plyCount < 14;
@@ -1302,8 +1309,8 @@ function rank(g,mem,base,len,score,armx,phase){
       const initialFastCap = natural ? Math.min(hardCapMs, softBaseMs * (sharp ? 2.05 : 1.80)) : baseTimeMs;
       let maxTimeMs = natural ? initialFastCap : baseTimeMs;
       let optTimeMs = natural ? softBaseMs : baseTimeMs;
-      const softNodeLimit = nodeLimit ?? 9000000;
-      const hardNodeLimit = nodeLimit ?? 12000000;
+      const softNodeLimit = deterministic ? Infinity : nodeLimit ?? 9000000;
+      const hardNodeLimit = deterministic ? Infinity : nodeLimit ?? 12000000;
 
       let contempt = staticScore <= -40 ? -10 : 16;
       if (adaptive && contempt < 0 && staticScore > -200 && game.halfmove >= 3) {
@@ -1442,7 +1449,7 @@ function rank(g,mem,base,len,score,armx,phase){
         const limit = Math.min(hardNodeLimit, W.getNodeCount() +
           Math.floor(Math.min(remaining * 0.42, 105) * estNodesPerMs));
         replyChecks++;
-        const bound = W.evalCandidate(0, completedDepth + 1, -floor, 1 - floor, limit);
+        const bound = W.evalCandidate(0, completedDepth + 1, -floor, 1 - floor, kernelBudget(limit));
         if (bound >= floor) return true;
         if (bound <= -INF) {
           replyAborts++;
@@ -1625,7 +1632,7 @@ function rank(g,mem,base,len,score,armx,phase){
           const stepHardLimit = Math.min(hardNodeLimit, nodesBefore + timeBudgetNodes);
 
           iterationLeader = memI32[rootMoveBase];
-          aborted = W.searchDepth(depth, alpha, beta, stepHardLimit) !== 0;
+          aborted = W.searchDepth(depth, alpha, beta, kernelBudget(stepHardLimit)) !== 0;
           nativeAborted = aborted;
 
           const dt = fixedWork ? 0 : performance.now() - stepNow;
@@ -1686,6 +1693,7 @@ function rank(g,mem,base,len,score,armx,phase){
         }
 
         if (aborted) {
+          if (confidence) throw Error('Autonomous search aborted');
           stopReason = 'node-limit';
           const candidate = memI32[outBase];
           const score = memI32[outBase + 1];
@@ -1754,16 +1762,21 @@ function rank(g,mem,base,len,score,armx,phase){
           const focus = plan.rows.find(r=>r.word===bestMove);
           const volatilePlan = focus?.extend || focus?.guard && secondBestGap<20;
           const minDepth = (clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11) + (volatilePlan ? 1 : 0);
-          if (!reducedRoot && !verifyLead && depth >= minDepth && stableIterations >= (clear ? 2 : 3)
+          leaders.push([bestMove,prevScore]);
+          if(leaders.length>4)leaders.shift();
+          const values=leaders.map(x=>x[1]);
+          const recurring=leaders.length===4 && new Set(leaders.map(x=>x[0])).size<=2
+            && Math.max(...values)-Math.min(...values)<=32;
+          if (!reducedRoot && !verifyLead && depth >= minDepth && (stableIterations >= (clear ? 2 : 3) || recurring)
               && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
             // Search the leader in an aspiration window. A fail-low or
             // fail-high requires another complete iteration, not a guess.
             const margin = material.endgame ? 20 : 28;
             const floor = prevScore - margin, ceiling = prevScore + margin;
-            const limit = Math.min(hardNodeLimit, W.getNodeCount() + 1048576);
+            const limit = Infinity;
             if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
             replyChecks++;
-            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, limit);
+            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, kernelBudget(limit));
             if (score <= -INF || W.getNodeCount() >= limit) {
               replyAborts++;
             } else if (score <= floor || score >= ceiling) {
@@ -1775,7 +1788,7 @@ function rank(g,mem,base,len,score,armx,phase){
               const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
               let confirmed = 0;
               for (let i = 1; i < rootLen; i++) {
-                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, limit);
+                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, kernelBudget(limit));
                 if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
                 if (rival > threshold) { rivalFailCount++; break; }
                 confirmed++;
@@ -1783,7 +1796,7 @@ function rank(g,mem,base,len,score,armx,phase){
               if (confirmed === rootLen - 1) {
                 allRivalConfirmed++;
                 convergenceExit = true;
-                stopReason = 'verified';
+                stopReason = 'verified'; prevScore=score;
                 // Consider a practical alternative only after a full rival proof.
                 // The alternative must also pass a same-depth search inside the window.
                 const lead=plan.rows.find(r=>r.word===bestMove);
@@ -1792,7 +1805,7 @@ function rank(g,mem,base,len,score,armx,phase){
                   const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(alt.word);
                   const lower=score-cfg.tie-1,upper=threshold+1;
                   if(idx>0){
-                    const sc=W.evalCandidate(idx,depth+1,-upper,-lower,limit);
+                    const sc=W.evalCandidate(idx,depth+1,-upper,-lower,kernelBudget(limit));
                     if(sc>lower&&sc<upper&&W.getNodeCount()<limit){
                       bestMove=alt.word;prevScore=sc;stopReason='verified-tie';
                     }
@@ -1817,11 +1830,11 @@ function rank(g,mem,base,len,score,armx,phase){
         && (confidence ? W.getNodeCount() < hardNodeLimit : searchDeadline - performance.now() >= 20)
         && (prevScore >= 150 || prevScore === -contempt || [...game.positionCounts.values()].some(n => n >= 2))) {
         const escRem = confidence ? 0 : Math.min(140, searchDeadline - performance.now());
-        const budget = confidence ? 262144 : Math.floor(escRem * estNodesPerMs * 0.65);
+        const budget = confidence ? Infinity : Math.floor(escRem * estNodesPerMs * 0.65);
         const limit = Math.min(hardNodeLimit, W.getNodeCount() + budget);
         const moves = Array.from(memI32.subarray(rootMoveBase, rootMoveBase + rootLen));
         escape = cycleExit(game, moves, bestMove, lastFullDepth, prevScore, -contempt, staticScore,
-          (i, d, floor) => W.evalCandidate(i, d - 1, -INF, 1 - floor, limit),
+          (i, d, floor) => W.evalCandidate(i, d - 1, -INF, 1 - floor, kernelBudget(limit)),
           () => (confidence || performance.now() + 4 < Math.min(searchDeadline, performance.now() + 140)) && W.getNodeCount() < limit);
         if (escape) {
           stopReason = 'cycle-exit';
@@ -1835,9 +1848,9 @@ function rank(g,mem,base,len,score,armx,phase){
       const missesAfter = W.getEvalMisses();
       const dHits = hitsAfter - evalHitsBefore;
       const dMisses = missesAfter - evalMissesBefore;
-      const totalNodes = W.getNodeCount();
+      const totalNodes = nodesRead();
 
-      const searchInfo = {
+      const searchInfo = { autonomous:confidence,
         phase:options.phase ?? 6, extensions:plan.rows.filter(r=>r.extend).length, guarded:plan.rows.filter(r=>r.guard).length, wdl:predict(heads.wdl,context(game,prevScore)), tacticalRoots:plan.rows.filter(r=>r.sac).length,
         ...(confidence ? { stopReason, stableIterations, armx } : {}),
         depth: completedDepth,

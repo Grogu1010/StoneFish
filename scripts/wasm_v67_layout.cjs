@@ -162,7 +162,7 @@ function addGlobals(b) {
     ['side', 1], ['castling', 15], ['ep', -1], ['halfmove', 0], ['wk', 4], ['bk', 60],
     ['incMg', 0], ['incEg', 0], ['incPhase', 0], ['incWPhase', 0], ['incBPhase', 0],
     ['incWRawMat', 0], ['incBRawMat', 0],
-    ['nodeCount', 0], ['hardNodeLimit', 160000], ['abortSearch', 0], ['searchAge', 0],
+    ['nodeCount', 0], ['nodeHigh', 0], ['hardNodeLimit', 160000], ['abortSearch', 0], ['searchAge', 0],
     ['evalCacheEnabled', 0], ['evalCacheEpochCount', 1], ['evalCacheHits', 0], ['evalCacheMisses', 0], ['ttEvalHits', 0],
     ['rootSide', 1], ['armx11Contempt', 0], ['rootHistLen', 0],
     ['exactRepetition', 0], ['nullPly', -1],

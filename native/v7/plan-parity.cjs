@@ -37,3 +37,12 @@ for(const g of games)for(let phase=1;phase<=6;phase++){
   assert.equal(state(g),before);
 }
 console.log(games.length*6,'engine checks passed',native?'native and Wasm':'Wasm');
+// Normal options must reach a chess decision without a node or timer exit.
+for(const g of [games[0],games[1],new Chess('1r2kb1r/ppq1pp2/2n4p/4Pb2/2p5/2N3Q1/PPP2PPP/R1BR2K1 w k - 4 18')]){
+  const engine=native||{move:web.getStonefishV7Move,get last(){return web.SF7_LAST_SEARCH;}};
+  const before=state(g),move=engine.move(g),info=engine.last;
+  assert.equal(state(g),before);
+  assert(info.autonomous&&!('nodeLimit' in info));
+  assert(['mate','verified','verified-tie','cycle-exit'].includes(info.stopReason));
+  console.log('Autonomous',move.from+move.to,info.nodes,info.stopReason);
+}

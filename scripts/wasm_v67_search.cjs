@@ -63,7 +63,8 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.if_(d.le(d.get('depth'), d.i32(0)), [d.ret(d.call('qsearch', d.get('alpha'), d.get('beta'), d.get('ply'), d.i32(7)))]),
 
     d.gset('nodeCount', d.add(d.gget('nodeCount'), d.i32(1))),
-    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit'))), [
+    d.if_(d.eqz(d.gget('nodeCount')), [d.gset('nodeHigh', d.add(d.gget('nodeHigh'), d.i32(1)))]),
+    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.and(d.ne(d.gget('hardNodeLimit'), d.i32(0x7fffffff)), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit')))), [
       d.gset('abortSearch', d.i32(1)),
       d.ret(d.get('alpha'))
     ]),
@@ -998,6 +999,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.gset('evalCacheEnabled', d.i32(pulse ? 1 : 0)),
     d.gset('rootSide', d.gget('side')),
     d.gset('nodeCount', d.i32(0)),
+    d.gset('nodeHigh', d.i32(0)),
     d.gset('abortSearch', d.i32(0)),
     d.set('rootCount', d.call('generatePseudoMoves', d.i32(0), d.i32(0))),
     d.if_(d.eqz(d.get('rootCount')), [
@@ -1275,6 +1277,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.i64(0n)
   ), true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
+  b.addFunc('getNodeHigh', [], T_I32, [], () => d.gget('nodeHigh'), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
   b.addFunc('getPhaseInfo', [], T_I32, [['ph', T_I32], ['nkp', T_I32], ['t', T_I32]], () => d.seq(
     d.set('ph', d.min32(d.i32(24), d.add(

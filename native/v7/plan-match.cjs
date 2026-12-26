@@ -6,7 +6,7 @@ const {Worker,isMainThread,workerData}=require('node:worker_threads');
 const read=p=>fs.readFileSync(p,'utf8');
 const [task,arg]=process.argv.slice(2);
 const seed=Number(process.env.OPENING_START||90001);
-const budget=Number(process.env.PLAN_NODES||0);
+const budget=null; // The worker always lets v7 decide when to stop.
 const opponent=process.env.PLAN_REFERENCE||'checkpoint';
 const root=process.env.PLAN_BASE||'reference';
 const batches=opponent==='v67'?[6]:[1,2,3,4,5,6];
@@ -20,7 +20,7 @@ function rules(){
   return {ctx,models:vm.runInContext('workerModels',ctx),Chess:vm.runInContext('Chess',ctx)};
 }
 function engine(dir){
-  if(!budget)return require(require('node:path').resolve(dir,'native/v7/index.cjs'));
+  if(process.env.PLAN_WASM!=='1')return require(require('node:path').resolve(dir,'native/v7/index.cjs'));
   const ctx={performance,atob,StonefishV7Kernel:fs.readFileSync('native/v7/king.wasm').toString('base64')};
   vm.runInNewContext(read(dir+'/models/dev/v7.js'),ctx);
   const e=ctx.createStonefishV7Engine();
@@ -39,7 +39,7 @@ function openings(){
 async function play(shard,ids){
   const {ctx,models}=rules(),candidate=engine('.'),other=opponent==='checkpoint'?engine(root):null;
   const commit=ctx.commitChosenMove;
-  const options=budget?{nodes:budget}:{};
+
   for(const phase of batches){
     const path=filename(phase,shard);
     fs.writeFileSync(path,'');
@@ -48,14 +48,19 @@ async function play(shard,ids){
       let fen;
       candidate.reset();other?.reset();
       if(!other)ctx.stonefishV67ResetSearch();
-      models.plan=g=>candidate.move(g,{...options,phase});
-      models.reference=g=>other?other.move(g,options):ctx.getStonefishV67Move(g,options);
+      models.plan=g=>candidate.move(g,{phase});
+      models.reference=g=>other?other.move(g):ctx.getStonefishV67Move(g);
       ctx.commitChosenMove=(g,m)=>{
         if(!moves.length)fen=g.fen();
-        const info=(g.side===1)===(side==='white')?candidate.last:other?other.last:ctx.SF67_LAST_SEARCH;
+        const ourTurn=(g.side===1)===(side==='white');
+        const info=ourTurn?candidate.last:other?other.last:ctx.SF67_LAST_SEARCH;
         assert(info&&Number.isFinite(info.nodes));
+        if(ourTurn||other){
+          assert(!('nodeLimit' in info));
+          assert(['forced','mate','verified','verified-tie','cycle-exit'].includes(info.stopReason),String(info.stopReason));
+        }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
-        moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0]);
+        moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null]);
         commit(g,m);
       };
       const keys=i<50?['plan','reference']:['reference','plan'];
