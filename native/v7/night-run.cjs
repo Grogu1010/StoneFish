@@ -16,11 +16,9 @@ if(task==='play'){
   if(Date.now()>=deadline)process.exit(0);
   node('make-host');node('build');node('bench','verify',shard);
   node('learn',shard);
-  node('bench','match',shard);
   output('done','yes');
 }else if(task==='fit'){
-  if(Date.now()>=deadline||!Array.from({length:16},(_,i)=>fs.existsSync('games-'+i+'.jsonl')&&fs.existsSync('learn-'+i+'.jsonl')).every(Boolean))process.exit(0);
-  node('bench','report');
+  if(Date.now()>=deadline||!Array.from({length:16},(_,i)=>fs.existsSync('learn-'+i+'.jsonl')).every(Boolean))process.exit(0);
   node('night-fit');
   fs.copyFileSync('heads.json','native/v7/heads.json');
   node('make-host');node('build');node('bench','verify','0');
