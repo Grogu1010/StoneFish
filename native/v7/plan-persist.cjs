@@ -3,7 +3,7 @@
 // synchronous, arbitrarily long search. Session cutoff never chooses a move.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawn,spawnSync}=require('node:child_process');
 const {score}=require('./plan-match.cjs');
-const prefix='v7-confirm-progress-';
+const prefix='v7-duel-progress-';
 const shard=Number(process.argv[3]),mode=process.argv[2];
 const ref=i=>'refs/heads/'+prefix+i;
 function git(args,cwd=process.cwd(),allowFailure=false){

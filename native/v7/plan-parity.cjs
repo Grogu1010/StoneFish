@@ -46,3 +46,22 @@ for(const g of [games[0],games[1],new Chess('1r2kb1r/ppq1pp2/2n4p/4Pb2/2p5/2N3Q1
   assert(['mate','consensus','verified','verified-tie','cycle-exit'].includes(info.stopReason));
   console.log('Autonomous',move.from+move.to,info.nodes,info.stopReason);
 }
+
+for(const fen of ['8/1K1B4/5k2/pp2p3/4P2p/2Pn4/Pr4p1/6B1 w - - 0 52','r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3']){
+  const g=new Chess(fen),before=state(g);
+  web.stonefishV7ResetSearch();
+  const m=web.getStonefishV7Move(g),s=web.SF7_LAST_SEARCH;
+  assert.equal(state(g),before);
+  assert(s.autonomous && !('nodeLimit' in s));
+  if(g.halfmove===0)assert.equal(s.duels,0);
+  else assert.equal(s.duels,1);
+  if(s.reversals)assert(s.fullRootDepth>=20);
+  if(native){
+    native.reset();
+    const n=native.move(g);
+    assert.deepEqual(key(n,native.last),key(m,s));
+    assert.equal(state(g),before);
+  }
+  assert(g.move(m));
+  console.log('Duel test',m.from+m.to,s.depth,s.nodes,s.duels,s.reversals);
+}
