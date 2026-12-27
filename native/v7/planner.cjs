@@ -96,18 +96,21 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
     const mobility=[],power=[],targets=new Set(), pins=new Set();
     const safe=x=>b[x]*s<=0&&!e.pawn[x]&&a.control[x]>=e.control[x];
     const outpost=x=>rel(x,s)>=3&&a.pawn[x]&&!challenge(e,x);
-    const shield=home.filter(x=>b[x]===s).length;
-    const holes=home.filter(x=>e.control[x]&&!a.pawn[x]).length;
+    let shield=0,holes=0,exits=0,invasion=0;
+    for(const x of home){
+      if(b[x]===s)shield++;
+      if(e.control[x]&&!a.pawn[x])holes++;
+    }
     const centreLead=e.home-a.home;
     const castled=rel(a.k,s)===0&&Math.abs(file(a.k)-3.5)>1.5;
     const opposite=dx(a.k,e.k)>=4;
     for(const x of zone){
+      if(b[x]*s>=0&&!a.control[x])exits++;
+      if(a.control[x]>e.control[x])invasion++;
       for(const q of a.sources[x]||[])if(q!==a.k)attack.add(q);
       for(const q of e.sources[x]||[])if(q!==e.k)guards.add(q);
     }
-    const exits=zone.filter(x=>b[x]*s>=0&&!a.control[x]).length;
     const force=attack.size-guards.size;
-    const invasion=zone.filter(x=>a.control[x]>e.control[x]).length;
     a.pressure=attack.size+invasion+Math.max(0,force);
     a.danger=holes+e.control[a.k]*2;
     if(opening){
@@ -232,7 +235,10 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       }
     }
     f[29]=a.b.some(x=>a.b.some(y=>colour(x)!==colour(y)))?(closed?1:3):0;
-    f[31]=squares.filter(x=>!b[x]&&outpost(x)&&jumps[x].some(y=>b[y]===2*s)).length;
+    if(a.n.length)for(const x of squares){
+      if(b[x]||!outpost(x))continue;
+      for(const y of jumps[x])if(b[y]===2*s){f[31]++;break;}
+    }
     a.power=power;a.targets=targets;a.exits=exits;a.pins=pins;
     a.worst=mobility.length?Math.min(...mobility):0;
     if(phase>=2){

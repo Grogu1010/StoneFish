@@ -2,9 +2,9 @@
 // Default play only. A complete root iteration already compared every move.
 // Reuse that comparison and reserve a separate probe for a strategic tie.
 module.exports=function consensus(src){
-  src=src.replace('const leaders = [];','const leaders = []; let pending = null, duel = null; let defences=0,counterplay=false; let duels=0, reversals=0;')
+  src=src.replace('const leaders = [];','const leaders = []; let pending = null, duel = null; let defences=0,counterplay=false; let duels=0, reversals=0, extraProbes=0, probeNodes=0, reopened=0;')
     .replace('stableIterations < 2 && lastFullDepth', '!pending && stableIterations < 2 && lastFullDepth');
-  src=src.replace('const searchInfo = {','const searchInfo = { defences,counterplay,duels,reversals,');
+  src=src.replace('const searchInfo = {','const searchInfo = { defences,counterplay,duels,reversals,extraProbes,probeNodes,reopened,');
   const start=src.indexOf('          // Count only consecutive completed iterations');
   const end=src.indexOf('\n        }\n      }\n\n      if (recoveredMove)',start);
   if(start<0||end<0)throw Error('Changed confidence loop');
@@ -57,9 +57,40 @@ module.exports=function consensus(src){
               const lead=W.evalCandidate(a,depth,-prevScore-48,48-prevScore,kernelBudget(Infinity));
               const threshold=Math.max(prevScore-48,Math.min(prevScore+48,lead));
               const rival=W.evalCandidate(b,depth,-threshold-1,-threshold,kernelBudget(Infinity));
-              duel={lead,rival};
+              duel={lead,rival,word:challenger.word,depth};
               if(rival>threshold||lead<=prevScore-48){
                 reversals++;
+                pending=null;
+                continue;
+              }
+            }
+          }
+          // Test the leader and a fresh alternative three plies beyond the completed root.
+          // A scout can reopen the whole search, never select a move.
+          if(!settled && !extraProbes && !rootInCheck && Math.abs(prevScore)<300){
+            const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
+            const skip=duel?.depth===depth?duel.word:0;
+            let idx=-1,priority=-Infinity;
+            for(const r of plan.rows){
+              if(r.word===bestMove || r.word===skip || r.plan.draw)continue;
+              const i=roots.indexOf(r.word);
+              if(i<0)continue;
+              const p=Number(leaders.some(l=>l[0]===r.word))*4+
+                Number(i===1)*2+Number(!!r.extend)+Number(!!r.guard)+
+                Number(r.plan.check)+r.utility+1/(1+i);
+              if(p>priority){idx=i;priority=p;}
+            }
+            if(idx>=0){
+              const before=W.getNodeCount()>>>0;
+              const target=duel?.depth===depth?duel.lead:prevScore;
+              // Null windows test both a loss of 24 cp and a stronger rival.
+              const safety=target-24;
+              const lead=W.evalCandidate(roots.indexOf(bestMove),depth+2,-safety,-safety+1,kernelBudget(Infinity));
+              const score=W.evalCandidate(idx,depth+2,-target-1,-target,kernelBudget(Infinity));
+              probeNodes=(W.getNodeCount()-before)>>>0;
+              extraProbes++;
+              if(lead<safety || score>target){
+                reopened++;
                 pending=null;
                 continue;
               }
