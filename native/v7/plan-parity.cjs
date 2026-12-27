@@ -43,6 +43,6 @@ for(const g of [games[0],games[1],new Chess('1r2kb1r/ppq1pp2/2n4p/4Pb2/2p5/2N3Q1
   const before=state(g),move=engine.move(g),info=engine.last;
   assert.equal(state(g),before);
   assert(info.autonomous&&!('nodeLimit' in info));
-  assert(['mate','verified','verified-tie','cycle-exit'].includes(info.stopReason));
+  assert(['mate','consensus','verified','verified-tie','cycle-exit'].includes(info.stopReason));
   console.log('Autonomous',move.from+move.to,info.nodes,info.stopReason);
 }

@@ -1748,74 +1748,44 @@ function rank(g,mem,base,len,score,armx,phase){
 
         if (Math.abs(prevScore) > MATE_BOUND) { stopReason = 'mate'; break; }
         if (confidence) {
-          // Count only consecutive completed iterations with a stable principal
-          // move and score. A narrow gap calls for a deeper verification.
-          const stable = bestMove === prevBestMove && Math.abs(prevScore - prevPrevScore) <= 18;
-          stableIterations = stable ? stableIterations + 1 : 0;
-          // Follow v6.7's convergence thresholds without a minimum duration.
-          const decisive = Math.abs(prevScore) >= 380 && Math.sign(staticScore) === Math.sign(prevScore);
-          const quietEnding = material.endgame && material.nonKingPieces <= 6 && !race
-            && Math.abs(prevScore) >= 95 && secondBestGap >= 45;
-          const clear = !rootInCheck && !danger && !verifyLead
-            && (decisive || quietEnding || secondBestGap >= 150);
-          const closeBattle = phase >= 8 && Math.abs(prevScore) < 160;
-          const focus = plan.rows.find(r=>r.word===bestMove);
-          const volatilePlan = focus?.extend || focus?.guard && secondBestGap<20;
-          const minDepth = (clear ? 10 : sharp ? 13 : closeBattle ? 12 : 11) + (volatilePlan ? 1 : 0);
+
+          if (reducedRoot) continue;
+          const focus=plan.rows.find(r=>r.word===bestMove);
+          const decisive=Math.abs(prevScore)>=380 && Math.sign(staticScore)===Math.sign(prevScore);
+          const clear=!rootInCheck&&!danger&&(decisive||secondBestGap>=150);
+          const tactical=sharp||rootInCheck||focus?.extend||focus?.guard&&secondBestGap<20;
+          const ready=clear?10:tactical?13:phase>=8&&Math.abs(prevScore)<160?12:11;
+          const prior=leaders.at(-1);
+          stableIterations=prior && prior[0]===bestMove ? stableIterations+1 : 0;
           leaders.push([bestMove,prevScore]);
-          if(leaders.length>4)leaders.shift();
-          const values=leaders.map(x=>x[1]);
-          const recurring=leaders.length===4 && new Set(leaders.map(x=>x[0])).size<=2
-            && Math.max(...values)-Math.min(...values)<=32;
-          if (!reducedRoot && !verifyLead && depth >= minDepth && (stableIterations >= (clear ? 2 : 3) || recurring)
-              && memI32[rootMoveBase] === bestMove && depth + 2 <= targetDepth) {
-            // Search the leader in an aspiration window. A fail-low or
-            // fail-high requires another complete iteration, not a guess.
-            const margin = material.endgame ? 20 : 28;
-            const floor = prevScore - margin, ceiling = prevScore + margin;
-            const limit = Infinity;
-            if (limit <= W.getNodeCount()) { stopReason = 'node-limit'; break; }
-            replyChecks++;
-            const score = W.evalCandidate(0, depth + 1, -ceiling, -floor, kernelBudget(limit));
-            if (score <= -INF || W.getNodeCount() >= limit) {
-              replyAborts++;
-            } else if (score <= floor || score >= ceiling) {
-              replyFailures++;
-            } else {
-              // Use a null window at the SAME depth for every alternative.
-              // Accept a near tie. Never promote an unverified probe move.
-              allRivalAttempts++;
-              const threshold = score + (armx?.threatened ? 2 : material.endgame ? 3 : 6);
-              let confirmed = 0;
-              for (let i = 1; i < rootLen; i++) {
-                const rival = W.evalCandidate(i, depth + 1, -threshold - 1, -threshold, kernelBudget(limit));
-                if (rival <= -INF || W.getNodeCount() >= limit) { replyAborts++; break; }
-                if (rival > threshold) { rivalFailCount++; break; }
-                confirmed++;
-              }
-              if (confirmed === rootLen - 1) {
-                allRivalConfirmed++;
-                convergenceExit = true;
-                stopReason = 'verified'; prevScore=score;
-                // Consider a practical alternative only after a full rival proof.
-                // The alternative must also pass a same-depth search inside the window.
-                const lead=plan.rows.find(r=>r.word===bestMove);
-                const alt=plan.rows.filter(r=>r.utility>lead.utility+.32&&!r.plan.draw).sort((a,b)=>b.utility-a.utility)[0];
-                if(alt && Math.abs(score)<250 && W.getNodeCount()+8192<limit){
-                  const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(alt.word);
-                  const lower=score-cfg.tie-1,upper=threshold+1;
-                  if(idx>0){
-                    const sc=W.evalCandidate(idx,depth+1,-upper,-lower,kernelBudget(limit));
-                    if(sc>lower&&sc<upper&&W.getNodeCount()<limit){
-                      bestMove=alt.word;prevScore=sc;stopReason='verified-tie';
-                    }
-                  }
-                }
-                break;
+          if(leaders.length>5)leaders.shift();
+          if(verifyLead||depth<ready||leaders.length<4)continue;
+          const scores=leaders.map(r=>r[1]);
+          const spread=Math.max(...scores)-Math.min(...scores);
+          const support=leaders.filter(r=>r[0]===bestMove).length;
+          const consistent=stableIterations>=(clear?2:3) &&
+            (Math.abs(prevScore-prior[1])<=24 || decisive&&scores.slice(-3).every(s=>s* Math.sign(prevScore)>300));
+          const split=support>=2 && new Set(leaders.map(r=>r[0])).size<=2 && spread<=32;
+          // Persistent uncertainty: require renewed support for the leader or
+          // agreement on the outcome across different moves. Never use time or nodes.
+          const agreement=leaders.length===5 && ((support>=3&&Math.abs(prevScore-prior[1])<=48)||spread<=18||
+            scores.every(s=>s*Math.sign(prevScore)>380));
+          if(!consistent&&!split&&!agreement)continue;
+          convergenceExit=true;
+          stopReason='consensus';
+          if(focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
+            const alt=plan.rows.filter(r=>r.utility>focus.utility+.32&&!r.plan.draw)
+              .sort((a,b)=>b.utility-a.utility)[0];
+            if(alt){
+              const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(alt.word);
+              const lower=prevScore-cfg.tie-1,upper=prevScore+2;
+              if(idx>=0){
+                const sc=W.evalCandidate(idx,depth,-upper,-lower,kernelBudget(Infinity));
+                if(sc>lower&&sc<upper){bestMove=alt.word;prevScore=sc;stopReason='verified-tie';}
               }
             }
-            stableIterations = 0;
           }
+          break;
         }
       }
 

@@ -3,7 +3,7 @@
 // synchronous, arbitrarily long search. Session cutoff never chooses a move.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{spawn,spawnSync}=require('node:child_process');
 const {score}=require('./plan-match.cjs');
-const prefix='v7-progress-51928645546-';
+const prefix='v7-efficient-progress-';
 const shard=Number(process.argv[3]),mode=process.argv[2];
 const ref=i=>'refs/heads/'+prefix+i;
 function git(args,cwd=process.cwd(),allowFailure=false){
@@ -62,7 +62,7 @@ if(mode==='collect'){
   let child,closed=false,exiting=false;
   function run(opponent){
     return new Promise((resolve,reject)=>{
-      child=spawn(process.execPath,[path.join(__dirname,'plan-match.cjs'),'play',String(shard)],{stdio:'inherit',env:{...process.env,PLAN_STATE:stateFile,PLAN_REFERENCE:opponent,PLAN_RECOVER:'1'}});
+      child=spawn(process.execPath,[path.join(__dirname,'plan-match.cjs'),'play',String(shard)],{stdio:'inherit',env:{...process.env,PLAN_STATE:stateFile,PLAN_REFERENCE:opponent}});
       child.once('error',reject);
       child.once('exit',(code,signal)=>{child=null;resolve({code,signal});});
     });
@@ -80,12 +80,7 @@ if(mode==='collect'){
   const cutoff=setTimeout(()=>{exiting=true;console.log('Session ending; unfinished search will be retried');child?.kill('SIGTERM');},330*60*1000);
   async function main(){
     try{
-      const initial=fs.existsSync(stateFile)?readState(stateFile):null;
-      if(!initial||initial.active?.opponent!=='checkpoint'){
-        const r=await run('v67');publish(true);
-        if(r.code!==0||exiting){process.exitCode=75;return;}
-      }
-      const r=await run('checkpoint');publish(true);
+      const r=await run('v67');publish(true);
       if(r.code!==0||exiting)process.exitCode=75;
     }finally{
       closed=true;clearInterval(poll);clearInterval(heartbeat);clearTimeout(cutoff);

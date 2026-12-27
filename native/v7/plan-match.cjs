@@ -10,9 +10,6 @@ const opponent=process.env.PLAN_REFERENCE||'checkpoint';
 const root=process.env.PLAN_BASE||'reference';
 const batches=opponent==='v67'?[6]:[1,2,3,4,5,6];
 const filename=(phase,shard)=>'plan-'+opponent+'-'+phase+'-'+shard+'.jsonl';
-const sourceRun=51928645546;
-// Recovered from the archived worker consoles. Move histories and timings were lost.
-const recovered=[[1,'draw',532],[4,'draw',51],[5,'white',153],[7,'draw',468],[8,'draw',189],[10,'draw',127],[17,'white',147],[21,'draw',236],[24,'black',208],[26,'white',107],[42,'white',61],[58,'draw',355],[74,'draw',111]];
 function rules(){
   const ctx=vm.createContext({console,atob,performance});
   const worker=read('test-worker.js');
@@ -64,14 +61,6 @@ async function play(shard,ids){
   const path=process.env.PLAN_STATE||'plan-state-'+opponent+'-'+shard+'.json';
   const state=fs.existsSync(path)?JSON.parse(read(path)):{version:1,seed,shard,rows:[],active:null};
   assert(state.version===1&&state.seed===seed&&state.shard===shard);
-  if(process.env.PLAN_RECOVER==='1'&&opponent==='v67'){
-    assert.equal(seed,90001);
-    for(const [i,outcome,pliesAfterOpening] of recovered){
-      if(i%16!==shard||state.rows.some(x=>x.opponent===opponent&&x.phase===6&&x.i===i))continue;
-      const a=newActive(ctx,Chess,6,i,ids[i%50]);
-      state.rows.push({phase:6,opponent,budget,i,side:a.side,fen:a.fen,openingIndex:a.openingIndex,outcome,recoveredFrom:sourceRun,pliesAfterOpening});
-    }
-  }
   save(path,state);
   for(const phase of batches){
     for(let i=shard;i<100;i+=16){
@@ -100,7 +89,7 @@ async function play(shard,ids){
         assert(info&&Number.isFinite(info.nodes));
         if(ourTurn||other){
           assert(!('nodeLimit' in info));
-          assert(['forced','mate','verified','verified-tie','cycle-exit'].includes(info.stopReason),String(info.stopReason));
+          assert(['forced','mate','verified','consensus','verified-tie','cycle-exit'].includes(info.stopReason),String(info.stopReason));
         }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
         a.metrics[key].moves++;a.metrics[key].thinkMs+=elapsed;
@@ -138,7 +127,9 @@ function report(){
     const points=pairs.map(pair=>pair.reduce((n,g)=>n+(g.side===g.outcome?1:g.outcome==='draw'?.5:0),0));
     const total=points.reduce((a,b)=>a+b,0);
     const margin95=games.length===100?2.01*50*Math.sqrt(points.reduce((s,x)=>s+(x-total/50)**2,0)/(50*49)):null;
-    summary.push({phase,opponent,budget,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
+    const perMove=key=>games.length?games.reduce((n,g)=>n+g.metrics[key].thinkMs,0)/games.reduce((n,g)=>n+g.metrics[key].moves,0):null;
+    const planMs=perMove('plan'),referenceMs=perMove('reference');
+    summary.push({phase,opponent,budget,planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
