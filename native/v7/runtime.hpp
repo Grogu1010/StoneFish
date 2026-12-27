@@ -1,5 +1,9 @@
 #pragma once
 #include <node_api.h>
+#ifdef __linux__
+#include <sys/mman.h>
+#include <cstdlib>
+#endif
 #include <immintrin.h>
 #include <bit>
 #include <cstdint>
@@ -26,7 +30,17 @@ static void initMemory(napi_env env,napi_value exports,unsigned char*& ptr,size_
     void* raw;
     napi_value buffer, memory;
     napi_ref ref;
+    #if defined(__linux__) && defined(MADV_HUGEPAGE) && defined(SF_FAST)
+    constexpr size_t page=2u<<20;
+    raw=std::aligned_alloc(page,(size+page-1)&~(page-1));
+    if(raw)madvise(raw,size,MADV_HUGEPAGE);
+    if(!raw || napi_create_external_arraybuffer(env,raw,size,[](napi_env,void* p,void*){std::free(p);},nullptr,&buffer)!=napi_ok){
+        std::free(raw);
+        if(napi_create_arraybuffer(env,size,&raw,&buffer)!=napi_ok) abort();
+    }
+    #else
     if(napi_create_arraybuffer(env,size,&raw,&buffer)!=napi_ok) abort();
+    #endif
     ptr=static_cast<unsigned char*>(raw);
     memset(ptr,0,size);
     napi_create_reference(env,buffer,1,&ref);

@@ -45,7 +45,7 @@ function predict(net,x,hidden=[]){
 // Position and transition features only. No opening keys, move strings or FEN book.
 // Indices correspond to the strategic checklist. Positive is good for the side
 // being evaluated. These signals guide ordering/protection, never replace alpha-beta.
-const Planner = (() => {
+const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
   const file = q => q & 7, rank = q => q >> 3, colour = q => (file(q)+rank(q))&1;
   const rel = (q,s) => s===1 ? rank(q) : 7-rank(q);
   const dx = (a,b) => Math.abs(file(a)-file(b));
@@ -59,22 +59,24 @@ const Planner = (() => {
     for(let q=b;q>=0 && q<64 && dist(q,q-b+a)===1;q+=b-a) ray.push(q);
     return ray;
   }));
+  const pawnRays=[-1,1].map(s=>rings.map((ring,q)=>ring.filter(x=>rank(x)-rank(q)===s && dx(q,x)===1)));
+  const diagonal=lines.map((rays,q)=>rays.filter(ray=>dx(q,ray[0])&&rank(q)!==rank(ray[0])));
+  const straight=lines.map((rays,q)=>rays.filter(ray=>!dx(q,ray[0])||rank(q)===rank(ray[0])));
+  const central=squares.map(centre);
   const worth=[0,1,3.2,3.35,5,9.5,20];
   function attacks(b,q,t,s){
-    if(t===1)return rings[q].filter(x=>rank(x)-rank(q)===s && dx(q,x)===1);
+    if(t===1)return pawnRays[+(s===1)][q];
     if(t===2)return jumps[q];
     if(t===6)return rings[q];
     const out=[];
-    for(const ray of lines[q]){
-      const diag=dx(q,ray[0]) && rank(q)!==rank(ray[0]);
-      if(t===3&&!diag || t===4&&diag)continue;
+    for(const ray of t===3?diagonal[q]:t===4?straight[q]:lines[q]){
       for(const x of ray){out.push(x);if(b[x])break;}
     }
     return out;
   }
   function army(s,k){
     return {s,k,men:[],p:[],n:[],b:[],r:[],q:[],files:new Uint8Array(8),
-      control:new Uint8Array(64),pawn:new Uint8Array(64),sources:squares.map(()=>[]),
+      control:new Uint8Array(64),pawn:new Uint8Array(64),sources:new Array(64),
       mat:0,home:0,locked:0,weak:[],passed:[],breaks:[],stakes:[],danger:0,
       f:new Float64Array(151),dynamic:0,mob:0,pressure:0};
   }
@@ -89,7 +91,7 @@ const Planner = (() => {
       if((t===2||t===3)&&!rel(q,s))a.home++;
       at[q]=attacks(b,q,t,s);
       for(const x of at[q]){
-        a.control[x]++;a.sources[x].push(q);
+        a.control[x]++;(a.sources[x]??=[]).push(q);
         if(t===1)a.pawn[x]++;
       }
     }
@@ -111,22 +113,25 @@ const Planner = (() => {
   }
   // Search safe routes on the current occupancy. Future pawn moves can invalidate
   // a route, so recompute after each ply. Only the next step gets priority.
+  // Scratch is private to this synchronous, non-recursive route search.
+  const queue=new Uint8Array(64),seen=new Uint8Array(64);
   function route(b,a,e,start){
-    let frontier=[start],best=0;
-    const seen=new Set(frontier);
-    for(let d=1;d<=3 && frontier.length;d++){
-      const next=[];
-      for(const x of frontier)for(const y of jumps[x]){
-        if(seen.has(y)||b[y]||e.pawn[y]||e.control[y]>a.control[y]+1)continue;
-        seen.add(y); next.push(y);
-        if(rel(y,a.s)>=3&&a.pawn[y]&&!challenge(e,y))best=Math.max(best,4-d);
+    seen.fill(0);seen[start]=1;queue[0]=start;
+    let head=0,tail=1;
+    for(let d=1;d<=3 && head<tail;d++){
+      const end=tail;
+      while(head<end)for(const y of jumps[queue[head++]]){
+        if(seen[y]||b[y]||e.pawn[y]||e.control[y]>a.control[y]+1)continue;
+        // Breadth first, so the first outpost has the maximum score.
+        if(rel(y,a.s)>=3&&a.pawn[y]&&!challenge(e,y))return 4-d;
+        seen[y]=1;queue[tail++]=y;
       }
-      frontier=next;
     }
-    return best;
+    return 0;
   }
   function challenge(e,x){
-    return e.p.some(p=>dx(p,x)===1 && rel(p,e.s)<rel(x,e.s));
+    for(const p of e.p)if(dx(p,x)===1 && rel(p,e.s)<rel(x,e.s))return true;
+    return false;
   }
   function assess(P,s,phase){
     const {b,at,opening,ending}=P,a=P.side(s),e=P.side(-s),f=a.f;
@@ -141,8 +146,8 @@ const Planner = (() => {
     const castled=rel(a.k,s)===0&&Math.abs(file(a.k)-3.5)>1.5;
     const opposite=dx(a.k,e.k)>=4;
     for(const x of zone){
-      for(const q of a.sources[x])if(q!==a.k)attack.add(q);
-      for(const q of e.sources[x])if(q!==e.k)guards.add(q);
+      for(const q of a.sources[x]||[])if(q!==a.k)attack.add(q);
+      for(const q of e.sources[x]||[])if(q!==e.k)guards.add(q);
     }
     const exits=zone.filter(x=>b[x]*s>=0&&!a.control[x]).length;
     const force=attack.size-guards.size;
@@ -175,12 +180,18 @@ const Planner = (() => {
     f[12]=e.weak.reduce((v,q)=>v+a.control[q]*(1+Number(at[q].some(x=>b[x]===-s))),0);
     f[16]=closed?a.n.length:a.b.length;
     for(const q of a.men){
-      const t=Math.abs(b[q]),r=rel(q,s),moves=at[q],free=moves.filter(safe);
-      const hits=moves.filter(x=>b[x]*s<0&&Math.abs(b[x])!==6);
-      const support=moves.filter(x=>b[x]*s>0&&e.control[x]).length;
-      const zoneHits=moves.filter(x=>dist(x,e.k)<=1).length;
-      const high=hits.filter(x=>worth[Math.abs(b[x])]>worth[t]||!e.control[x]);
-      const centreCount=moves.filter(centre).length;
+      const t=Math.abs(b[q]),r=rel(q,s),moves=at[q],free=[],hits=[],high=[];
+      let support=0,zoneHits=0,centreCount=0;
+      for(const x of moves){
+        if(safe(x))free.push(x);
+        if(b[x]*s<0&&Math.abs(b[x])!==6){
+          hits.push(x);
+          if(worth[Math.abs(b[x])]>worth[t]||!e.control[x])high.push(x);
+        }
+        if(b[x]*s>0&&e.control[x])support++;
+        if(dist(x,e.k)<=1)zoneHits++;
+        if(central[x])centreCount++;
+      }
       const value=free.length+2*high.length+support+zoneHits;
       if(t!==6){
         for(const x of high)targets.add(x);
@@ -190,7 +201,7 @@ const Planner = (() => {
       }
       if(opening&&t>1&&t<5){
         if(r)f[2]+=1+Math.min(3,centreCount+high.length+zoneHits);
-        if(t===3)f[5]+=centreCount+zoneHits+Number(hits.some(x=>e.sources[x].length===1&&e.sources[x][0]===e.k));
+        if(t===3)f[5]+=centreCount+zoneHits+Number(hits.some(x=>e.control[x]===1&&e.sources[x][0]===e.k));
         if(t===2&&b[q-8*s]===s&&file(q)>=2&&file(q)<=5)f[6]--;
       }
       if(t===3){
@@ -231,9 +242,12 @@ const Planner = (() => {
         f[81]-=Math.max(0,moves.filter(x=>b[x]*s>0&&e.control[x]&&a.control[x]===1).length-1);
         f[86]-=Number(t>1&&t<6&&free.length===0&&e.control[q]>0);
         if(t>=3&&t<=5)for(const ray of lines[q]){
-          const occupied=ray.filter(x=>b[x]);
-          if(occupied.length<2||!moves.includes(occupied[0]))continue;
-          const [x,y]=occupied;
+          let x=-1,y=-1;
+          for(const square of ray)if(b[square]){
+            if(x>=0){y=square;break;}
+            x=square;
+          }
+          if(y<0||!moves.includes(x))continue;
           if(b[y]*s>=0)continue;
           if(b[x]*s<0&&Math.abs(b[y])===6)pins.add(x);
           if(b[x]*s>0&&Math.abs(b[y])>=4)f[87]++;
@@ -541,7 +555,7 @@ const Planner = (() => {
     }
   }
   return {evaluate,snapshot,protect};
-})();
+})(Math,Number,Array,Set,Uint8Array,Float64Array);
 
 // Appended to the private v7 factory by make-host.cjs.
 function evidence(g){

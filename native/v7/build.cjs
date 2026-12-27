@@ -4,11 +4,15 @@
 const fs=require('node:fs'), assert=require('node:assert/strict');
 process.chdir(__dirname);
 const browser=process.argv.includes('--browser');
-const bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+const fast=!browser&&!process.env.V7_PORTABLE;
+let bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
   kingNet:fs.readFileSync('king-net.bin')
 }));
 assert(WebAssembly.validate(bytes));
 fs.writeFileSync('king.wasm',bytes);
+if(fast)bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+  kingNet:fs.readFileSync('king-net.bin'),nativeSliders:true
+}));
 let p=8;
 const byte=()=>bytes[p++];
 function leb(signed=false){
@@ -81,6 +85,18 @@ if(!browser && !process.env.V7_PORTABLE){
   assert(start>0 && end>start && bindings.some(([n,i])=>n==='pulseDelta'&&i===2));
   assert(cpp.includes('U g51=16384000u;') && cpp.includes('U g0=1u;') && cpp.includes('U g5=60u;'));
   cpp=cpp.slice(0,start)+'#ifdef __AVX2__\n#include "lazy.hpp"\n#else\n'+cpp.slice(start,end)+'#endif\n'+cpp.slice(end);
+}
+if(fast){
+  assert(start===3);
+  cpp="#define SF_FAST 1\n"+cpp;
+  const a=cpp.indexOf(signature(4)+'{'), b=cpp.indexOf(signature(6)+'{');
+  assert(a>0 && b>a && cpp.includes('f3();\n'));
+  cpp=cpp.slice(0,a)+cpp.slice(a,b).replace(' f4(',' magicB(').replace(' f5(',' magicR(')+
+    '#include "sliders.hpp"\n'+cpp.slice(b).replace('f3();','f3(); initSliders();');
+  const make=cpp.indexOf(signature(18)+'{'),end=cpp.indexOf(signature(19)+'{');
+  const body=cpp.slice(make,end);
+  assert.equal(body.match(/g37=/g)?.length,1);
+  cpp=cpp.slice(0,make)+body.replace(/g37=t\d+;/,'$&\n__builtin_prefetch(mem+0x600000+(((g37^(g37>>32))&262143)<<5));')+cpp.slice(end);
 }
 fs.writeFileSync('engine.cpp',cpp);
 if(browser){
