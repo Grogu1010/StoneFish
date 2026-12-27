@@ -74,3 +74,5 @@ jobs:
           path: |
             summary-*.json
             plan-*.jsonl
+
+# Paired 100-game Relay strength and speed benchmark.
