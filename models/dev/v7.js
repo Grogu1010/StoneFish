@@ -654,7 +654,7 @@ function rank(g,mem,base,len,score,armx,phase){
       if (!ready()) break;
       const tie = staticScore >= -200 && pieces >= 3 && pieces + pawns > 0
         && score === draw && depth >= 12;
-      const gain = risk === 3 ? score : 65;
+      const gain = risk === 3 ? (score>=150 ? Math.max(125,score-25) : score) : 65;
       const floor = tie ? draw : gain;
       const shallow = probe(i, depth - 1, floor);
       if (shallow < floor || !ready()) continue;
@@ -1756,7 +1756,9 @@ function rank(g,mem,base,len,score,armx,phase){
           // Losing positions still need time to search for defensive resources.
           const clear=decisive && prevScore>500 && !rootInCheck && !danger && !race;
           const tactical=sharp||race||focus?.extend||focus?.guard&&secondBestGap<20;
-          const ready=clear?13:tactical||material.endgame?16:15;
+          const defending=prevScore<=-70 && prevScore>=-450;
+          const converting=material.endgame && prevScore>=80 && game.halfmove>=6;
+          const ready=converting?17:clear?13:defending||tactical||material.endgame?16:15;
           const prior=leaders.at(-1);
           stableIterations=prior && prior[0]===bestMove ? stableIterations+1 : 0;
           leaders.push([bestMove,prevScore]);
@@ -1774,18 +1776,34 @@ function rank(g,mem,base,len,score,armx,phase){
           const delta=prevScore-challenge[1];
           const confirmed=bestMove===challenge[0] && Math.abs(delta)<=32;
           const equivalent=support>=2 && spread<=22;
-          const settled=decisive && scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
+          const settled=decisive && (clear || prevScore < -450 && bestMove===challenge[0]) && scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
           if(!confirmed&&!equivalent&&!settled)continue;
+          // Probe the leader only. A fail-low invalidates consensus and
+          // requires a new full-root iteration. Never return the probe score.
+          const contested=secondBestGap<55 || !confirmed || tactical || defending || converting;
+          if(contested && Math.abs(prevScore)<550 && !replyChecks){
+            const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(bestMove);
+            if(idx<0)throw Error('Missing root leader');
+            const floor=prevScore-(material.endgame?16:24);
+            replyChecks++;
+            const bound=W.evalCandidate(idx,depth+1,-floor,1-floor,kernelBudget(Infinity));
+            if(bound<floor){
+              replyFailures++;
+              pending=null;
+              stableIterations=0;
+              continue;
+            }
+          }
           convergenceExit=true;
           stopReason='consensus';
-          if(focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
+          if(!replyFailures && focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
             const alt=plan.rows.filter(r=>r.utility>focus.utility+.32&&!r.plan.draw&&leaders.some(l=>l[0]===r.word))
               .sort((a,b)=>b.utility-a.utility)[0];
             if(alt){
               const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(alt.word);
               const lower=prevScore-1,upper=prevScore+2;
               if(idx>=0){
-                const sc=W.evalCandidate(idx,depth,-upper,-lower,kernelBudget(Infinity));
+                const sc=W.evalCandidate(idx,depth+1,-upper,-lower,kernelBudget(Infinity));
                 if(sc>lower&&sc<upper){bestMove=alt.word;prevScore=sc;stopReason='verified-tie';}
               }
             }

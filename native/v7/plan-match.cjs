@@ -96,7 +96,7 @@ async function play(shard,ids){
         }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
         a.metrics[key].moves++;a.metrics[key].thinkMs+=elapsed;
-        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null]);
+        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,info.replyChecks||0,info.replyFailures||0]);
         ctx.commitChosenMove(g,m);a.position=g.fen();
         save(path,state);
         console.log('MOVE',opponent,phase,i,a.moves.length,key,m.from+m.to,JSON.stringify({nodes:info.nodes,depth:info.depth,reason:info.stopReason,ms:Math.round(elapsed)}));
@@ -134,7 +134,10 @@ function report(){
     const planMs=perMove('plan'),referenceMs=perMove('reference');
     const early=games.flatMap(g=>g.moves.slice(0,40).filter((_,i)=>i%2===Number(g.side==='black')));
     const median=i=>early.map(m=>m[i]).sort((a,b)=>a-b)[early.length>>1];
-    summary.push({phase,opponent,budget,earlyMedianDepth:median(2),earlyMedianNodes:median(1),planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
+    const ourMoves=games.flatMap(g=>g.moves.filter((_,i)=>i%2===Number(g.side==='black')));
+    const replyChecks=ourMoves.reduce((sum,m)=>sum+m[6],0);
+    const reopened=ourMoves.reduce((sum,m)=>sum+m[7],0);
+    summary.push({phase,opponent,budget,replyChecks,reopened,earlyMedianDepth:median(2),earlyMedianNodes:median(1),planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
