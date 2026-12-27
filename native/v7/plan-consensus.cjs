@@ -2,9 +2,9 @@
 // Default play only. A complete root iteration already compared every move.
 // Reuse that comparison and reserve a separate probe for a strategic tie.
 module.exports=function consensus(src){
-  src=src.replace('const leaders = [];','const leaders = []; let pending = null, duel = null; let duels=0, reversals=0;')
+  src=src.replace('const leaders = [];','const leaders = []; let pending = null, duel = null; let defences=0,counterplay=false; let duels=0, reversals=0;')
     .replace('stableIterations < 2 && lastFullDepth', '!pending && stableIterations < 2 && lastFullDepth');
-  src=src.replace('const searchInfo = {','const searchInfo = { duels,reversals,');
+  src=src.replace('const searchInfo = {','const searchInfo = { defences,counterplay,duels,reversals,');
   const start=src.indexOf('          // Count only consecutive completed iterations');
   const end=src.indexOf('\n        }\n      }\n\n      if (recoveredMove)',start);
   if(start<0||end<0)throw Error('Changed confidence loop');
@@ -17,7 +17,11 @@ module.exports=function consensus(src){
           const clear=decisive && prevScore>500 && !rootInCheck && !danger && !race;
           const tactical=sharp||race||focus?.extend||focus?.guard&&secondBestGap<20;
           const contested=Math.abs(prevScore)<300 && (tactical||secondBestGap<40||everDropped);
-          const ready=clear?13:contested?17:tactical||material.endgame?16:15;
+          // When behind, do not accept superficial stability while the
+          // opponent still has multiple ways to press the advantage.
+          const resistance=prevScore<=-110 && prevScore>=-600 && !material.endgame &&
+            focus?.plan.reply.count>2 && (enemyQueen||focus.plan.reply.threats>0);
+          const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;
           const prior=leaders.at(-1);
           stableIterations=prior && prior[0]===bestMove ? stableIterations+1 : 0;
           leaders.push([bestMove,prevScore]);
@@ -63,7 +67,45 @@ module.exports=function consensus(src){
           }
           convergenceExit=true;
           stopReason='consensus';
-          if(!duel && focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
+          // Against a substantial deficit, look for forcing resources.
+          // Do not accept a scout lower bound as a move evaluation.
+          if(focus && prevScore<=-110 && prevScore>=-600 && !focus.plan.draw){
+            const pressure=r=>{
+              const p=r.plan,reply=p.reply;
+              return Number(p.check)*2+Number(!!p.v[138])+Number(!!p.v[149])+
+                Math.min(2,Math.max(0,(focus.plan.reply.count-reply.count)/8))-
+                reply.checks-.5*reply.threats+r.utility;
+            };
+            const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
+            const priority=r=>pressure(r)+Number(roots[1]===r.word)*3+
+              Number(leaders.some(l=>l[0]===r.word))*4+2*r.p;
+            const options=plan.rows.filter(r=>r!==focus&&!r.plan.draw&&
+              (roots[1]===r.word||leaders.some(l=>l[0]===r.word)||r.plan.check||r.plan.v[138]||r.plan.v[149]||r.plan.reply.count<focus.plan.reply.count-5)&&
+              priority(r)>pressure(focus)-1).sort((a,b)=>priority(b)-priority(a));
+            const floor=prevScore-12,upper=prevScore+64;
+            for(const r of options.slice(0,2)){
+              const idx=roots.indexOf(r.word);
+              if(idx<0)continue;
+              defences++;
+              const scout=W.evalCandidate(idx,depth,-floor,1-floor,kernelBudget(Infinity));
+              if(scout<floor)continue;
+              const sc=W.evalCandidate(idx,depth,-upper,1-floor,kernelBudget(Infinity));
+              if(sc<floor)continue;
+              const lead=W.evalCandidate(roots.indexOf(bestMove),depth,-upper,1-floor,kernelBudget(Infinity));
+              if(lead>=upper||sc<lead-12)continue;
+              if(sc<=lead && pressure(r)<=pressure(focus)+.6)continue;
+              if(sc>=upper){
+                const exact=W.evalCandidate(idx,depth,-INF,INF,kernelBudget(Infinity));
+                if(exact<floor||exact<lead-12)continue;
+                prevScore=exact;
+              }else prevScore=sc;
+              bestMove=r.word;
+              counterplay=true;
+              stopReason='verified-counterplay';
+              break;
+            }
+          }
+          if(!counterplay && !duel && focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
             const alt=plan.rows.filter(r=>r.utility>focus.utility+.32&&!r.plan.draw&&leaders.some(l=>l[0]===r.word))
               .sort((a,b)=>b.utility-a.utility)[0];
             if(alt){

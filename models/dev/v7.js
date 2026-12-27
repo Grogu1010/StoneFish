@@ -1205,17 +1205,20 @@ function rank(g,mem,base,len,score,armx,phase){
         protectedRoots: threatened ? 12 : tactical ? 10 : trading ? 8 : 6 };
     }
 
+    let previous=null;
     function search(game, options = {}) {
+      const last=previous;
+      previous=null;
       if (!game || game.game_over()) return { move: null, search: null };
       // v7 normal play uses completed iterations, not a wall-clock budget.
-      // Start cold so earlier games and unrelated searches cannot change the tree.
+      // Only a verified two-ply continuation can reuse search memory.
       const deterministic = confidenceMode && options.timeMs === undefined && options.nodes === undefined;
       const confidence = deterministic && options.depth === undefined
         && !options.requireFullDepth && !options.requireFullRootDepth;
       const requestedNodes = options.nodes;
       let stopReason = 'depth';
       let stableIterations = 0;
-      const leaders = []; let pending = null, duel = null; let duels=0, reversals=0;
+      const leaders = []; let pending = null, duel = null; let defences=0,counterplay=false; let duels=0, reversals=0;
       if (requestedNodes !== undefined && (!Number.isInteger(requestedNodes) || requestedNodes < 256 || requestedNodes > 12000000)) {
         throw new RangeError('nodes must be an integer from 256 to 12000000');
       }
@@ -1225,7 +1228,23 @@ function rank(g,mem,base,len,score,armx,phase){
       // Explicit limits are reserved for controlled kernel diagnostics.
       const armx = confidence ? opponentEvidence(game, material) : null;
 
-      if (deterministic || nodeLimit !== null) {
+      const h=game.historyStack, own=h.at(-2), reply=h.at(-1);
+      const reuse=!!(confidence && last && last.game===game && h.length===last.ply+2 &&
+        last.phase===(options.phase??6) && last.tail===h.at(-3) &&
+        own?.repKey && reply?.repKey===game.fastPositionKey() &&
+        own.move.from===last.from && own.move.to===last.to &&
+        (own.move.promotion||0)===last.promotion && own.repKey===last.after);
+      if(reuse){
+        // The 8 MiB two-way TT has 16-byte entries. Keep the position tag,
+        // raw static eval and suggested move. Erase search score and all
+        // bound/PV bits because repetition, draw value and ply have changed.
+        // Flag 8 means occupied, no bound. Signed depth -128 cannot cut off.
+        for(let j=(0x600000>>>2)+3;j<(0xe00000>>>2);j+=4){
+          if(!(memI32[j]&0xff00))continue;
+          memI32[j-1]&=0xffff0000;
+          memI32[j]=0x0880;
+        }
+      }else if (deterministic || nodeLimit !== null) {
         W.clearSearchTables();
         W.clearEvalCache();
       }
@@ -1757,7 +1776,11 @@ function rank(g,mem,base,len,score,armx,phase){
           const clear=decisive && prevScore>500 && !rootInCheck && !danger && !race;
           const tactical=sharp||race||focus?.extend||focus?.guard&&secondBestGap<20;
           const contested=Math.abs(prevScore)<300 && (tactical||secondBestGap<40||everDropped);
-          const ready=clear?13:contested?17:tactical||material.endgame?16:15;
+          // When behind, do not accept superficial stability while the
+          // opponent still has multiple ways to press the advantage.
+          const resistance=prevScore<=-110 && prevScore>=-600 && !material.endgame &&
+            focus?.plan.reply.count>2 && (enemyQueen||focus.plan.reply.threats>0);
+          const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;
           const prior=leaders.at(-1);
           stableIterations=prior && prior[0]===bestMove ? stableIterations+1 : 0;
           leaders.push([bestMove,prevScore]);
@@ -1803,7 +1826,45 @@ function rank(g,mem,base,len,score,armx,phase){
           }
           convergenceExit=true;
           stopReason='consensus';
-          if(!duel && focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
+          // Against a substantial deficit, look for forcing resources.
+          // Do not accept a scout lower bound as a move evaluation.
+          if(focus && prevScore<=-110 && prevScore>=-600 && !focus.plan.draw){
+            const pressure=r=>{
+              const p=r.plan,reply=p.reply;
+              return Number(p.check)*2+Number(!!p.v[138])+Number(!!p.v[149])+
+                Math.min(2,Math.max(0,(focus.plan.reply.count-reply.count)/8))-
+                reply.checks-.5*reply.threats+r.utility;
+            };
+            const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
+            const priority=r=>pressure(r)+Number(roots[1]===r.word)*3+
+              Number(leaders.some(l=>l[0]===r.word))*4+2*r.p;
+            const options=plan.rows.filter(r=>r!==focus&&!r.plan.draw&&
+              (roots[1]===r.word||leaders.some(l=>l[0]===r.word)||r.plan.check||r.plan.v[138]||r.plan.v[149]||r.plan.reply.count<focus.plan.reply.count-5)&&
+              priority(r)>pressure(focus)-1).sort((a,b)=>priority(b)-priority(a));
+            const floor=prevScore-12,upper=prevScore+64;
+            for(const r of options.slice(0,2)){
+              const idx=roots.indexOf(r.word);
+              if(idx<0)continue;
+              defences++;
+              const scout=W.evalCandidate(idx,depth,-floor,1-floor,kernelBudget(Infinity));
+              if(scout<floor)continue;
+              const sc=W.evalCandidate(idx,depth,-upper,1-floor,kernelBudget(Infinity));
+              if(sc<floor)continue;
+              const lead=W.evalCandidate(roots.indexOf(bestMove),depth,-upper,1-floor,kernelBudget(Infinity));
+              if(lead>=upper||sc<lead-12)continue;
+              if(sc<=lead && pressure(r)<=pressure(focus)+.6)continue;
+              if(sc>=upper){
+                const exact=W.evalCandidate(idx,depth,-INF,INF,kernelBudget(Infinity));
+                if(exact<floor||exact<lead-12)continue;
+                prevScore=exact;
+              }else prevScore=sc;
+              bestMove=r.word;
+              counterplay=true;
+              stopReason='verified-counterplay';
+              break;
+            }
+          }
+          if(!counterplay && !duel && focus && Math.abs(prevScore)<250 && !rootInCheck && !danger){
             const alt=plan.rows.filter(r=>r.utility>focus.utility+.32&&!r.plan.draw&&leaders.some(l=>l[0]===r.word))
               .sort((a,b)=>b.utility-a.utility)[0];
             if(alt){
@@ -1850,7 +1911,7 @@ function rank(g,mem,base,len,score,armx,phase){
       const dMisses = missesAfter - evalMissesBefore;
       const totalNodes = nodesRead();
 
-      const searchInfo = { duels,reversals, autonomous:confidence,
+      const searchInfo = { reuse, defences,counterplay,duels,reversals, autonomous:confidence,
         phase:options.phase ?? 6, extensions:plan.rows.filter(r=>r.extend).length, guarded:plan.rows.filter(r=>r.guard).length, wdl:predict(heads.wdl,context(game,prevScore)), tacticalRoots:plan.rows.filter(r=>r.sac).length,
         ...(confidence ? { stopReason, stableIterations, armx } : {}),
         depth: completedDepth,
@@ -1881,6 +1942,17 @@ function rank(g,mem,base,len,score,armx,phase){
         evalCacheHitRate: dHits / Math.max(1, dHits + dMisses)
       };
 
+      if(confidence){
+        const m=plan.rows.find(r=>r.word===bestMove)?.plan.m;
+        if(m){
+          const tail=h.at(-1),ply=h.length;
+          game._applyRaw(m,false);
+          try{
+            previous={game,ply,tail,from:m.from,to:m.to,promotion:m.promotion||0,
+              phase:options.phase??6,after:game.fastPositionKey()};
+          }finally{game._undoRaw();}
+        }
+      }
       return { move: decodeMoveToPublic(game, bestMove), search: searchInfo };
     }
 
@@ -1892,7 +1964,7 @@ function rank(g,mem,base,len,score,armx,phase){
         loadFromGame(game, 0, { skipHistory: true });
         return W.evaluate();
       },
-      stonefishV67ResetSearch() {
+      stonefishV67ResetSearch() { previous=null;
         W.clearSearchTables();
         W.clearEvalCache();
       },

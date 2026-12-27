@@ -75,7 +75,14 @@ for(const [key,i] of bindings){
   emit('bindFunction<f'+i+'>(env,exports,"'+key+'");');
 }
 if(!browser)emit('return exports;}');
-fs.writeFileSync('engine.cpp',out.join('\n'));
+let cpp=out.join('\n');
+if(!browser && !process.env.V7_PORTABLE){
+  const start=cpp.indexOf(signature(1)+'{'),end=cpp.indexOf(signature(3)+'{');
+  assert(start>0 && end>start && bindings.some(([n,i])=>n==='pulseDelta'&&i===2));
+  assert(cpp.includes('U g51=16384000u;') && cpp.includes('U g0=1u;') && cpp.includes('U g5=60u;'));
+  cpp=cpp.slice(0,start)+'#ifdef __AVX2__\n#include "lazy.hpp"\n#else\n'+cpp.slice(start,end)+'#endif\n'+cpp.slice(end);
+}
+fs.writeFileSync('engine.cpp',cpp);
 if(browser){
   require('node:child_process').execFileSync(process.env.WASM_CXX||'clang++',[
     '--target=wasm32','-std=c++20','-O3','-msimd128','-mbulk-memory','-ffreestanding','-nostdlib',
@@ -88,10 +95,22 @@ if(browser){
   fs.writeFileSync('../../models/dev/v7-kernel.js',
     '// Generated from the C++ search with node native/v7/build.cjs --browser\n'+
     "globalThis.StonefishV7Kernel = '"+binary.toString('base64')+"';\n");
-}else require('node:child_process').execFileSync(process.env.CXX||'g++',[
+ }else {
+ const run=require('node:child_process').execFileSync;
+ const compile=(...extra)=>run(process.env.CXX||'g++',[
+ ...extra,
  '-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
  '-I'+(process.env.NODE_INCLUDE||require('node:path').resolve(process.execPath,'../../include/node')),
  'engine.cpp','-o','engine.node'],{stdio:'inherit'});
+ if(process.argv.includes('--profile')){
+   const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'v7-profile-'));
+   try{
+     compile('-fprofile-generate='+dir,'-fprofile-update=single');
+     run(process.execPath,['native/v7/profile.cjs'],{cwd:'../..',stdio:'inherit'});
+     compile('-fprofile-use='+dir,'-Werror=missing-profile');
+   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }else compile();
+}
 
 function compile(i){
   const len=u(),end=p+len,{args,ret}=funcs[i],locals=args.slice();

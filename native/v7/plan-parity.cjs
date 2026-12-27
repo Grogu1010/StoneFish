@@ -43,7 +43,7 @@ for(const g of [games[0],games[1],new Chess('1r2kb1r/ppq1pp2/2n4p/4Pb2/2p5/2N3Q1
   const before=state(g),move=engine.move(g),info=engine.last;
   assert.equal(state(g),before);
   assert(info.autonomous&&!('nodeLimit' in info));
-  assert(['mate','consensus','verified','verified-tie','cycle-exit'].includes(info.stopReason));
+  assert(['mate','consensus','verified','verified-tie','verified-counterplay','cycle-exit'].includes(info.stopReason));
   console.log('Autonomous',move.from+move.to,info.nodes,info.stopReason);
 }
 
@@ -64,4 +64,20 @@ for(const fen of ['8/1K1B4/5k2/pp2p3/4P2p/2Pn4/Pr4p1/6B1 w - - 0 52','r1bqkbnr/p
   }
   assert(g.move(m));
   console.log('Duel test',m.from+m.to,s.depth,s.nodes,s.duels,s.reversals);
+}
+
+// Test turn continuity and a same-position request (which must start cold).
+{
+  const g=new Chess();
+  const engine=native||{move:web.getStonefishV7Move,get last(){return web.SF7_LAST_SEARCH;}};
+  const first=engine.move(g);
+  assert.equal(engine.last.reuse,false);
+  assert(g.move(first));assert(g.move({from:'d7',to:'d5'}));
+  const before=state(g);
+  for(const expected of [true,false]){
+    const m=engine.move(g),s=engine.last;
+    assert.equal(state(g),before);
+    assert.equal(s.reuse,expected);assert(s.autonomous&&!('nodeLimit' in s));
+    console.log('Continuation',expected,m.from+m.to,s.depth,s.nodes,s.evalCacheHits);
+  }
 }

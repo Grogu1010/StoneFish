@@ -1,7 +1,7 @@
-name: StoneFish v7 duel 150
+name: StoneFish v7 bolt 150
 on:
   push:
-    branches: [v7-duel-150]
+    branches: [v7-bolt-150]
     paths: ['.github/workflows/v7-planner.yml', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
@@ -22,7 +22,11 @@ jobs:
           node native/v7/plan-resume-test.cjs
           node native/v7/make-host.cjs
           git diff --exit-code models/dev/v7.js
-          node native/v7/build.cjs
+          V7_PORTABLE=1 node native/v7/build.cjs
+          cp native/v7/engine.node native/v7/base.node
+          sed 's/engine.node/base.node/' native/v7/index.cjs > native/v7/before.cjs
+          node native/v7/build.cjs --profile
+          node native/v7/throughput.cjs
           node native/v7/bench.cjs verify 0
           node native/v7/plan-parity.cjs
           node native/v7/plan-speed.cjs reference/models/dev/v7.js
@@ -34,7 +38,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: stonefish-duel-150-${{ matrix.shard }}
+      group: stonefish-bolt-150-${{ matrix.shard }}
       cancel-in-progress: false
     strategy:
       max-parallel: 16
@@ -44,8 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          node native/v7/build.cjs
-      - name: Play duel v7 against v6.7
+          node native/v7/build.cjs --profile
+      - name: Play bolt v7 against v6.7
         run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
