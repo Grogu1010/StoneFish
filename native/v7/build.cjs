@@ -98,6 +98,7 @@ if(fast){
   assert.equal(body.match(/g37=/g)?.length,1);
   cpp=cpp.slice(0,make)+body.replace(/g37=t\d+;/,'$&\n__builtin_prefetch(mem+0x600000+(((g37^(g37>>32))&262143)<<5));')+cpp.slice(end);
 }
+if(fast)cpp=require('./team-build.cjs')(cpp,globals,pages,bindings);
 fs.writeFileSync('engine.cpp',cpp);
 if(browser){
   require('node:child_process').execFileSync(process.env.WASM_CXX||'clang++',[
@@ -115,7 +116,7 @@ if(browser){
  const run=require('node:child_process').execFileSync;
  const compile=(...extra)=>run(process.env.CXX||'g++',[
  ...extra,
- '-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
+ '-pthread','-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
  '-I'+(process.env.NODE_INCLUDE||require('node:path').resolve(process.execPath,'../../include/node')),
  'engine.cpp','-o','engine.node'],{stdio:'inherit'});
  if(process.argv.includes('--profile')){

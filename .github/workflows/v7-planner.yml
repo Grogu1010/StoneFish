@@ -1,8 +1,8 @@
-name: StoneFish v7 scout 150
+name: StoneFish v7 relay 150
 on:
   push:
-    branches: [v7-scout-150]
-    paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
+    branches: [v7-relay-150]
+    paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: ca18615fe763639fa9cfa9363493c27510621175
+          ref: d4e74cce227288fc5f87094ec38ad19b757d3909
           path: reference
           persist-credentials: false
       - run: |
@@ -28,8 +28,9 @@ jobs:
           node native/v7/build.cjs --profile
           node native/v7/throughput.cjs
           node native/v7/bench.cjs verify 0
-          node native/v7/plan-parity.cjs
-          node native/v7/throughput.cjs --autonomous
+          V7_THREADS=1 node native/v7/plan-parity.cjs
+          node native/v7/team-bench.cjs
+          node native/v7/team-bench.cjs --audit
   play:
     if: contains(github.event.head_commit.message, '[match]')
     needs: checks
@@ -38,7 +39,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: stonefish-scout-150-${{ matrix.shard }}
+      group: stonefish-relay-150-${{ matrix.shard }}
       cancel-in-progress: false
     strategy:
       max-parallel: 16
@@ -49,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           node native/v7/build.cjs --profile
-      - name: Play scout v7 against v6.7
+      - name: Play relay v7 against v6.7
         run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
