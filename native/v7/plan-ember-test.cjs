@@ -41,7 +41,12 @@ function reference(g){
     });
     adjusted+=Math.trunc(g.side*sum*(11-phase)/9);
   }
-  if(result>=40||phase<3)return adjusted;
+  const own=g.boardState.flatMap((p,i)=>p===g.side?[i]:[]);
+  if(phase<=10&&result<320){
+    const reserve=6*Math.min(5,own.length)+10*new Set(own.map(i=>(i&7)<4)).size;
+    adjusted+=Math.trunc((reserve-(!own.length&&phase<=4?64:0))*Math.min(200,320-result)/200);
+  }
+  if(result>=220||phase<3)return adjusted;
   const king=g.boardState.indexOf(-6*g.side);
   let attack=0,cover=0;
   g.boardState.forEach((p,sq)=>{
@@ -49,9 +54,14 @@ function reference(g){
     if(p*g.side>1)attack++;
     if(p*g.side===-1)cover++;
   });
+  let levers=0;
+  g.boardState.forEach((p,i)=>{
+    if(p!==-g.side||Math.abs((king&7)-(i&7))>2||Math.abs((king>>3)-(i>>3))>2)return;
+    if(own.some(j=>Math.abs((i&7)-(j&7))===1 && (i>>3)-(j>>3)===g.side))levers++;
+  });
   const pressure=g.boardState.includes(5*g.side)?
-    34+10*Math.min(3,attack)+6*Math.max(0,4-cover):0;
-  return adjusted+Math.trunc(Math.min(384,40-result)*(2*Math.min(24,phase)+pawns+pressure)/384);
+    42+14*Math.min(3,attack)+8*Math.max(0,4-cover)+12*levers:0;
+  return adjusted+Math.trunc(Math.min(512,220-result)*(2*Math.min(24,phase)+pawns+pressure)/512);
 }
 for(let i=0;i<80;i++){
   const g=new Chess();

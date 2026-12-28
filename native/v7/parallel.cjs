@@ -18,18 +18,18 @@ module.exports=function parallel(source){
   patch('W.setContempt(contempt | 0);',`
       if(confidence && teamSize>1 && material.nonKingPieces>=5){
         // Give a playable imbalance priority over repetition.
-        contempt=staticScore < -260 ? 12 : material.queens ? 78 : 46;
+        contempt=staticScore < -260 ? 12 : material.queens ? 90 : 58;
       }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
   // conversion and defence, ease depth requirements when branching explodes.
   patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
           const work=nodesRead();
-          const cheap=material.endgame && work<620000 && depth<30;
+          const cheap=material.endgame && work<830000 && depth<30;
           const salvage=prevScore<310 && prevScore>-840;
           const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
-            cheap?depth+2:work>2350000?Math.max(13,base-3):work>1400000?Math.max(13,base-2):work>780000?Math.max(13,base-1):base;`);
+            cheap?depth+2:work>2650000?Math.max(13,base-3):work>1680000?Math.max(13,base-2):work>950000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
@@ -46,7 +46,7 @@ module.exports=function parallel(source){
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -160 ? 12 : 0;
+            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
@@ -91,7 +91,7 @@ module.exports=function parallel(source){
               // Prefer keeping heavy pieces, restricting checks and creating
               // threats. Require a fresh principal search inside the margin.
               let practical=false;
-              if(latitude && top<90 && top>-750 && !rootInCheck && !race){
+              if(latitude && top<85 && top>-750 && !rootInCheck && !race){
                 const row=i=>plan.rows.find(r=>r.word===roots[i]);
                 const pressure=r=>{
                   const {reply,v,m}=r.plan;
@@ -109,7 +109,7 @@ module.exports=function parallel(source){
                     .map(i=>({i,gain:pressure(row(i))-baseline}))
                     .filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain);
                   for(const {i,gain} of options.slice(0,2)){
-                    const limit=top-Math.min(latitude,Math.floor(6*gain));
+                    const limit=top-Math.min(latitude,Math.floor(8*gain));
                     if(search(i,depth,limit-1,limit)<limit)continue;
                     const exact=improve(i,limit-1);
                     if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;

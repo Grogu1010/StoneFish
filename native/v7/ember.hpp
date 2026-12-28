@@ -99,7 +99,18 @@ static inline int initiative(int score, int phase, int pawns){
                              __builtin_bswap64(occ),g5^56,g4^56);
         score+=(g0==1?1:-1)*(whiteRun-blackRun)*(11-phase)/9;
     }
-    if(ours>=40 || phase<3)return score;
+    // Gravity keeps winning resources alive before the position goes flat.
+    // A pawn on either wing gives a second front for the king to defend.
+    const Q oursPawns=us==1?g33:g34;
+    const Q left=0x0f0f0f0f0f0f0f0fULL;
+    if(phase<=10 && ours<320){
+        const int wings=int(bool(oursPawns&left))+int(bool(oursPawns&~left));
+        const int reserve=6*std::min(5,__builtin_popcountll(oursPawns))+10*wings;
+        // Avoid liquidating into a pawnless minor or rook ending.
+        const int dry=!oursPawns && phase<=4 ? 64 : 0;
+        score+=sign*(reserve-dry)*std::min(200,320-ours)/200;
+    }
+    if(ours>=220 || phase<3)return score;
     const bool white=us==1;
     const Q queen=white?g44:g48;
     const Q forces=white?g31:g32;
@@ -113,12 +124,17 @@ static inline int initiative(int score, int phase, int pawns){
     const Q zone=files&ranks;
     const int attack=__builtin_popcountll(zone&forces&~(g33|g34));
     const int cover=__builtin_popcountll(zone&defenders);
-    const int pressure=queen ? 34+10*std::min(3,attack)+6*std::max(0,4-cover) : 0;
+    // Pawn levers where our pawns can take an enemy shelter pawn.
+    const Q advance=white?oursPawns<<8:oursPawns>>8;
+    const Q hits=((advance&0xfefefefefefefefeULL)>>1) |
+                 ((advance&0x7f7f7f7f7f7f7f7fULL)<<1);
+    const int levers=__builtin_popcountll(hits&zone&defenders);
+    const int pressure=queen ? 42+14*std::min(3,attack)+8*std::max(0,4-cover)+12*levers : 0;
     const int complexity=phase*2+pawns+pressure;
-    // A simplification to a bare endgame is unattractive when behind.
-    // Taper to zero for a winning side so it can cash in an advantage.
-    const int weight=std::min(384,40-ours);
-    return score+sign*(weight*complexity/384);
+    // Fade smoothly as the lead becomes convertible. Never let a
+    // positional bonus reverse the ordering of otherwise equal evaluations.
+    const int weight=std::min(512,220-ours);
+    return score+sign*(weight*complexity/512);
 }
 static U evaluate(U ptr){
     int stm=g0!=1;
