@@ -8,11 +8,19 @@ module.exports=function parallel(source){
   patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
       const leaders = [];`);
+  // Confidence is based on completed searches. Spend cheap iterations on
+  // conversion and defence, ease depth requirements when branching explodes.
+  patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
+          const work=nodesRead();
+          const cheap=material.endgame && work<230000 && depth<30;
+          const base=resistance?17:clear?13:contested?16:tactical||material.endgame?16:15;
+          const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
+            cheap?depth+2:work>850000?Math.max(13,base-2):work>450000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
             !resistance && !rootInCheck && !race && Math.abs(iterDrop)<=10;
-          if(verifyLead||depth<(quietRun?Math.max(14,ready-1):ready)||leaders.length<4)`);
+          if(verifyLead||depth<(quietRun&&!cheap?Math.max(14,ready-1):ready)||leaders.length<4)`);
   patch('const challenge=pending;',`
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;

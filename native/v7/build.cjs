@@ -99,6 +99,16 @@ if(fast){
   cpp=cpp.slice(0,make)+body.replace(/g37=t\d+;/,'$&\n__builtin_prefetch(mem+0x600000+(((g37^(g37>>32))&262143)<<5));')+cpp.slice(end);
 }
 if(fast)cpp=require('./team-build.cjs')(cpp,globals,pages,bindings);
+if(process.argv.includes('--ember')){
+  assert(fast && bindings.some(([n,i])=>n==='evaluate'&&i===36));
+  assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ember.bin')).digest('hex'),
+    '7e82d78ef76a87089babca49b123e40730663028326519048a1f9ef7a7826093');
+  assert(cpp.includes('static U f35(U l0){')&&cpp.includes('static U f37(){'));
+  // Retain StoneFish pawn-only and bare king endgame logic.
+  const neural='g8 && (g31&(g31-1)) && (g32&(g32-1))';
+  cpp=cpp.replace('static U f35(U l0){','#include "ember.hpp"\nstatic U f35(U l0){\nif('+neural+')return ember::evaluate(l0);')
+    .replace('static U f37(){','static U f37(){\nif('+neural+')return 32767;');
+}
 fs.writeFileSync('engine.cpp',cpp);
 if(browser){
   require('node:child_process').execFileSync(process.env.WASM_CXX||'clang++',[
