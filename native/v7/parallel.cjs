@@ -1,10 +1,9 @@
 'use strict';
 // Native only. Explicit diagnostic searches remain identical to serial Scout.
-// Delay the first eligible confirmation only. A negative previous score
-// forces the host to search the full root on the next iteration.
-function extendDefence(team,used,score,work,depth,target){
-  return team>1 && !used && score<=-100 && score>=-850 &&
-    work<3500000 && depth<22 && depth<target;
+// Before committing to a vulnerable line, challenge it against a deeper reply.
+function eligible(team,score,work,depth,danger,unstable){
+  return team>1 && score>-125 && score<=180 && work<2200000 &&
+    depth<=20 && danger && unstable;
 }
 module.exports=function parallel(source){
   const patch=(anchor,value)=>{
@@ -13,8 +12,8 @@ module.exports=function parallel(source){
   };
   patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
-      const extendDefence=${extendDefence.toString()};
-      let defenceLead=0;
+      const eligible=${eligible.toString()};
+      let trialLead=0,trialFailed=false,trialNodes=0;
       const leaders = [];`);
   // Preserve non-draw bounds only across irreversible replies. Those
   // positions cannot return to pre-reply history. Age still advances.
@@ -44,10 +43,24 @@ module.exports=function parallel(source){
             !resistance && !rootInCheck && !race && Math.abs(iterDrop)<=10;
           if(verifyLead||depth<(quietRun&&!cheap?Math.max(14,ready-1):ready)||leaders.length<4)`);
   patch('const challenge=pending;',`
-          if(extendDefence(teamSize,defenceLead,prevScore,work,depth,targetDepth)){
-            defenceLead=bestMove;
-            pending=null;
-            continue;
+          // One fail-low probe per move. A bound can only reopen the root.
+          if(!trialLead && !rootInCheck && !race && focus && !focus.plan.draw &&
+             eligible(teamSize,prevScore,work,depth,
+               focus.plan.reply.checks>0 || focus.plan.reply.threats>=2 || exposed,
+               iterDrop<=-15 || stableIterations<2 || spread>=35 ||
+               (reuse && last.recent-prevScore>=35))){
+            const idx=memI32.subarray(rootMoveBase,rootMoveBase+rootLen).indexOf(bestMove);
+            if(idx<0)throw Error('Lost prevention candidate');
+            trialLead=bestMove;
+            const floor=prevScore-32;
+            const bound=W.evalCandidate(idx,depth+2,-floor,1-floor,kernelBudget(Infinity));
+            trialNodes=nodesRead()-work;
+            if(bound<=-INF)throw Error('Incomplete prevention probe');
+            if(bound<floor){
+              trialFailed=true;
+              pending=null;
+              continue;
+            }
           }
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;
@@ -161,7 +174,7 @@ module.exports=function parallel(source){
           }
           const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
-  patch('const searchInfo = { reuse,','const searchInfo = { defenceLead,defenceChanged:!!defenceLead && defenceLead!==bestMove,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  patch('const searchInfo = { reuse,','const searchInfo = { trialLead,trialFailed,trialNodes,trialChanged:!!trialLead && trialLead!==bestMove,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   // A queen-on draw used to score below the -50 guard and never reach
   // cycleExit. Allow a fresh line if it clears the draw by a real margin.
   patch('prevScore >= -50 && Math.abs(prevScore)', 
@@ -170,7 +183,8 @@ module.exports=function parallel(source){
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
   patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
+  patch('previous={game,ply,tail,','previous={game,ply,tail,recent:prevScore,');
   return source;
 };
 
-module.exports.extendDefence=extendDefence;
+module.exports.eligible=eligible;
