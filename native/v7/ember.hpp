@@ -72,11 +72,34 @@ static inline int dot(int black, int output) {
 // Reward practical chances throughout a variation, from the engine's
 // perspective. prepareSearch sets g23 before visiting any child. Raw
 // evaluation at the root can precede prepareSearch, including after reset.
+static inline int runners(Q own,Q enemy,Q occupied,int king,int other){
+    // All bitboards oriented so friendly pawns advance toward rank eight.
+    Q block=enemy|((enemy&0xfefefefefefefefeULL)>>1)|((enemy&0x7f7f7f7f7f7f7f7fULL)<<1)|own;
+    block>>=8;block|=block>>8;block|=block>>16;block|=block>>32;
+    Q free=own & ~block & 0x00ffffff00000000ULL;
+    int value=0;
+    while(free){
+        int sq=__builtin_ctzll(free);free&=free-1;
+        int steps=7-(sq>>3), goal=56+(sq&7);
+        auto dist=[&](int k){return std::max(std::abs((k&7)-(goal&7)),7-(k>>3));};
+        int escort=std::max(-3,std::min(3,dist(other)-dist(king)));
+        int open=(occupied&(1ULL<<(sq+8)))?0:4;
+        value+=(4-steps)*(5+escort+open);
+    }
+    return value;
+}
 static inline int initiative(int score, int phase, int pawns){
     const U us=g51==0xfa0000 ? g0 : g23;
     const int sign=g0==us ? 1 : -1;
     const int ours=sign*score;
-    if(ours>=260 || phase<3)return score;
+    if(phase<=10 && pawns){
+        const Q occ=g31|g32;
+        int whiteRun=runners(g33,g34,occ,g4,g5);
+        int blackRun=runners(__builtin_bswap64(g34),__builtin_bswap64(g33),
+                             __builtin_bswap64(occ),g5^56,g4^56);
+        score+=(g0==1?1:-1)*(whiteRun-blackRun)*(11-phase)/9;
+    }
+    if(ours>=40 || phase<3)return score;
     const bool white=us==1;
     const Q queen=white?g44:g48;
     const Q forces=white?g31:g32;
@@ -94,8 +117,8 @@ static inline int initiative(int score, int phase, int pawns){
     const int complexity=phase*2+pawns+pressure;
     // A simplification to a bare endgame is unattractive when behind.
     // Taper to zero for a winning side so it can cash in an advantage.
-    const int weight=std::min(512,260-ours);
-    return score+sign*(weight*complexity/512);
+    const int weight=std::min(384,40-ours);
+    return score+sign*(weight*complexity/384);
 }
 static U evaluate(U ptr){
     int stm=g0!=1;

@@ -23,7 +23,25 @@ function reference(g){
   let phase=0,pawns=0;
   for(const p of g.boardState){phase+=[0,0,1,1,2,4,0][Math.abs(p)];pawns+=Number(Math.abs(p)===1);}
   const result=(raw+Math.trunc(Math.min(350,Math.max(-350,raw))*(32-Math.min(24,phase)-(pawns>>1))/92))|0;
-  if(result>=260||phase<3)return result;
+  let adjusted=result;
+  if(phase<=10){
+    let sum=0;
+    g.boardState.forEach((p,i)=>{
+      if(Math.abs(p)!==1)return;
+      const flip=p>0?0:56, rank=(i^flip)>>3;
+      if(rank<4||rank>6)return;
+      if(g.boardState.some((q,j)=>((j^flip)>>3)>rank &&
+        (q===p && (j&7)===(i&7) || q===-p && Math.abs((j&7)-(i&7))<=1)))return;
+      const distance=c=>{
+        const sq=g.boardState.indexOf(c*6)^flip;
+        return Math.max(Math.abs((sq&7)-(i&7)),7-(sq>>3));
+      };
+      sum+=p*(rank-3)*(5+Math.max(-3,Math.min(3,distance(-p)-distance(p)))+
+        (g.boardState[i+8*p]?0:4));
+    });
+    adjusted+=Math.trunc(g.side*sum*(11-phase)/9);
+  }
+  if(result>=40||phase<3)return adjusted;
   const king=g.boardState.indexOf(-6*g.side);
   let attack=0,cover=0;
   g.boardState.forEach((p,sq)=>{
@@ -33,7 +51,7 @@ function reference(g){
   });
   const pressure=g.boardState.includes(5*g.side)?
     34+10*Math.min(3,attack)+6*Math.max(0,4-cover):0;
-  return result+Math.trunc(Math.min(512,260-result)*(2*Math.min(24,phase)+pawns+pressure)/512);
+  return adjusted+Math.trunc(Math.min(384,40-result)*(2*Math.min(24,phase)+pawns+pressure)/384);
 }
 for(let i=0;i<80;i++){
   const g=new Chess();

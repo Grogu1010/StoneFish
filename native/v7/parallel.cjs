@@ -18,15 +18,15 @@ module.exports=function parallel(source){
   patch('W.setContempt(contempt | 0);',`
       if(confidence && teamSize>1 && material.nonKingPieces>=5){
         // Give a playable imbalance priority over repetition.
-        contempt=staticScore < -300 ? 10 : material.queens ? 64 : 38;
+        contempt=staticScore < -260 ? 12 : material.queens ? 78 : 46;
       }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
   // conversion and defence, ease depth requirements when branching explodes.
   patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
           const work=nodesRead();
-          const cheap=material.endgame && work<480000 && depth<30;
-          const salvage=prevScore<220 && prevScore>-840;
+          const cheap=material.endgame && work<620000 && depth<30;
+          const salvage=prevScore<310 && prevScore>-840;
           const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
             cheap?depth+2:work>2350000?Math.max(13,base-3):work>1400000?Math.max(13,base-2):work>780000?Math.max(13,base-1):base;`);
@@ -149,5 +149,13 @@ module.exports=function parallel(source){
           const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
   patch('const searchInfo = { reuse,','const searchInfo = { mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  // A queen-on draw used to score below the -50 guard and never reach
+  // cycleExit. Allow a fresh line if it clears the draw by a real margin.
+  patch('prevScore >= -50 && Math.abs(prevScore)', 
+    '(prevScore >= -50 || (teamSize>1 && confidence && prevScore===-contempt)) && Math.abs(prevScore)');
+  patch('if (risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))',
+    'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
+  patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
+  patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
   return source;
 };
