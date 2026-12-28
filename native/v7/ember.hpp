@@ -36,6 +36,28 @@ static inline int dot(int black, int output) {
         _mm_store_si128((__m128i*)(v.board+k),now);
     }
     const short* weights=emberData+bias+N*(output+1);
+#ifdef __AVX2__
+    // Fuse accumulation, ReLU and the output layer. Process four vectors
+    // together so each feature address is read once per 128-byte tile.
+    __m256i total=_mm256_setzero_si256();
+    for(int j=0;j<N;j+=64){
+        __m256i x[4];
+        auto load=[](const short* p){return _mm256_load_si256((const __m256i*)p);};
+        for(int k=0;k<4;k++)x[k]=load(v.sum+j+k*16);
+        for(int t=0;t<s;t++)
+            for(int k=0;k<4;k++)x[k]=_mm256_sub_epi16(x[k],load(sub[t]+j+k*16));
+        for(int t=0;t<a;t++)
+            for(int k=0;k<4;k++)x[k]=_mm256_add_epi16(x[k],load(add[t]+j+k*16));
+        for(int k=0;k<4;k++){
+            _mm256_store_si256((__m256i*)(v.sum+j+k*16),x[k]);
+            auto y=_mm256_max_epi16(x[k],_mm256_setzero_si256());
+            total=_mm256_add_epi32(total,_mm256_madd_epi16(y,load(weights+j+k*16)));
+        }
+    }
+    auto pair=_mm_add_epi32(_mm256_castsi256_si128(total),_mm256_extracti128_si256(total,1));
+    pair=_mm_hadd_epi32(pair,pair);
+    return _mm_cvtsi128_si32(_mm_hadd_epi32(pair,pair));
+#else
     int score=0;
     for(int j=0;j<N;j+=32){
         for(int x=0;x<s;x++)
@@ -45,6 +67,7 @@ static inline int dot(int black, int output) {
         for(int i=j;i<j+32;i++)score+=(v.sum[i]>0?v.sum[i]:0)*weights[i];
     }
     return score;
+#endif
 }
 static U evaluate(U ptr){
     int stm=g0!=1;
