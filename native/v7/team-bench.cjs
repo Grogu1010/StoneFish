@@ -23,6 +23,7 @@ for(let j=0;j<positions.length;j++){
     e.reset();kernel.beginAudit(mode?750:0);
     const t=performance.now(),m=e.move(g),ms=performance.now()-t,s=e.last;
     assert.equal(g.fen(),fen);
+    if(i===1)require('./plan-match.cjs').checkSearch(s,g,true);
     assert(s.autonomous&&!('nodeLimit' in s));
     assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
     const lines=s.lines||[];

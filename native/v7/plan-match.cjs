@@ -88,11 +88,7 @@ async function play(shard,ids){
         const info=ourTurn?candidate.last:other?other.last:ctx.SF67_LAST_SEARCH;
         assert(info&&Number.isFinite(info.nodes));
         if(ourTurn||other){
-          assert(!('nodeLimit' in info));
-          if(ourTurn&&['consensus','verified-tie','verified-counterplay'].includes(info.stopReason)){
-            assert(info.depth>=14 && info.fullRootDepth===info.depth);
-          }
-          assert(['forced','mate','verified','consensus','verified-tie','verified-counterplay','cycle-exit'].includes(info.stopReason),String(info.stopReason));
+          checkSearch(info,g,ourTurn);
         }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
         a.metrics[key].moves++;a.metrics[key].thinkMs+=elapsed;
@@ -152,4 +148,17 @@ if(require.main===module){
     play(i,openings()).catch(e=>{console.error(e);process.exitCode=1;});
   }else throw Error('use local, play <shard>, or report');
 }
-module.exports={rules,openings,newActive,restoreGame,save,score};
+function checkSearch(info,g,ourTurn){
+  assert(!('nodeLimit' in info));
+  if(ourTurn&&['consensus','verified-tie','verified-counterplay','verified-root','verified-switch'].includes(info.stopReason)){
+    assert(info.depth>=14 && info.fullRootDepth===info.depth);
+  }
+  if(ourTurn && ['verified-root','verified-switch'].includes(info.stopReason)){
+    assert.equal(info.lines.length,g.fastMoves().length-1);
+    assert.equal(info.completedWork,info.helperNodes);
+    assert.equal(info.verified,info.lines.filter(l=>l.lower).length);
+    assert.equal(!!info.switched,info.stopReason==='verified-switch');
+  }
+  assert(['forced','mate','verified','consensus','verified-tie','verified-counterplay','verified-root','verified-switch','cycle-exit'].includes(info.stopReason),String(info.stopReason));
+}
+module.exports={checkSearch,rules,openings,newActive,restoreGame,save,score};
