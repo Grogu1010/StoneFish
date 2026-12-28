@@ -75,6 +75,12 @@ for(let i=0;i<80;i++){
 // Force large feature deltas and alternate both perspectives across all
 // king regions. Revisit each position after unrelated accumulator updates.
 const stress=[
+  // Split and single wings, pawnless rooks, and mirrored shelter levers.
+  '4k2r/2p5/8/8/8/8/P6P/R3K3 w - - 0 1',
+  '4k2r/pp6/8/8/8/8/2P5/R3K3 b - - 0 1',
+  '4k2r/8/8/8/8/8/8/R3K3 w - - 0 1',
+  '3q2k1/5ppp/4P1P1/8/8/8/5PPP/3Q2K1 w - - 0 1',
+  '3q2k1/5ppp/8/8/8/4p1p1/5PPP/3Q2K1 b - - 0 1',
   'r3k2r/pp3ppp/8/8/8/8/PP3PPP/R3K2R w KQkq - 0 1',
   '1K6/5r2/2P5/8/5p2/8/2R5/6k1 b - - 0 1',
   '6K1/3q4/4R3/8/8/8/1p5P/1k6 w - - 0 1',
