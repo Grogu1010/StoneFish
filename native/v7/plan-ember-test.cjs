@@ -41,7 +41,7 @@ function reference(g){
     });
     adjusted+=Math.trunc(g.side*sum*(11-phase)/9);
   }
-  const own=g.boardState.flatMap((p,i)=>p===g.side?[i]:[]);
+  const own=Array.from(g.boardState).flatMap((p,i)=>p===g.side?[i]:[]);
   if(phase<=10&&result<320){
     const reserve=6*Math.min(5,own.length)+10*new Set(own.map(i=>(i&7)<4)).size;
     adjusted+=Math.trunc((reserve-(!own.length&&phase<=4?64:0))*Math.min(200,320-result)/200);
