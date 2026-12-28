@@ -29,15 +29,23 @@ for(let j=0;j<positions.length;j++){
     assert.equal(lines.length,new Set(lines.map(l=>l.word)).size);
     assert.equal(s.nodes,(s.mainNodes??s.nodes)+lines.reduce((n,l)=>n+l.nodes,0));
     for(const l of lines)assert(l.complete<=l.nodes);
+    if(i===1&&lines.length){
+      assert.equal(lines.length,g.fastMoves().length-1);
+      assert.equal(s.completedWork,s.helperNodes);
+      assert.equal(s.verified,s.dropRetry?0:lines.filter(l=>l.lower).length);
+      assert(!s.switched||lines.some(l=>l.lower&&l.word===s.suggestion));
+      console.log('SWEEP',j,lines.length,s.verified,s.switched,s.dropRetry);
+    }
     a.prefix+=kernel.timedNodes();
     if(mode)console.log('FIRST750',j,i,kernel.timedNodes(),kernel.distinctSample(),ms>=750);
     a.nodes+=s.nodes;a.ms+=ms;a.sample+=kernel.distinctSample();
     a.completed+=(s.mainNodes??s.nodes)+(s.completedWork||0);
     a.suggestions+=Number(!!s.suggestion);
-    console.log('position',j,i,m.from+m.to,s.nodes,Math.round(ms),s.depth,lines.map(l=>l.depth),kernel.distinctSample());
+    console.log('position',j,i,m.from+m.to,s.nodes,Math.round(ms),s.depth,lines.length,kernel.distinctSample());
   }
 }
 const [a,b]=totals;
+if(require('os').availableParallelism()>1)assert(b.completed>b.nodes*0.99&&b.nodes>0);
 console.log('TOTAL',JSON.stringify(totals));
 console.log('RATIOS',JSON.stringify({time:b.ms/a.ms,nodes:b.nodes/a.nodes,nps:b.nodes*a.ms/a.nodes/b.ms,
   completedNps:b.completed*a.ms/a.completed/b.ms,first750Nodes:mode?b.prefix/a.prefix:null,first750Distinct:mode?b.sample/a.sample:null}));
