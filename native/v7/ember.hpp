@@ -52,6 +52,12 @@ static U evaluate(U ptr){
     raw+=dot(stm,0);
     raw+=dot(!stm,1);
     int score=raw/8192;
+    // Value an advantage more as material comes off. The penalty for
+    // simplifying while behind is symmetric, so cached scores stay valid.
+    int edge=std::min(350,std::max(-350,score));
+    int phase=std::min(24,int(g8));
+    int pawns=__builtin_popcountll(g33|g34);
+    score+=edge*(32-phase-pawns/2)/92;
     if(g18){
         memcpy(mem+ptr,&g37,8);
         memcpy(mem+ptr+8,&score,4);

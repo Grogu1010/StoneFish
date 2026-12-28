@@ -19,7 +19,10 @@ function reference(g){
       value+=Math.max(v,0)*w[1573376+output*512+j];
     }
   }
-  return Math.trunc(value/8192);
+  const raw=Math.trunc(value/8192);
+  let phase=0,pawns=0;
+  for(const p of g.boardState){phase+=[0,0,1,1,2,4,0][Math.abs(p)];pawns+=Number(Math.abs(p)===1);}
+  return (raw+Math.trunc(Math.min(350,Math.max(-350,raw))*(32-Math.min(24,phase)-(pawns>>1))/92))|0;
 }
 for(let i=0;i<80;i++){
   const g=new Chess();
