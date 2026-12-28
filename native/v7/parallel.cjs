@@ -1,10 +1,10 @@
 'use strict';
 // Native only. Explicit diagnostic searches remain identical to serial Scout.
-// Delay the first eligible confirmation only. A negative previous score
-// forces the host to search the full root on the next iteration.
-function extendDefence(team,used,score,work,depth,target){
-  return team>1 && !used && score<=-100 && score>=-850 &&
-    work<3500000 && depth<22 && depth<target;
+// Only intervene in a verified continuation with three poor evaluations.
+// Do not disturb an improving line. Never count unrelated games as evidence.
+function eligible(team,old,recent,score,work,depth){
+  return team>1 && old<=-125 && recent<=-125 && score<=-125 && score>=-820 &&
+    score<=Math.min(old,recent)+20 && work<2400000 && depth<=21;
 }
 module.exports=function parallel(source){
   const patch=(anchor,value)=>{
@@ -13,8 +13,8 @@ module.exports=function parallel(source){
   };
   patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
-      const extendDefence=${extendDefence.toString()};
-      let defenceLead=0;
+      const eligible=${eligible.toString()};
+      let trialLead=0,trialFailed=false,trialStart=0;
       const leaders = [];`);
   // Preserve non-draw bounds only across irreversible replies. Those
   // positions cannot return to pre-reply history. Age still advances.
@@ -44,25 +44,23 @@ module.exports=function parallel(source){
             !resistance && !rootInCheck && !race && Math.abs(iterDrop)<=10;
           if(verifyLead||depth<(quietRun&&!cheap?Math.max(14,ready-1):ready)||leaders.length<4)`);
   patch('const challenge=pending;',`
-          if(extendDefence(teamSize,defenceLead,prevScore,work,depth,targetDepth)){
-            defenceLead=bestMove;
-            pending=null;
-            continue;
-          }
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;
           const decided=scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
-          if(teamSize>1 && !lines.length && !decided && depth<targetDepth &&
+          const recover=reuse && !rootInCheck && !race && material.nonKingPieces>=6 &&
+            eligible(teamSize,last.old,last.recent,prevScore,work,depth);
+          if(teamSize>1 && !lines.length && (!decided || recover) && depth<targetDepth &&
              (stablePV || closeRace || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
             const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
             const leader=roots.indexOf(bestMove);
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
+            const latitude=recover?32:prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
+              if(recover){trialLead=bestMove;trialStart=work;}
               const search=(i,d,lo,hi)=>{
                 const ext=(memI32[(0xfc0000>>>2)+(roots[i]&4095)]&2)>>>1;
                 const score=W.evalCandidate(i,d+ext,-hi,-lo,kernelBudget(Infinity));
@@ -104,7 +102,7 @@ module.exports=function parallel(source){
               // Prefer keeping heavy pieces, restricting checks and creating
               // threats. Require a fresh principal search inside the margin.
               let practical=false;
-              if(latitude && top<85 && top>-750 && !rootInCheck && !race){
+              if(latitude && top<85 && top>(recover?-820:-750) && !rootInCheck && !race){
                 const row=i=>plan.rows.find(r=>r.word===roots[i]);
                 const pressure=r=>{
                   const {reply,v,m}=r.plan;
@@ -122,10 +120,12 @@ module.exports=function parallel(source){
                     .map(i=>({i,gain:pressure(row(i))-baseline}))
                     .filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain);
                   for(const {i,gain} of options.slice(0,2)){
-                    const limit=top-Math.min(latitude,Math.floor(8*gain));
+                    // The wider filter finds candidates only. Keep a tight actual score margin.
+                    const limit=top-Math.min(recover?12:latitude,Math.floor(8*gain));
                     if(search(i,depth,limit-1,limit)<limit)continue;
                     const exact=improve(i,limit-1);
                     if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;
+                    if(recover && search(winner,depth+1,exact+12,exact+13)>exact+12)continue;
                     winner=i;top=exact;practical=true;break;
                   }
                 }
@@ -140,6 +140,7 @@ module.exports=function parallel(source){
                 probeNodes+=nodesRead()-before;
                 extraProbes++;
                 if(unsafe||refuted){
+                  if(trialLead)trialFailed=true;
                   reopened++;
                   pending=[bestMove,prevScore,depth];
                   continue;
@@ -161,7 +162,7 @@ module.exports=function parallel(source){
           }
           const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
-  patch('const searchInfo = { reuse,','const searchInfo = { defenceLead,defenceChanged:!!defenceLead && defenceLead!==bestMove,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  patch('const searchInfo = { reuse,','const searchInfo = { trialLead,trialFailed,trialNodes:trialLead?totalNodes-trialStart:0,trialChanged:!!trialLead && trialLead!==bestMove,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   // A queen-on draw used to score below the -50 guard and never reach
   // cycleExit. Allow a fresh line if it clears the draw by a real margin.
   patch('prevScore >= -50 && Math.abs(prevScore)', 
@@ -170,7 +171,8 @@ module.exports=function parallel(source){
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
   patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
+  patch('previous={game,ply,tail,','previous={game,ply,tail,recent:prevScore,old:reuse?last.recent:null,');
   return source;
 };
 
-module.exports.extendDefence=extendDefence;
+module.exports.eligible=eligible;

@@ -1,7 +1,7 @@
-name: StoneFish v7 Gravity v3
+name: StoneFish v7 Gravity v4
 on:
   push:
-    branches: [v7-gravity-v3]
+    branches: [v7-gravity-v4]
     paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: stonefish-gravity-v3-${{ matrix.shard }}
+      group: stonefish-gravity-pair-${{ matrix.shard }}
       cancel-in-progress: false
     strategy:
       max-parallel: 16
@@ -55,7 +55,7 @@ jobs:
       - run: |
           curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
           node native/v7/build.cjs --profile --ember
-      - name: Play Gravity v3 v7 against v6.7
+      - name: Play Gravity v4 v7 against v6.7
         run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -81,4 +81,4 @@ jobs:
             summary-*.json
             plan-*.jsonl
 
-# Paired 100-game Gravity v3 strength and speed benchmark.
+# Paired 100-game Gravity v4 strength and speed benchmark.

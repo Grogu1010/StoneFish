@@ -19,11 +19,11 @@ function compare(rows){
   return {gained,lost,kept,net:gained-lost,points};
 }
 if(process.argv[2]==='test'){
-  const extend=require('./parallel.cjs').extendDefence;
-  const args=[4,0,-100,3499999,21,Infinity];
-  assert(extend(...args));
-  for(const [k,v] of [[0,1],[1,71],[2,-99],[2,-851],[3,3500000],[4,22],[5,21]]){
-    const a=args.slice(); a[k]=v; assert(!extend(...a));
+  const eligible=require('./parallel.cjs').eligible;
+  const args=[4,-160,-180,-165,2399999,21];
+  assert(eligible(...args));
+  for(const [k,val] of [[0,1],[1,null],[1,-124],[2,-110],[3,-150],[3,-821],[4,2400000],[5,22]]){
+    const copy=args.slice();copy[k]=val;assert(!eligible(...copy));
   }
   const rows=baseline.map(([openingIndex,side,outcome],i)=>({i,openingIndex,side,outcome}));
   assert.deepEqual(compare(rows),{gained:0,lost:0,kept:74,net:0,points:79.5});
@@ -36,8 +36,11 @@ if(process.argv[2]==='test'){
   const delta=compare(rows);
   const [result]=JSON.parse(fs.readFileSync('summary-v67.json','utf8'));
   assert.equal(result.wins,74+delta.net);
+  const strict=result.accepted && delta.gained>=8 && delta.lost===0;
+  Object.assign(result,{strengthAndSpeed:result.accepted,accepted:strict,...delta});
+  fs.writeFileSync('summary-v67.json',JSON.stringify([result],null,2));
   const better=delta.net>0 && delta.points>=79.5 && result.timeRatio>0 && result.timeRatio<=6;
-  const line='Gravity I comparison — '+delta.kept+' wins retained, '+delta.gained+' gained, '+delta.lost+' lost. Improved within time limit: '+better+'. Target met: '+result.accepted;
+  const line='Gravity I comparison — '+delta.kept+' wins retained, '+delta.gained+' gained, '+delta.lost+' lost. Improved within time limit: '+better+'. Strict target met: '+strict;
   console.log(line);
   if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+line+'\n');
 }else throw Error('Use test or report');
