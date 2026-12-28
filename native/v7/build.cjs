@@ -4,9 +4,15 @@
 const fs=require('node:fs'), assert=require('node:assert/strict');
 process.chdir(__dirname);
 const browser=process.argv.includes('--browser');
-const model=fs.readFileSync('../../models/v6_7.js','utf8');
-const bytes=Buffer.from(model.match(/'(AGFzb[^']*)'/)[1],'base64');
+const fast=!browser&&!process.env.V7_PORTABLE;
+let bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+  kingNet:fs.readFileSync('king-net.bin')
+}));
 assert(WebAssembly.validate(bytes));
+fs.writeFileSync('king.wasm',bytes);
+if(fast)bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
+  kingNet:fs.readFileSync('king-net.bin'),nativeSliders:true
+}));
 let p=8;
 const byte=()=>bytes[p++];
 function leb(signed=false){
@@ -73,7 +79,37 @@ for(const [key,i] of bindings){
   emit('bindFunction<f'+i+'>(env,exports,"'+key+'");');
 }
 if(!browser)emit('return exports;}');
-fs.writeFileSync('engine.cpp',out.join('\n'));
+let cpp=out.join('\n');
+if(!browser && !process.env.V7_PORTABLE){
+  const start=cpp.indexOf(signature(1)+'{'),end=cpp.indexOf(signature(3)+'{');
+  assert(start>0 && end>start && bindings.some(([n,i])=>n==='pulseDelta'&&i===2));
+  assert(cpp.includes('U g51=16384000u;') && cpp.includes('U g0=1u;') && cpp.includes('U g5=60u;'));
+  cpp=cpp.slice(0,start)+'#ifdef __AVX2__\n#include "lazy.hpp"\n#else\n'+cpp.slice(start,end)+'#endif\n'+cpp.slice(end);
+}
+if(fast){
+  assert(start===3);
+  cpp="#define SF_FAST 1\n"+cpp;
+  const a=cpp.indexOf(signature(4)+'{'), b=cpp.indexOf(signature(6)+'{');
+  assert(a>0 && b>a && cpp.includes('f3();\n'));
+  cpp=cpp.slice(0,a)+cpp.slice(a,b).replace(' f4(',' magicB(').replace(' f5(',' magicR(')+
+    '#include "sliders.hpp"\n'+cpp.slice(b).replace('f3();','f3(); initSliders();');
+  const make=cpp.indexOf(signature(18)+'{'),end=cpp.indexOf(signature(19)+'{');
+  const body=cpp.slice(make,end);
+  assert.equal(body.match(/g37=/g)?.length,1);
+  cpp=cpp.slice(0,make)+body.replace(/g37=t\d+;/,'$&\n__builtin_prefetch(mem+0x600000+(((g37^(g37>>32))&262143)<<5));')+cpp.slice(end);
+}
+if(fast)cpp=require('./team-build.cjs')(cpp,globals,pages,bindings);
+if(process.argv.includes('--ember')){
+  assert(fast && bindings.some(([n,i])=>n==='evaluate'&&i===36));
+  assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ember.bin')).digest('hex'),
+    '7e82d78ef76a87089babca49b123e40730663028326519048a1f9ef7a7826093');
+  assert(cpp.includes('static U f35(U l0){')&&cpp.includes('static U f37(){'));
+  // Retain StoneFish pawn-only and bare king endgame logic.
+  const neural='g8 && (g31&(g31-1)) && (g32&(g32-1))';
+  cpp=cpp.replace('static U f35(U l0){','#include "ember.hpp"\nstatic U f35(U l0){\nif('+neural+')return ember::evaluate(l0);')
+    .replace('static U f37(){','static U f37(){\nif('+neural+')return 32767;');
+}
+fs.writeFileSync('engine.cpp',cpp);
 if(browser){
   require('node:child_process').execFileSync(process.env.WASM_CXX||'clang++',[
     '--target=wasm32','-std=c++20','-O3','-msimd128','-mbulk-memory','-ffreestanding','-nostdlib',
@@ -86,10 +122,22 @@ if(browser){
   fs.writeFileSync('../../models/dev/v7-kernel.js',
     '// Generated from the C++ search with node native/v7/build.cjs --browser\n'+
     "globalThis.StonefishV7Kernel = '"+binary.toString('base64')+"';\n");
-}else require('node:child_process').execFileSync(process.env.CXX||'g++',[
- '-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
+ }else {
+ const run=require('node:child_process').execFileSync;
+ const compile=(...extra)=>run(process.env.CXX||'g++',[
+ ...extra,
+ '-pthread','-std=c++20','-O3','-march=native','-fPIC','-shared','-fno-semantic-interposition',
  '-I'+(process.env.NODE_INCLUDE||require('node:path').resolve(process.execPath,'../../include/node')),
  'engine.cpp','-o','engine.node'],{stdio:'inherit'});
+ if(process.argv.includes('--profile')){
+   const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'v7-profile-'));
+   try{
+     compile('-fprofile-generate='+dir,'-fprofile-update=single');
+     run(process.execPath,['native/v7/profile.cjs'],{cwd:'../..',stdio:'inherit'});
+     compile('-fprofile-use='+dir,'-Werror=missing-profile');
+   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+ }else compile();
+}
 
 function compile(i){
   const len=u(),end=p+len,{args,ret}=funcs[i],locals=args.slice();

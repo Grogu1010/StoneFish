@@ -1,0 +1,39 @@
+name: v7 teacher continuation dataset
+on:
+  push:
+    branches: [v7-learning]
+    paths: ['native/v7/expand.cjs','.github/workflows/v7-expand.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  expand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      max-parallel: 15
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e0478f7c0ec7dbf95db6bad94804ac8a8b67f49
+          path: reference
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51067494571
+          pattern: pulse-*
+          merge-multiple: true
+      - run: node reference/native/v7/build.cjs
+      - run: node native/v7/expand.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: continuations-${{ matrix.shard }}
+          path: extra-*.bin
+          retention-days: 7

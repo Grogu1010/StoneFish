@@ -1,0 +1,522 @@
+name: Stonefish resumed continuous training
+on:
+  push:
+    branches: [v7-continuous-training]
+    paths: ['.github/workflows/resume-training.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: stonefish-resumed-training
+  cancel-in-progress: false
+jobs:
+  round1:
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 1
+      parent: 0
+      seed: 100501
+  round2:
+    needs: round1
+    if: needs.round1.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 2
+      parent: 1
+      seed: 101001
+  round3:
+    needs: round2
+    if: needs.round2.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 3
+      parent: 2
+      seed: 101501
+  round4:
+    needs: round3
+    if: needs.round3.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 4
+      parent: 3
+      seed: 102001
+  round5:
+    needs: round4
+    if: needs.round4.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 5
+      parent: 4
+      seed: 102501
+  round6:
+    needs: round5
+    if: needs.round5.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 6
+      parent: 5
+      seed: 103001
+  round7:
+    needs: round6
+    if: needs.round6.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 7
+      parent: 6
+      seed: 103501
+  round8:
+    needs: round7
+    if: needs.round7.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 8
+      parent: 7
+      seed: 104001
+  round9:
+    needs: round8
+    if: needs.round8.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 9
+      parent: 8
+      seed: 104501
+  round10:
+    needs: round9
+    if: needs.round9.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 10
+      parent: 9
+      seed: 105001
+  round11:
+    needs: round10
+    if: needs.round10.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 11
+      parent: 10
+      seed: 105501
+  round12:
+    needs: round11
+    if: needs.round11.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 12
+      parent: 11
+      seed: 106001
+  round13:
+    needs: round12
+    if: needs.round12.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 13
+      parent: 12
+      seed: 106501
+  round14:
+    needs: round13
+    if: needs.round13.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 14
+      parent: 13
+      seed: 107001
+  round15:
+    needs: round14
+    if: needs.round14.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 15
+      parent: 14
+      seed: 107501
+  round16:
+    needs: round15
+    if: needs.round15.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 16
+      parent: 15
+      seed: 108001
+  round17:
+    needs: round16
+    if: needs.round16.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 17
+      parent: 16
+      seed: 108501
+  round18:
+    needs: round17
+    if: needs.round17.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 18
+      parent: 17
+      seed: 109001
+  round19:
+    needs: round18
+    if: needs.round18.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 19
+      parent: 18
+      seed: 109501
+  round20:
+    needs: round19
+    if: needs.round19.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 20
+      parent: 19
+      seed: 110001
+  round21:
+    needs: round20
+    if: needs.round20.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 21
+      parent: 20
+      seed: 110501
+  round22:
+    needs: round21
+    if: needs.round21.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 22
+      parent: 21
+      seed: 111001
+  round23:
+    needs: round22
+    if: needs.round22.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 23
+      parent: 22
+      seed: 111501
+  round24:
+    needs: round23
+    if: needs.round23.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 24
+      parent: 23
+      seed: 112001
+  round25:
+    needs: round24
+    if: needs.round24.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 25
+      parent: 24
+      seed: 112501
+  round26:
+    needs: round25
+    if: needs.round25.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 26
+      parent: 25
+      seed: 113001
+  round27:
+    needs: round26
+    if: needs.round26.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 27
+      parent: 26
+      seed: 113501
+  round28:
+    needs: round27
+    if: needs.round27.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 28
+      parent: 27
+      seed: 114001
+  round29:
+    needs: round28
+    if: needs.round28.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 29
+      parent: 28
+      seed: 114501
+  round30:
+    needs: round29
+    if: needs.round29.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 30
+      parent: 29
+      seed: 115001
+  round31:
+    needs: round30
+    if: needs.round30.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 31
+      parent: 30
+      seed: 115501
+  round32:
+    needs: round31
+    if: needs.round31.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 32
+      parent: 31
+      seed: 116001
+  round33:
+    needs: round32
+    if: needs.round32.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 33
+      parent: 32
+      seed: 116501
+  round34:
+    needs: round33
+    if: needs.round33.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 34
+      parent: 33
+      seed: 117001
+  round35:
+    needs: round34
+    if: needs.round34.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 35
+      parent: 34
+      seed: 117501
+  round36:
+    needs: round35
+    if: needs.round35.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 36
+      parent: 35
+      seed: 118001
+  round37:
+    needs: round36
+    if: needs.round36.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 37
+      parent: 36
+      seed: 118501
+  round38:
+    needs: round37
+    if: needs.round37.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 38
+      parent: 37
+      seed: 119001
+  round39:
+    needs: round38
+    if: needs.round38.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 39
+      parent: 38
+      seed: 119501
+  round40:
+    needs: round39
+    if: needs.round39.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 40
+      parent: 39
+      seed: 120001
+  round41:
+    needs: round40
+    if: needs.round40.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 41
+      parent: 40
+      seed: 120501
+  round42:
+    needs: round41
+    if: needs.round41.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 42
+      parent: 41
+      seed: 121001
+  round43:
+    needs: round42
+    if: needs.round42.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 43
+      parent: 42
+      seed: 121501
+  round44:
+    needs: round43
+    if: needs.round43.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 44
+      parent: 43
+      seed: 122001
+  round45:
+    needs: round44
+    if: needs.round44.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 45
+      parent: 44
+      seed: 122501
+  round46:
+    needs: round45
+    if: needs.round45.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 46
+      parent: 45
+      seed: 123001
+  round47:
+    needs: round46
+    if: needs.round46.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 47
+      parent: 46
+      seed: 123501
+  round48:
+    needs: round47
+    if: needs.round47.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 48
+      parent: 47
+      seed: 124001
+  round49:
+    needs: round48
+    if: needs.round48.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 49
+      parent: 48
+      seed: 124501
+  round50:
+    needs: round49
+    if: needs.round49.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 50
+      parent: 49
+      seed: 125001
+  round51:
+    needs: round50
+    if: needs.round50.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 51
+      parent: 50
+      seed: 125501
+  round52:
+    needs: round51
+    if: needs.round51.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 52
+      parent: 51
+      seed: 126001
+  round53:
+    needs: round52
+    if: needs.round52.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 53
+      parent: 52
+      seed: 126501
+  round54:
+    needs: round53
+    if: needs.round53.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 54
+      parent: 53
+      seed: 127001
+  round55:
+    needs: round54
+    if: needs.round54.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 55
+      parent: 54
+      seed: 127501
+  round56:
+    needs: round55
+    if: needs.round55.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 56
+      parent: 55
+      seed: 128001
+  round57:
+    needs: round56
+    if: needs.round56.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 57
+      parent: 56
+      seed: 128501
+  round58:
+    needs: round57
+    if: needs.round57.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 58
+      parent: 57
+      seed: 129001
+  round59:
+    needs: round58
+    if: needs.round58.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 59
+      parent: 58
+      seed: 129501
+  round60:
+    needs: round59
+    if: needs.round59.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 60
+      parent: 59
+      seed: 130001
+  round61:
+    needs: round60
+    if: needs.round60.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 61
+      parent: 60
+      seed: 130501
+  round62:
+    needs: round61
+    if: needs.round61.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 62
+      parent: 61
+      seed: 131001
+  round63:
+    needs: round62
+    if: needs.round62.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 63
+      parent: 62
+      seed: 131501
+  round64:
+    needs: round63
+    if: needs.round63.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 64
+      parent: 63
+      seed: 132001

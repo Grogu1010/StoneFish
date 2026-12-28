@@ -21,8 +21,15 @@ const {
   addSearchHelperFuncs
 } = require('./wasm_v67_search_helpers.cjs');
 
-function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false) {
+function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, pulse = false, forcing = false) {
   addSearchHelperFuncs(b, vectorPicker, forge, compass);
+  // Compare TT depths in the same units used at storage. A singular
+  // exclusion search at the same ply already received its depth budget.
+  const checkDepth = () => [
+    d.set('inCheck', checkAtPly()),
+    d.if_(d.and(forcing ? d.and(d.ne(d.get('inCheck'), d.i32(0)), d.eqz(d.get('excludedMove'))) : d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))),
+      [d.set('depth', d.add(d.get('depth'), d.i32(1)))])
+  ];
 
   // 15. alphaBeta(depth, alpha, beta, ply, allowNull, prevMove, cutNode, excludedMove) -> i32
   b.addFunc('alphaBeta', [
@@ -56,7 +63,8 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.if_(d.le(d.get('depth'), d.i32(0)), [d.ret(d.call('qsearch', d.get('alpha'), d.get('beta'), d.get('ply'), d.i32(7)))]),
 
     d.gset('nodeCount', d.add(d.gget('nodeCount'), d.i32(1))),
-    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit'))), [
+    d.if_(d.eqz(d.gget('nodeCount')), [d.gset('nodeHigh', d.add(d.gget('nodeHigh'), d.i32(1)))]),
+    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.and(d.ne(d.gget('hardNodeLimit'), d.i32(0x7fffffff)), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit')))), [
       d.gset('abortSearch', d.i32(1)),
       d.ret(d.get('alpha'))
     ]),
@@ -90,6 +98,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.set('ttFlag', d.i32(0)),
     d.set('oppEvidence', d.i32(0)),
 
+    ...(forcing ? checkDepth() : []),
     emitTTProbe(),
     d.if_(d.get('ttHit'), [
       d.set('ttStaticEval', d.ld16s(d.get('ttPtr'), 10)),
@@ -128,8 +137,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     ]),
 
     d.set('myKing', d.ifVal(d.eq(d.gget('side'), d.i32(1)), T_I32, d.gget('wk'), d.gget('bk'))),
-    d.set('inCheck', checkAtPly()),
-    d.if_(d.and(d.ne(d.get('inCheck'), d.i32(0)), d.lt(d.get('ply'), d.i32(16))), [d.set('depth', d.add(d.get('depth'), d.i32(1)))]),
+    ...(!forcing ? checkDepth() : []),
     // Internal Iterative Reduction (skip during singular verification)
     d.if_(d.and(d.eqz(d.get('excludedMove')), d.and(d.and(d.eqz(d.get('inCheck')), d.ge(d.get('depth'), d.i32(3))),
       d.and(d.eqz(d.get('ttBest')), d.or(d.eqz(d.get('isPV')), d.ge(d.get('depth'), d.i32(4)))))), [
@@ -991,6 +999,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.gset('evalCacheEnabled', d.i32(pulse ? 1 : 0)),
     d.gset('rootSide', d.gget('side')),
     d.gset('nodeCount', d.i32(0)),
+    d.gset('nodeHigh', d.i32(0)),
     d.gset('abortSearch', d.i32(0)),
     d.set('rootCount', d.call('generatePseudoMoves', d.i32(0), d.i32(0))),
     d.if_(d.eqz(d.get('rootCount')), [
@@ -1152,15 +1161,22 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
       d.loopL('sdLp', [
         d.brIfL('sdDone', d.ge(d.get('i'), d.get('rLen'))),
         d.set('m', h.ld32A(M.rootMoveBuf, d.get('i'))),
+        // Root policy flags occupy 4096 i32 cells beyond the accumulator stack.
+        // Search speculative attacks one ply further without late root reductions.
+        ...(forcing ? [
+          d.set('replyDepth',d.add(d.sub(d.get('depth'),d.i32(1)),
+            d.and(d.ge(d.get('depth'),d.i32(4)),d.ne(d.and(
+              h.ld32A(0xfc0000,d.and(d.get('m'),d.i32(4095))),d.i32(2)),d.i32(0)))))
+        ] : []),
         d.set('nodesBeforeRoot', d.gget('nodeCount')),
         d.drop(d.call('makeMove', d.get('m'), d.i32(0), d.i32(1))),
         h.st32A(M.moveStack, d.i32(0), d.get('m')),
         d.if_(d.eqz(d.get('i')), [
-          d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
+          d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
         ], [
           d.set('reduction', d.i32(0)),
           d.if_(andThen(
-            d.and(d.and(d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
+            d.and(d.and(forcing ? d.and(d.get('reduceRootMoves'),d.eqz(h.ld32A(0xfc0000,d.and(d.get('m'),d.i32(4095))))) : d.get('reduceRootMoves'), d.eqz(d.get('rootInCheck'))),
               d.and(d.and(d.ge(d.get('depth'), d.i32(9)), d.ge(d.get('i'), d.max32(d.i32(2), h.ld32A(M.params, d.i32(14))))),
                 d.eqz(d.and(d.get('m'), d.i32(0x1f8000))))),
             d.eqz(checkChild(d.i32(1)))),
@@ -1171,7 +1187,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
             d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.sub(d.neg(d.get('curAlpha')), d.i32(1)), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(1), d.i32(0))))
           ]),
           d.if_(d.and(d.and(d.gt(d.get('sc'), d.get('curAlpha')), d.lt(d.get('sc'), d.get('beta'))), d.eqz(d.gget('abortSearch'))), [
-            d.set('sc', d.neg(d.call('alphaBeta', d.sub(d.get('depth'), d.i32(1)), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
+            d.set('sc', d.neg(d.call('alphaBeta', d.get('replyDepth'), d.neg(d.get('beta')), d.neg(d.get('curAlpha')), d.i32(1), d.i32(1), d.get('m'), d.i32(0), d.i32(0))))
           ])
         ]),
         d.call('unmakeMove', d.get('m'), d.i32(0)),
@@ -1261,6 +1277,7 @@ function addSearchFuncs(b, vectorPicker = true, forge = false, compass = false, 
     d.i64(0n)
   ), true);
   b.addFunc('getNodeCount', [], T_I32, [], () => d.gget('nodeCount'), true);
+  b.addFunc('getNodeHigh', [], T_I32, [], () => d.gget('nodeHigh'), true);
   b.addFunc('setContempt', [['c', T_I32]], T_VOID, [], () => d.gset('armx11Contempt', d.get('c')), true);
   b.addFunc('getPhaseInfo', [], T_I32, [['ph', T_I32], ['nkp', T_I32], ['t', T_I32]], () => d.seq(
     d.set('ph', d.min32(d.i32(24), d.add(

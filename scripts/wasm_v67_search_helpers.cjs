@@ -837,7 +837,8 @@ function addSearchHelperFuncs(b, vectorPicker = true, forge = false, compass = f
     ['legalCount', T_I32], ['bestQScore', T_I32], ['bestQMove', T_I32], ['score', T_I32]
   ], () => d.seq(
     d.gset('nodeCount', d.add(d.gget('nodeCount'), d.i32(1))),
-    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit'))), [
+    d.if_(d.eqz(d.gget('nodeCount')), [d.gset('nodeHigh', d.add(d.gget('nodeHigh'), d.i32(1)))]),
+    d.if_(d.and(d.eqz(d.and(d.gget('nodeCount'), d.i32(255))), d.and(d.ne(d.gget('hardNodeLimit'), d.i32(0x7fffffff)), d.ge(d.gget('nodeCount'), d.gget('hardNodeLimit')))), [
       d.gset('abortSearch', d.i32(1)),
       d.ret(d.get('alpha'))
     ]),

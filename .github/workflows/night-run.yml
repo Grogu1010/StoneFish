@@ -1,0 +1,328 @@
+name: Stonefish overnight NZ 24 December
+on:
+  push:
+    branches: [v7-overnight-nz]
+    paths: ['.github/workflows/night-run.yml']
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: stonefish-overnight-nz
+  cancel-in-progress: false
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for the initial paired cycle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..90}; do
+            state=$(gh run view 51296555168 --json status --jq .status)
+            echo "$state"
+            if [ "$state" = completed ]; then break; fi
+            sleep 45
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51296555168
+          pattern: v7-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51296555168
+          pattern: reference-*
+          path: previous
+          merge-multiple: true
+      - run: node native/v7/bench.cjs report
+        env:
+          OPENING_START: 51001
+          BASELINE_DIR: previous
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e0478f7c0ec7dbf95db6bad94804ac8a8b67f49
+          path: reference
+          persist-credentials: false
+      - run: node ../reference/native/v7/bench.cjs report
+        working-directory: previous
+        env:
+          OPENING_START: 51001
+  round1:
+    needs: control
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 1
+      parent: 0
+      seed: 60001
+  round2:
+    needs: round1
+    if: needs.round1.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 2
+      parent: 1
+      seed: 60501
+  round3:
+    needs: round2
+    if: needs.round2.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 3
+      parent: 2
+      seed: 61001
+  round4:
+    needs: round3
+    if: needs.round3.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 4
+      parent: 3
+      seed: 61501
+  round5:
+    needs: round4
+    if: needs.round4.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 5
+      parent: 4
+      seed: 62001
+  round6:
+    needs: round5
+    if: needs.round5.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 6
+      parent: 5
+      seed: 62501
+  round7:
+    needs: round6
+    if: needs.round6.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 7
+      parent: 6
+      seed: 63001
+  round8:
+    needs: round7
+    if: needs.round7.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 8
+      parent: 7
+      seed: 63501
+  round9:
+    needs: round8
+    if: needs.round8.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 9
+      parent: 8
+      seed: 64001
+  round10:
+    needs: round9
+    if: needs.round9.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 10
+      parent: 9
+      seed: 64501
+  round11:
+    needs: round10
+    if: needs.round10.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 11
+      parent: 10
+      seed: 65001
+  round12:
+    needs: round11
+    if: needs.round11.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 12
+      parent: 11
+      seed: 65501
+  round13:
+    needs: round12
+    if: needs.round12.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 13
+      parent: 12
+      seed: 66001
+  round14:
+    needs: round13
+    if: needs.round13.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 14
+      parent: 13
+      seed: 66501
+  round15:
+    needs: round14
+    if: needs.round14.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 15
+      parent: 14
+      seed: 67001
+  round16:
+    needs: round15
+    if: needs.round15.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 16
+      parent: 15
+      seed: 67501
+  round17:
+    needs: round16
+    if: needs.round16.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 17
+      parent: 16
+      seed: 68001
+  round18:
+    needs: round17
+    if: needs.round17.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 18
+      parent: 17
+      seed: 68501
+  round19:
+    needs: round18
+    if: needs.round18.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 19
+      parent: 18
+      seed: 69001
+  round20:
+    needs: round19
+    if: needs.round19.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 20
+      parent: 19
+      seed: 69501
+  round21:
+    needs: round20
+    if: needs.round20.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 21
+      parent: 20
+      seed: 70001
+  round22:
+    needs: round21
+    if: needs.round21.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 22
+      parent: 21
+      seed: 70501
+  round23:
+    needs: round22
+    if: needs.round22.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 23
+      parent: 22
+      seed: 71001
+  round24:
+    needs: round23
+    if: needs.round23.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 24
+      parent: 23
+      seed: 71501
+  round25:
+    needs: round24
+    if: needs.round24.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 25
+      parent: 24
+      seed: 72001
+  round26:
+    needs: round25
+    if: needs.round25.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 26
+      parent: 25
+      seed: 72501
+  round27:
+    needs: round26
+    if: needs.round26.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 27
+      parent: 26
+      seed: 73001
+  round28:
+    needs: round27
+    if: needs.round27.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 28
+      parent: 27
+      seed: 73501
+  round29:
+    needs: round28
+    if: needs.round28.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 29
+      parent: 28
+      seed: 74001
+  round30:
+    needs: round29
+    if: needs.round29.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 30
+      parent: 29
+      seed: 74501
+  round31:
+    needs: round30
+    if: needs.round30.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 31
+      parent: 30
+      seed: 75001
+  round32:
+    needs: round31
+    if: needs.round31.outputs.again == 'yes'
+    uses: ./.github/workflows/night-round.yml
+    with:
+      round: 32
+      parent: 31
+      seed: 75501
+  totals:
+    if: always()
+    needs: [round1, round2, round3, round4, round5, round6, round7, round8, round9, round10, round11, round12, round13, round14, round15, round16, round17, round18, round19, round20, round21, round22, round23, round24, round25, round26, round27, round28, round29, round30, round31, round32]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: out
+      - run: node native/v7/night-results.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overnight-summary
+          path: history.json

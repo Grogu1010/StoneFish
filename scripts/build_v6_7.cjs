@@ -12,13 +12,19 @@ const { addEvalFuncs } = require('./wasm_v67_eval.cjs');
 const { addSearchFuncs } = require('./wasm_v67_search.cjs');
 const { initStaticTablesInWasmMemory } = require('./build_v6_1_wasm.cjs');
 
-function buildV67WasmBytes({ vanguard = true, forge = false, compass = false, pulse = vanguard && !forge && !compass } = {}) {
+function buildV67WasmBytes({ nativeSliders = false, kingNet = null, vanguard = true, forge = false, compass = false, pulse = vanguard && !forge && !compass } = {}) {
   const b = new WasmModuleBuilder(MEM_PAGES);
   addGlobals(b);
-  if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
-  addMovegenFuncs(b, pulse);
-  addEvalFuncs(b, vanguard, pulse);
-  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse);
+  if (kingNet) {
+    if (!pulse) throw Error('kingNet requires incremental evaluation');
+    require('../native/v7/king.cjs').install(b,kingNet);
+  } else if (pulse) require('./pulse.cjs').install(b,Buffer.from(require('./pulse-weights.json').weights,'base64'));
+  addMovegenFuncs(b, pulse, kingNet ? 1024 : 256);
+  addEvalFuncs(b, vanguard, pulse, !!kingNet);
+  addSearchFuncs(b, true, forge || compass || pulse, compass || pulse, pulse, !!kingNet);
+  if (nativeSliders) for (const f of b.funcs) {
+    if (f.name === "bishopAttacks" || f.name === "rookAttacks") f.inline = false;
+  }
   let bytes = b.build();
   if (process.env.WASM_OPT) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'stonefish-v67-'));
