@@ -28,7 +28,7 @@ const MAX_CONCURRENT_GAMES = Math.max(1, Number(process.env.MAX_CONCURRENT_GAMES
 // Bullet, Blitz, and Rapid games so it can establish all three Lichess ratings.
 // Set AUTO_MATCH=false if you only want to accept incoming challenges.
 const AUTO_MATCH = !/^(0|false|no)$/i.test(process.env.AUTO_MATCH || 'true');
-const AUTO_CHALLENGE_TIMEOUT_MS = Number(process.env.AUTO_CHALLENGE_TIMEOUT_MS || 45_000);
+const AUTO_CHALLENGE_TIMEOUT_MS = Number(process.env.AUTO_CHALLENGE_TIMEOUT_MS || 20_000);
 const AUTO_MATCH_RETRY_MS = Number(process.env.AUTO_MATCH_RETRY_MS || 12_000);
 
 // Human auto-challenges are ON by default. We discover public human accounts
@@ -830,11 +830,6 @@ async function autoMatchLoop(username) {
     try {
       await waitForApiCooldown();
 
-      if (!hasGameCapacity()) {
-        await sleep(3_000);
-        continue;
-      }
-
       if (pendingOutgoingChallenge) {
         if (Date.now() - pendingOutgoingChallenge.createdAt >= AUTO_CHALLENGE_TIMEOUT_MS) {
           await cancelPendingOutgoing('no response');
@@ -842,6 +837,11 @@ async function autoMatchLoop(username) {
           await sleep(3_000);
           continue;
         }
+      }
+
+      if (!hasGameCapacity()) {
+        await sleep(3_000);
+        continue;
       }
 
       let sent = false;
