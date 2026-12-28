@@ -94,6 +94,10 @@ for(let i=0;i<80;i++){
 // Force large feature deltas and alternate both perspectives across all
 // king regions. Revisit each position after unrelated accumulator updates.
 const stress=[
+  // Asymmetric checking lanes with a pawn guard, mirrored by colour.
+  '6k1/4q1pp/4p3/8/2Q5/8/5PPP/6K1 w - - 0 1',
+  '6k1/5ppp/8/2q5/8/4P3/4Q1PP/6K1 b - - 0 1',
+  '3r2k1/5pp1/3p4/2p5/8/3Q4/6PP/6K1 b - - 0 1',
   // Split and single wings, pawnless rooks, and mirrored shelter levers.
   '4k2r/2p5/8/8/8/8/P6P/R3K3 w - - 0 1',
   '4k2r/pp6/8/8/8/8/2P5/R3K3 b - - 0 1',
