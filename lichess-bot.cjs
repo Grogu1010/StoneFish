@@ -77,7 +77,9 @@ if (!StonefishAPI.listModels().some(model => model.id === MODEL)) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let postChain = Promise.resolve();
 const runningGames = new Set();
-const recentOpponents = new Map();
+const recentOpponents = new Map(); // Next eligible time by username
+const acceptedBots = new Set();
+let refreshRatings = false;
 const recentActivityCache = new Map();
 const knownHumans = new Map();
 const recentHumanTargets = new Map();
@@ -398,6 +400,7 @@ async function playGame(gameId, username) {
   } finally {
     clearInterval(watchdog);
     runningGames.delete(gameId);
+    refreshRatings = true;
     console.log(`Game ${gameId} stream closed.`);
   }
 }
@@ -551,8 +554,8 @@ function botUsername(bot) {
   return String(bot?.username || bot?.id || bot?.name || '').trim();
 }
 
-function blitzRating(user) {
-  const value = Number(user?.perfs?.blitz?.rating);
+function modeRating(user, mode) {
+  const value = Number(user?.perfs?.[mode]?.rating);
   return Number.isFinite(value) ? value : null;
 }
 
@@ -607,15 +610,11 @@ async function chooseOpponent(bots, ownUsername) {
   const me = ownUsername.toLowerCase();
   const now = Date.now();
 
-  // Normal entries are timestamps of when we challenged a bot and expire after
-  // 30 minutes. Future timestamps are used as "do not retry before" times for
-  // bots that have hit Lichess's daily bot-vs-bot game cap.
-  for (const [name, when] of recentOpponents) {
-    if (when > now) continue;
-    if (now - when > 30 * 60_000) recentOpponents.delete(name);
+  for (const [name, until] of recentOpponents) {
+    if (until <= now) recentOpponents.delete(name);
   }
 
-  let candidates = bots.filter(bot => {
+  const candidates = bots.filter(bot => {
     const name = botUsername(bot);
     if (!name || name.toLowerCase() === me) return false;
 
@@ -625,73 +624,37 @@ async function chooseOpponent(bots, ownUsername) {
     if (bot.online === false) return false;
     if (bot.playing === true) return false;
 
-    const blockedUntil = recentOpponents.get(name.toLowerCase());
-    if (blockedUntil && (blockedUntil > now || now - blockedUntil <= 30 * 60_000)) return false;
-
-    return true;
+    return !recentOpponents.has(name.toLowerCase());
   });
 
-  // Do not immediately retry bots we just challenged, and never bypass a
-  // future "blocked until" timestamp from Lichess's daily bot-vs-bot cap.
   if (!candidates.length) return null;
-
-  const ourRating = blitzRating(accountInfo);
-  if (ourRating !== null) {
-    candidates.sort((a, b) => {
-      const ar = blitzRating(a);
-      const br = blitzRating(b);
-      const ad = ar === null ? Number.MAX_SAFE_INTEGER : Math.abs(ar - ourRating);
-      const bd = br === null ? Number.MAX_SAFE_INTEGER : Math.abs(br - ourRating);
-      return ad - bd;
-    });
-
-    // Pick from a small group near our current rating instead of always
-    // challenging the exact same closest-rated bot.
-    const pool = candidates.slice(0, Math.min(12, candidates.length));
-
-    // Check a small sample so we do not hammer the API. Prefer the bot with
-    // fewer public games in the recent lookback window. A count of 100 means
-    // the export hit our sample ceiling and is treated as very active.
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    const sample = shuffled.slice(0, Math.min(AUTO_ACTIVITY_SAMPLE_SIZE, shuffled.length));
-    const scored = [];
-
-    for (const bot of sample) {
-      const name = botUsername(bot);
-      const count = await getRecentActivity(name);
-      scored.push({ bot, count });
-    }
-
-    const known = scored
-      .filter(item => item.count !== null)
-      .sort((a, b) => a.count - b.count);
-
-    if (known.length) {
-      const best = known[0];
-      console.log(
-        `Auto-match: activity check prefers ${botUsername(best.bot)} (${best.count} public games in the recent lookback window).`
-      );
-      return best.bot;
-    }
-
-    return sample[0] || pool[0];
+  const mode = AUTO_TIME_CONTROLS[autoTimeControlIndex].name.toLowerCase();
+  const own = modeRating(accountInfo, mode) ?? 1500;
+  const ranked = candidates.map(bot => {
+    const key = botUsername(bot).toLowerCase();
+    const cached = recentActivityCache.get(key);
+    const busy = cached && now - cached.checkedAt < AUTO_ACTIVITY_CACHE_MS && cached.count >= 100;
+    const rating = modeRating(bot, mode);
+    const distance = rating === null ? 500 : Math.abs(rating - own);
+    return { bot, busy: Boolean(busy), familiar: acceptedBots.has(key), distance };
+  });
+  // Check nearby and wider options within the same API request budget.
+  ranked.sort((a, b) => Number(a.busy) - Number(b.busy) ||
+    (a.distance - 200 * a.familiar) - (b.distance - 200 * b.familiar));
+  const size = Math.min(ranked.length, AUTO_ACTIVITY_SAMPLE_SIZE);
+  const sample = ranked.slice(0, size);
+  if (size > 1 && ranked.length > size) {
+    const wider = ranked.slice(size).filter(item => !item.busy);
+    if (wider.length) sample[size - 1] = wider[Math.floor(Math.random() * wider.length)];
   }
-
-  const shuffled = [...candidates].sort(() => Math.random() - 0.5);
-  const sample = shuffled.slice(0, Math.min(AUTO_ACTIVITY_SAMPLE_SIZE, shuffled.length));
-  const scored = [];
-
-  for (const bot of sample) {
-    const name = botUsername(bot);
-    const count = await getRecentActivity(name);
-    scored.push({ bot, count });
+  for (const item of sample) {
+    const count = await getRecentActivity(botUsername(item.bot));
+    // Public activity includes human games. Only a server limit blocks a bot.
+    item.score = (count >= 100 ? 10000 : count ?? 75) +
+      item.distance / 10 - (item.familiar ? 50 : 0);
   }
-
-  const known = scored
-    .filter(item => item.count !== null)
-    .sort((a, b) => a.count - b.count);
-
-  return known[0]?.bot || sample[0] || null;
+  sample.sort((a, b) => a.score - b.score);
+  return sample[0].bot;
 }
 
 async function cancelPendingOutgoing(reason = 'timeout') {
@@ -796,7 +759,7 @@ async function sendRatedBotChallenge(opponent, timeControl) {
       createdAt: Date.now()
     };
     outgoingChallengeIds.add(challenge.id);
-    recentOpponents.set(username.toLowerCase(), Date.now());
+    recentOpponents.set(username.toLowerCase(), Date.now() + 30 * 60_000);
     console.log(`Auto-match: challenge ${challenge.id} sent to ${username}.`);
     return true;
   } catch (error) {
@@ -809,7 +772,7 @@ async function sendRatedBotChallenge(opponent, timeControl) {
       const resetAt = Date.parse(resetMatch[1]);
       recentOpponents.set(key, Number.isFinite(resetAt) ? resetAt : Date.now() + 12 * 60 * 60_000);
     } else {
-      recentOpponents.set(key, Date.now());
+      recentOpponents.set(key, Date.now() + 30 * 60_000);
     }
 
     console.log(`Auto-match: ${username} was unavailable or declined the request: ${error.message}`);
@@ -857,6 +820,10 @@ async function autoMatchLoop(username) {
       }
 
       if (!sent) {
+        if (refreshRatings) {
+          refreshRatings = false;
+          accountInfo = await getAccount();
+        }
         const bots = await getOnlineBots();
         const opponent = await chooseOpponent(bots, username);
 
@@ -867,6 +834,7 @@ async function autoMatchLoop(username) {
         }
 
         const timeControl = AUTO_TIME_CONTROLS[autoTimeControlIndex];
+        if (!hasGameCapacity()) continue;
         sent = await sendRatedBotChallenge(opponent, timeControl);
 
         if (sent) {
@@ -931,7 +899,10 @@ async function run() {
         if (event.type === 'gameStart' && event.game?.id) {
           const wasOutgoing = Boolean(pendingOutgoingChallenge);
 
-          if (wasOutgoing) {
+          if (wasOutgoing && pendingOutgoingChallenge.id === event.game.id) {
+            if (pendingOutgoingChallenge.kind === 'bot') {
+              acceptedBots.add(pendingOutgoingChallenge.username.toLowerCase());
+            }
             outgoingChallengeIds.delete(pendingOutgoingChallenge.id);
             pendingOutgoingChallenge = null;
           } else if (pendingIncomingChallenges.size > 0) {
