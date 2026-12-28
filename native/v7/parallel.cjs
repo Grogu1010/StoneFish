@@ -38,15 +38,19 @@ module.exports=function parallel(source){
   patch('const challenge=pending;',`
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;
-          const decided=scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
+          // A stable deficit does not settle the move choice. Keep the
+          // challenger pass for positions with practical attacking material.
+          const rescue=prevScore < -185 && prevScore > -900 &&
+            material.nonKingPieces>=5 && !rootInCheck && !race;
+          const decided=!rescue && scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
           if(teamSize>1 && !lines.length && !decided && depth<targetDepth &&
-             (stablePV || closeRace || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
+             (stablePV || closeRace || (rescue && support>=2 && spread<=65) || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
             const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
             const leader=roots.indexOf(bestMove);
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
+            const latitude=rescue ? (material.queens?52:34) : prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
@@ -91,12 +95,17 @@ module.exports=function parallel(source){
               // Prefer keeping heavy pieces, restricting checks and creating
               // threats. Require a fresh principal search inside the margin.
               let practical=false;
-              if(latitude && top<85 && top>-750 && !rootInCheck && !race){
+              if(latitude && top<85 && top>-900 && !rootInCheck && !race){
                 const row=i=>plan.rows.find(r=>r.word===roots[i]);
                 const pressure=r=>{
                   const {reply,v,m}=r.plan;
                   const victim=Math.abs(game.boardState[m.to]);
-                  return 2*Number(!!v[138])+2*Number(!!v[149])+
+                  // Under pressure, prefer a threat that makes the opponent
+                  // find a precise reply over a routine exchange.
+                  const attack=rescue ? 1.5*Number(!!r.plan.check)+
+                    1.5*Number(!!r.sac)+Number(!!r.extend)+
+                    Math.max(0,8-reply.count)/4-Number(victim===5)*3 : 0;
+                  return attack+2*Number(!!v[138])+2*Number(!!v[149])+
                     Math.min(2,Math.max(-2,r.utility))-
                     Math.min(4,reply.checks+0.5*reply.threats)-
                     Number(victim>=4)*2-Math.min(40,reply.count)/16;
@@ -109,7 +118,7 @@ module.exports=function parallel(source){
                     .map(i=>({i,gain:pressure(row(i))-baseline}))
                     .filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain);
                   for(const {i,gain} of options.slice(0,2)){
-                    const limit=top-Math.min(latitude,Math.floor(8*gain));
+                    const limit=top-Math.min(latitude,Math.floor((rescue?12:8)*gain));
                     if(search(i,depth,limit-1,limit)<limit)continue;
                     const exact=improve(i,limit-1);
                     if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;
@@ -157,5 +166,11 @@ module.exports=function parallel(source){
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
   patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
+  // Use the same risk allowance when the full serial confirmation
+  // replaces the challenger pass. Keep exact verification in both cases.
+  patch('const floor=prevScore-12,upper=prevScore+64;',
+    'const margin=teamSize>1 && prevScore < -185 && material.queens ? 32 : 12; const floor=prevScore-margin,upper=prevScore+64;');
+  patch('sc<lead-12','sc<lead-margin');
+  patch('exact<lead-12','exact<lead-margin');
   return source;
 };
