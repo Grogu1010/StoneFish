@@ -20,6 +20,13 @@ module.exports=function parallel(source){
         // Give a playable imbalance priority over repetition.
         contempt=staticScore < -260 ? 12 : material.queens ? 90 : 58;
       }
+      // With pawns still available, look for progress before the last
+      // exchange. Avoid pressing a pawnless draw or chasing a lost race.
+      if(confidence && teamSize>1 && material.endgame && staticScore>=-70 &&
+         staticScore<300 && game.boardState.includes(game.side)){
+        const own=game.boardState.reduce((n,p)=>n+Number(p===game.side),0);
+        contempt=Math.max(contempt,own>1?80:48);
+      }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
   // conversion and defence, ease depth requirements when branching explodes.
@@ -38,7 +45,11 @@ module.exports=function parallel(source){
   patch('const challenge=pending;',`
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;
-          const decided=scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
+          // Insist on another candidate when both the static evaluation
+          // and the deep line show a substantial disadvantage.
+          const critical=prevScore < -285 && staticScore < -240 &&
+            prevScore > -820 && material.queens && !rootInCheck && !race;
+          const decided=!critical && scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
           if(teamSize>1 && !lines.length && !decided && depth<targetDepth &&
              (stablePV || closeRace || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
             const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
@@ -46,7 +57,7 @@ module.exports=function parallel(source){
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
+            const latitude=critical ? 36 : prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
@@ -109,7 +120,7 @@ module.exports=function parallel(source){
                     .map(i=>({i,gain:pressure(row(i))-baseline}))
                     .filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain);
                   for(const {i,gain} of options.slice(0,2)){
-                    const limit=top-Math.min(latitude,Math.floor(8*gain));
+                    const limit=top-Math.min(latitude,Math.floor((critical?12:8)*gain));
                     if(search(i,depth,limit-1,limit)<limit)continue;
                     const exact=improve(i,limit-1);
                     if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;
@@ -155,7 +166,10 @@ module.exports=function parallel(source){
     '(prevScore >= -50 || (teamSize>1 && confidence && prevScore===-contempt)) && Math.abs(prevScore)');
   patch('if (risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))',
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
-  patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
+  patch('const floor = tie ? draw : gain;', 'const floor = playable ? (game.boardState.includes(game.side) && staticScore>=-45 ? draw : draw+16) : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
+  // When the first two searches both predict a draw, verify that
+  // leaving the cycle still holds at an extra ply.
+  patch('if (full < floor) continue;', 'if (full < floor) continue; if (playable && full===draw && (!ready() || probe(i,depth+1,floor)<floor)) continue;');
   return source;
 };

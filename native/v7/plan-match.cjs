@@ -137,7 +137,7 @@ function report(){
   for(const x of summary){
     const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
     x.accepted=complete && x.wins>=82 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
-    console.log('GRAVITY',JSON.stringify(x));
+    console.log('GRAVITY_III',JSON.stringify(x));
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
