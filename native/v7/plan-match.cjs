@@ -136,12 +136,12 @@ function report(){
   }
   for(const x of summary){
     const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
-    x.accepted=complete && x.wins>=75 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
-    console.log('FLINT',JSON.stringify(x));
+    x.accepted=complete && x.wins>=82 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
+    console.log('TEMPEST',JSON.stringify(x));
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
-  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n### '+opponent+'\n\n'+summary.map(x=>'- Phase '+x.phase+': '+x.games+'/100, '+x.wins+'W '+x.draws+'D '+x.losses+'L, '+(x.score===null?'no score':x.score.toFixed(2)+'%')+' ('+x.recovered+' recovered) '+(x.timeRatio?.toFixed(2)??'unknown')+'x time, targets '+(x.accepted?'met':'unmet')).join('\n')+'\n');
+  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n### '+opponent+'\n\n'+summary.map(x=>'- Phase '+x.phase+': '+x.games+'/100, '+x.wins+'W '+x.draws+'D '+x.losses+'L, '+(x.score===null?'no score':x.score.toFixed(2)+'%')+' ('+x.recovered+' recovered) '+(x.timeRatio?.toFixed(2)??'unknown')+'x time, targets (82 wins and at most 6x time) '+(x.accepted?'met':'unmet')).join('\n')+'\n');
 }
 if(require.main===module){
   if(!isMainThread)play(workerData.i,workerData.ids).catch(e=>{console.error(e);process.exitCode=1;});
