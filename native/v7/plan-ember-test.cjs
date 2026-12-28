@@ -33,4 +33,16 @@ for(let i=0;i<80;i++){
     g._applyRaw(m[(i+7*k)%m.length],false);
   }
 }
+// Force large feature deltas and alternate both perspectives across all
+// king regions. Revisit each position after unrelated accumulator updates.
+const stress=[
+  'r3k2r/pp3ppp/8/8/8/8/PP3PPP/R3K2R w KQkq - 0 1',
+  '1K6/5r2/2P5/8/5p2/8/2R5/6k1 b - - 0 1',
+  '6K1/3q4/4R3/8/8/8/1p5P/1k6 w - - 0 1',
+  '2k5/1p4P1/8/8/8/8/1P5r/R1K5 b - - 0 1'
+];
+for(const fen of [...stress,...stress.reverse()]){
+  const game=new Chess(fen);
+  assert.equal(e.evaluate(game),reference(game),fen);
+}
 console.log('Ember inference matches independent calculation');
