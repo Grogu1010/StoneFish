@@ -18,7 +18,7 @@ module.exports=function parallel(source){
   patch('W.setContempt(contempt | 0);',`
       if(confidence && teamSize>1 && material.nonKingPieces>=5){
         // Give a playable imbalance priority over repetition.
-        contempt=staticScore < -240 ? 12 : material.queens ? 72 : 44;
+        contempt=staticScore < -180 ? 0 : staticScore < 40 ? 24 : material.queens ? 72 : 44;
       }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
@@ -86,8 +86,8 @@ module.exports=function parallel(source){
               }
               // Before a switch or in forcing lines, test the winner against a
               // deeper reply and give the displaced leader a chance to refute it.
-              if((winner!==leader || tactical || resistance) && Math.abs(top)<MATE_BOUND){
-                const before=nodesRead(),safe=top-24;
+              if((winner!==leader || tactical || resistance || (salvage && (everDropped || rootInCheck || iterDrop < -24))) && Math.abs(top)<MATE_BOUND){
+                const before=nodesRead(),safe=top-(salvage?18:24);
                 const unsafe=search(winner,depth+2,safe-1,safe)<safe;
                 const refuted=winner!==leader && search(leader,depth+2,top,top+1)>top;
                 probeNodes+=nodesRead()-before;
