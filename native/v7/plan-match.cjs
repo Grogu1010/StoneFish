@@ -134,9 +134,14 @@ function report(){
     const columnSum=k=>own.reduce((s,r)=>s+(r[k]||0),0);
     summary.push({phase,opponent,budget,reused:columnSum(6),defences:columnSum(7),counterplay:columnSum(8),extraProbes:columnSum(9),probeNodes:columnSum(10),reopened:columnSum(11),helperNodes:columnSum(12),completedHelperNodes:columnSum(13),suggestions:columnSum(14),alternatives:columnSum(15),verified:columnSum(16),dropRetries:columnSum(17),switches:columnSum(18),nodesPerSec:Math.round(1000*columnSum(1)/games.reduce((n,g)=>n+g.metrics.plan.thinkMs,0)),earlyMedianDepth:median(2),earlyMedianNodes:median(1),planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
   }
+  for(const x of summary){
+    const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
+    x.accepted=complete && x.wins>=75 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
+    console.log('PIVOT',JSON.stringify(x));
+  }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
-  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n### '+opponent+'\n\n'+summary.map(x=>'- Phase '+x.phase+': '+x.games+'/100, '+x.wins+'W '+x.draws+'D '+x.losses+'L, '+(x.score===null?'no score':x.score.toFixed(2)+'%')+' ('+x.recovered+' recovered)').join('\n')+'\n');
+  if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n### '+opponent+'\n\n'+summary.map(x=>'- Phase '+x.phase+': '+x.games+'/100, '+x.wins+'W '+x.draws+'D '+x.losses+'L, '+(x.score===null?'no score':x.score.toFixed(2)+'%')+' ('+x.recovered+' recovered) '+(x.timeRatio?.toFixed(2)??'unknown')+'x time, targets '+(x.accepted?'met':'unmet')).join('\n')+'\n');
 }
 if(require.main===module){
   if(!isMainThread)play(workerData.i,workerData.ids).catch(e=>{console.error(e);process.exitCode=1;});

@@ -8,51 +8,79 @@ module.exports=function parallel(source){
   patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
       const leaders = [];`);
-  patch("convergenceExit=true;\n          stopReason='consensus';",`
-          // Split the final iteration only after ordinary convergence and probes.
-          // The principal move gets a full score while helpers test every rival.
-          if(teamSize>1 && !lines.length && !settled && depth<targetDepth){
+  // Let the parallel pass serve as the confirmation iteration. Serial
+  // diagnostics and unstable positions retain the original search path.
+  patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
+            !resistance && !rootInCheck && !race && Math.abs(iterDrop)<=10;
+          if(verifyLead||depth<(quietRun?Math.max(14,ready-1):ready)||leaders.length<4)`);
+  patch('const challenge=pending;',`
+          const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
+          const closeRace=support>=2 && spread<=22;
+          const decided=scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
+          if(teamSize>1 && !lines.length && !decided && depth<targetDepth &&
+             (stablePV || closeRace || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
             const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
             const leader=roots.indexOf(bestMove);
             if(leader<0)throw Error('Lost principal move');
             const floor=prevScore-12;
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
-              const exact=i=>{
+              const search=(i,d,lo,hi)=>{
                 const ext=(memI32[(0xfc0000>>>2)+(roots[i]&4095)]&2)>>>1;
-                const score=W.evalCandidate(i,depth+ext,-INF,INF,kernelBudget(Infinity));
+                const score=W.evalCandidate(i,d+ext,-hi,-lo,kernelBudget(Infinity));
                 if(score<=-INF)throw Error('Incomplete principal search');
                 return score;
               };
-              let top=exact(leader),winner=bestMove;
+              // Only a score inside the window can win. Widen on fail-high.
+              const improve=(i,lo)=>{
+                const hi=Math.min(INF,Math.max(prevScore,lo)+48);
+                const sc=search(i,depth,lo,hi);
+                return sc>=hi?search(i,depth,lo,INF):sc;
+              };
+              let top=improve(leader,floor-1),winner=leader;
               W.finishTeam();
               for(let i=0;i<count;i++){
                 const get=k=>W.laneValue(i,k);
                 const nodes=(get(3)>>>0)+(get(4)>>>0)*4294967296;
                 const word=get(0),d=get(1),score=get(2);
-                if(!d||word!==roots[i+Number(i>=leader)])throw Error('Incomplete root sweep');
+                if(!d||word!==roots[i+Number(i>=leader)])throw Error('Incomplete root pass');
                 lines.push({word,depth:d,score,nodes,complete:nodes,lower:score>floor});
                 helperNodes+=nodes;
                 completedWork+=nodes;
               }
-              // Below the floor even fail-low rivals could win. Reopen the
-              // whole root with a fresh window instead of trusting those bounds.
               if(top<floor){
                 dropRetry++;
-                pending=null;
+                pending=[bestMove,prevScore,depth];
                 continue;
               }
-              for(const l of lines){
-                if(!l.lower)continue;
+              // Tighten the threshold as each challenger is resolved.
+              const rivals=lines.filter(l=>l.lower).sort((a,b)=>b.score-a.score);
+              for(const l of rivals){
                 verified++;
-                const score=exact(roots.indexOf(l.word));
-                if(score>top){winner=l.word;top=score;}
+                const idx=roots.indexOf(l.word);
+                if(search(idx,depth,top,top+1)<=top)continue;
+                const score=improve(idx,top);
+                if(score>top){winner=idx;top=score;}
               }
-              if(winner!==bestMove){
-                suggestion=winner;
+              // Before a switch or in forcing lines, test the winner against a
+              // deeper reply and give the displaced leader a chance to refute it.
+              if((winner!==leader || tactical || resistance) && Math.abs(top)<MATE_BOUND){
+                const before=nodesRead(),safe=top-24;
+                const unsafe=search(winner,depth+2,safe-1,safe)<safe;
+                const refuted=winner!==leader && search(leader,depth+2,top,top+1)>top;
+                probeNodes+=nodesRead()-before;
+                extraProbes++;
+                if(unsafe||refuted){
+                  reopened++;
+                  pending=[bestMove,prevScore,depth];
+                  continue;
+                }
+              }
+              if(winner!==leader){
+                suggestion=roots[winner];
                 switched++;
               }
-              bestMove=winner;
+              bestMove=roots[winner];
               prevScore=top;
               completedDepth=lastFullDepth=depth+1;
               fullItersCompleted++;
@@ -61,8 +89,7 @@ module.exports=function parallel(source){
               break;
             }
           }
-          convergenceExit=true;
-          stopReason='consensus';`);
+          const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
   patch('const searchInfo = { reuse,','const searchInfo = { mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   return source;

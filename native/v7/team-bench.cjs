@@ -31,11 +31,16 @@ for(let j=0;j<positions.length;j++){
     assert.equal(s.nodes,(s.mainNodes??s.nodes)+lines.reduce((n,l)=>n+l.nodes,0));
     for(const l of lines)assert(l.complete<=l.nodes);
     if(i===1&&lines.length){
+      for(const l of lines)assert(l.depth>0 && Number.isFinite(l.score));
+      if(s.stopReason==='verified-root'||s.stopReason==='verified-switch'){
+        assert(lines.every(l=>l.depth===s.depth||l.depth===s.depth+1));
+        assert.equal(s.dropRetry,0);
+      }
       assert.equal(lines.length,g.fastMoves().length-1);
       assert.equal(s.completedWork,s.helperNodes);
       assert.equal(s.verified,s.dropRetry?0:lines.filter(l=>l.lower).length);
       assert(!s.switched||lines.some(l=>l.lower&&l.word===s.suggestion));
-      console.log('SWEEP',j,lines.length,s.verified,s.switched,s.dropRetry);
+      console.log('PIVOT',j,lines.length,s.verified,s.switched,s.dropRetry);
     }
     a.prefix+=kernel.timedNodes();
     if(mode)console.log('FIRST750',j,i,kernel.timedNodes(),kernel.distinctSample(),ms>=750);
