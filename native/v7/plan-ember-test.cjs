@@ -3,6 +3,25 @@ const assert=require('node:assert/strict');
 const {Chess,ctx}=require('./plan-match.cjs').rules(),e=require('./index.cjs');
 const b=require('node:fs').readFileSync(__dirname+'/ember.bin');
 const w=new Int16Array(b.buffer,b.byteOffset,b.length/2);
+function routes(g,s){
+  const b=g.boardState,q=b.indexOf(s*5),k=b.indexOf(-s*6);
+  if(q<0)return 0;
+  function rays(start){
+    const squares=new Set();
+    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){
+      if(!dx&&!dy)continue;
+      for(let x=(start&7)+dx,y=(start>>3)+dy;x>=0&&x<8&&y>=0&&y<8;x+=dx,y+=dy){
+        squares.add(y*8+x);
+        if(b[y*8+x])break;
+      }
+    }
+    return squares;
+  }
+  const targets=rays(k);
+  return Math.min(5,[...rays(q)].filter(i=>targets.has(i)&&b[i]*s<=0&&
+    Math.max(Math.abs((k&7)-(i&7)),Math.abs((k>>3)-(i>>3)))>1&&
+    !b.some((p,j)=>p===-s&&Math.abs((j&7)-(i&7))===1&&(j>>3)-(i>>3)===s)).length);
+}
 function reference(g){
   let value=b.readInt32LE(b.length-4);
   for(let output=0;output<2;output++){
@@ -61,7 +80,7 @@ function reference(g){
   });
   const pressure=g.boardState.includes(5*g.side)?
     42+14*Math.min(3,attack)+8*Math.max(0,4-cover)+12*levers:0;
-  return adjusted+Math.trunc(Math.min(512,220-result)*(2*Math.min(24,phase)+pawns+pressure)/512);
+  return adjusted+Math.trunc(Math.min(512,220-result)*(2*Math.min(24,phase)+pawns+pressure+12*routes(g,g.side)-9*routes(g,-g.side))/512);
 }
 for(let i=0;i<80;i++){
   const g=new Chess();

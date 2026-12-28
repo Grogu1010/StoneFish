@@ -88,6 +88,20 @@ static inline int runners(Q own,Q enemy,Q occupied,int king,int other){
     }
     return value;
 }
+// Count distinct queen checking destinations outside the king's reach
+// and enemy pawn control. These are potential threats, not legal move counts.
+static inline int checkingSpace(Q queen,int king,Q friends,Q enemyPawns,bool white){
+    if(!queen)return 0;
+    const Q occ=g31|g32;
+    const int sq=__builtin_ctzll(queen);
+    const Q from=f4(sq,occ)|f5(sq,occ);
+    const Q to=f4(king,occ)|f5(king,occ);
+    const Q step=white?enemyPawns>>8:enemyPawns<<8;
+    const Q pawnControl=((step&0xfefefefefefefefeULL)>>1)|
+                        ((step&0x7f7f7f7f7f7f7f7fULL)<<1);
+    const Q ring=f4(king,~Q(0))|f5(king,~Q(0));
+    return std::min(5,__builtin_popcountll(from&to&~(friends|pawnControl|ring)));
+}
 static inline int initiative(int score, int phase, int pawns){
     const U us=g51==0xfa0000 ? g0 : g23;
     const int sign=g0==us ? 1 : -1;
@@ -130,7 +144,11 @@ static inline int initiative(int score, int phase, int pawns){
                  ((advance&0x7f7f7f7f7f7f7f7fULL)<<1);
     const int levers=__builtin_popcountll(hits&zone&defenders);
     const int pressure=queen ? 42+14*std::min(3,attack)+8*std::max(0,4-cover)+12*levers : 0;
-    const int complexity=phase*2+pawns+pressure;
+    // Reward multiple checking routes when chasing a win. Discount them
+    // when our own king gives the opponent a sequence of forcing replies.
+    const int routes=checkingSpace(queen,king,forces,defenders,white);
+    const int danger=checkingSpace(white?g48:g44,white?g4:g5,white?g32:g31,oursPawns,!white);
+    const int complexity=phase*2+pawns+pressure+12*routes-9*danger;
     // Fade smoothly as the lead becomes convertible. Never let a
     // positional bonus reverse the ordering of otherwise equal evaluations.
     const int weight=std::min(512,220-ours);

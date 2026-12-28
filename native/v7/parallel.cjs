@@ -27,7 +27,11 @@ module.exports=function parallel(source){
           const work=nodesRead();
           const cheap=material.endgame && work<830000 && depth<30;
           const salvage=prevScore<310 && prevScore>-840;
-          const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
+          // Invest one more ply when a close position is still changing.
+          // Keep the cheaper confirmation path in stable conversions.
+          const critical=prevScore>=-240 && prevScore<=125 && work<1450000 &&
+            (everDropped || stableIterations<3 || rootInCheck);
+          const base=critical?21:salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
             cheap?depth+2:work>2650000?Math.max(13,base-3):work>1680000?Math.max(13,base-2):work>950000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
@@ -98,7 +102,7 @@ module.exports=function parallel(source){
                   const victim=Math.abs(game.boardState[m.to]);
                   return 2*Number(!!v[138])+2*Number(!!v[149])+
                     Math.min(2,Math.max(-2,r.utility))-
-                    Math.min(4,reply.checks+0.5*reply.threats)-
+                    Math.min(5,1.5*reply.checks+0.5*reply.threats)-
                     Number(victim>=4)*2-Math.min(40,reply.count)/16;
                 };
                 const current=row(winner);
@@ -113,14 +117,19 @@ module.exports=function parallel(source){
                     if(search(i,depth,limit-1,limit)<limit)continue;
                     const exact=improve(i,limit-1);
                     if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;
+                    // Keep a proven lead if the incumbent improves beyond
+                    // the proposed move's allowance on a deeper search.
+                    const cap=exact+(top-limit);
+                    if(search(winner,depth+1,cap,cap+1)>cap)continue;
                     winner=i;top=exact;practical=true;break;
                   }
                 }
               }
               // Before a switch or in forcing lines, test the winner against a
               // deeper reply and give the displaced leader a chance to refute it.
-              if((winner!==leader || tactical || resistance) && Math.abs(top)<MATE_BOUND){
-                const before=nodesRead(),safe=top-24;
+              const exposed=critical && enemyQueen && Math.abs(top)<160;
+              if((winner!==leader || tactical || resistance || exposed) && Math.abs(top)<MATE_BOUND){
+                const before=nodesRead(),safe=top-(exposed?16:24);
                 const ceiling=top+(practical?latitude:0);
                 const unsafe=search(winner,depth+2,safe-1,safe)<safe;
                 const refuted=winner!==leader && search(leader,depth+2,ceiling,ceiling+1)>ceiling;
