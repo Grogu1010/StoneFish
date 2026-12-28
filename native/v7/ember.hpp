@@ -78,7 +78,7 @@ static inline int initiative(int score, int phase, int pawns){
     const int ours=sign*score;
     if(ours>=260 || phase<3)return score;
     const bool white=us==1;
-    const Q queen=white?g45:g49;
+    const Q queen=white?g44:g48;
     const Q forces=white?g31:g32;
     const Q defenders=white?g34:g33;
     const int king=white?g5:g4;
