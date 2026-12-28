@@ -69,6 +69,34 @@ static inline int dot(int black, int output) {
     return score;
 #endif
 }
+// Reward practical chances throughout a variation, from the engine's
+// perspective. prepareSearch sets g23 before visiting any child. Raw
+// evaluation at the root can precede prepareSearch, including after reset.
+static inline int initiative(int score, int phase, int pawns){
+    const U us=g51==0xfa0000 ? g0 : g23;
+    const int sign=g0==us ? 1 : -1;
+    const int ours=sign*score;
+    if(ours>=260 || phase<3)return score;
+    const bool white=us==1;
+    const Q queen=white?g45:g49;
+    const Q forces=white?g31:g32;
+    const Q defenders=white?g34:g33;
+    const int king=white?g5:g4;
+    // A clipped five-file by five-rank zone around the opposing king.
+    const Q files=(0x0101010101010101ULL*((31u<< (king&7))>>2 & 255u));
+    const int rank=king>>3;
+    const Q ranks=(~Q(0)<<std::max(0,rank-2)*8) &
+        (~Q(0)>>std::max(0,5-rank)*8);
+    const Q zone=files&ranks;
+    const int attack=__builtin_popcountll(zone&forces&~(g33|g34));
+    const int cover=__builtin_popcountll(zone&defenders);
+    const int pressure=queen ? 34+10*std::min(3,attack)+6*std::max(0,4-cover) : 0;
+    const int complexity=phase*2+pawns+pressure;
+    // A simplification to a bare endgame is unattractive when behind.
+    // Taper to zero for a winning side so it can cash in an advantage.
+    const int weight=std::min(512,260-ours);
+    return score+sign*(weight*complexity/512);
+}
 static U evaluate(U ptr){
     int stm=g0!=1;
     int raw=readAt<int>((const unsigned char*)(emberData+bias+3*N));
@@ -81,6 +109,7 @@ static U evaluate(U ptr){
     int phase=std::min(24,int(g8));
     int pawns=__builtin_popcountll(g33|g34);
     score+=edge*(32-phase-pawns/2)/92;
+    score=initiative(score,phase,pawns);
     if(g18){
         memcpy(mem+ptr,&g37,8);
         memcpy(mem+ptr+8,&score,4);

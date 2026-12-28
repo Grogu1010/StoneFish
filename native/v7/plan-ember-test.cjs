@@ -22,7 +22,18 @@ function reference(g){
   const raw=Math.trunc(value/8192);
   let phase=0,pawns=0;
   for(const p of g.boardState){phase+=[0,0,1,1,2,4,0][Math.abs(p)];pawns+=Number(Math.abs(p)===1);}
-  return (raw+Math.trunc(Math.min(350,Math.max(-350,raw))*(32-Math.min(24,phase)-(pawns>>1))/92))|0;
+  const result=(raw+Math.trunc(Math.min(350,Math.max(-350,raw))*(32-Math.min(24,phase)-(pawns>>1))/92))|0;
+  if(result>=260||phase<3)return result;
+  const king=g.boardState.indexOf(-6*g.side);
+  let attack=0,cover=0;
+  g.boardState.forEach((p,sq)=>{
+    if(Math.abs((king&7)-(sq&7))>2||Math.abs((king>>3)-(sq>>3))>2)return;
+    if(p*g.side>1)attack++;
+    if(p*g.side===-1)cover++;
+  });
+  const pressure=g.boardState.includes(5*g.side)?
+    34+10*Math.min(3,attack)+6*Math.max(0,4-cover):0;
+  return result+Math.trunc(Math.min(512,260-result)*(2*Math.min(24,phase)+pawns+pressure)/512);
 }
 for(let i=0;i<80;i++){
   const g=new Chess();

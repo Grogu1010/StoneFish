@@ -18,7 +18,7 @@ module.exports=function parallel(source){
   patch('W.setContempt(contempt | 0);',`
       if(confidence && teamSize>1 && material.nonKingPieces>=5){
         // Give a playable imbalance priority over repetition.
-        contempt=staticScore < -300 ? 18 : material.queens ? 94 : 60;
+        contempt=staticScore < -300 ? 10 : material.queens ? 64 : 38;
       }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
@@ -26,10 +26,10 @@ module.exports=function parallel(source){
   patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
           const work=nodesRead();
           const cheap=material.endgame && work<480000 && depth<30;
-          const salvage=prevScore<185 && prevScore>-720;
+          const salvage=prevScore<220 && prevScore>-840;
           const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
-            cheap?depth+2:work>1600000?Math.max(13,base-3):work>950000?Math.max(13,base-2):work>525000?Math.max(13,base-1):base;`);
+            cheap?depth+2:work>2350000?Math.max(13,base-3):work>1400000?Math.max(13,base-2):work>780000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
@@ -46,7 +46,7 @@ module.exports=function parallel(source){
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -100 ? 30 : prevScore < 80 ? 15 : 0;
+            const latitude=prevScore < -160 ? 12 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
