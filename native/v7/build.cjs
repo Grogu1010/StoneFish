@@ -101,8 +101,8 @@ if(fast){
 if(fast)cpp=require('./team-build.cjs')(cpp,globals,pages,bindings);
 if(process.argv.includes('--ember')){
   assert(fast && bindings.some(([n,i])=>n==='evaluate'&&i===36));
-  assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ember.bin')).digest('hex'),
-    '7e82d78ef76a87089babca49b123e40730663028326519048a1f9ef7a7826093');
+  assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ak.bin')).digest('hex'),
+    'b3faa88af3597666f0fdbd619178bf75bea23d3d5c7a2d85d14ae4277eb9c194');
   assert(cpp.includes('static U f35(U l0){')&&cpp.includes('static U f37(){'));
   // Retain StoneFish pawn-only and bare king endgame logic.
   const neural='g8 && (g31&(g31-1)) && (g32&(g32-1))';

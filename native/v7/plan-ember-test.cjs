@@ -1,28 +1,26 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {Chess,ctx}=require('./plan-match.cjs').rules(),e=require('./index.cjs');
-const b=require('node:fs').readFileSync(__dirname+'/ember.bin');
+const b=require('node:fs').readFileSync(__dirname+'/ak.bin');
 const w=new Int16Array(b.buffer,b.byteOffset,b.length/2);
 function reference(g){
-  let value=b.readInt32LE(b.length-4);
+  let value=0;
   for(let output=0;output<2;output++){
     const black=Number(g.side===-1)^output,flip=black*56;
     const king=g.boardState.indexOf(black?-6:6)^flip;
-    const bucket=2*Number(king>=32)+Number((king%8)>=4);
+    const mirror=king%8>=4?7:0;
+    const bucket=king>=16?3:king>=8?2:(king^mirror)<2?0:1;
     const bases=[];
     g.boardState.forEach((p,i)=>{
-      if(p)bases.push(512*(768*bucket+64*(Math.abs(p)-1+6*Number((p<0)!==Boolean(black)))+(i^flip)));
+      if(p)bases.push(1024*(768*bucket+64*(Math.abs(p)-1+6*Number((p<0)!==Boolean(black)))+(i^flip^mirror)));
     });
-    for(let j=0;j<512;j++){
-      let v=w[1572864+j];
+    for(let j=0;j<1024;j++){
+      let v=w[3145728+j];
       for(const idx of bases)v+=w[idx+j];
-      value+=Math.max(v,0)*w[1573376+output*512+j];
+      value+=Math.min(255,Math.max(v,0))**2*w[3146752+output*1024+j];
     }
   }
-  const raw=Math.trunc(value/8192);
-  let phase=0,pawns=0;
-  for(const p of g.boardState){phase+=[0,0,1,1,2,4,0][Math.abs(p)];pawns+=Number(Math.abs(p)===1);}
-  return (raw+Math.trunc(Math.min(350,Math.max(-350,raw))*(32-Math.min(24,phase)-(pawns>>1))/92))|0;
+  return Math.trunc((Math.trunc(value/255)+w[3148800])*400/(255*64))|0;
 }
 for(let i=0;i<80;i++){
   const g=new Chess();

@@ -18,18 +18,18 @@ module.exports=function parallel(source){
   patch('W.setContempt(contempt | 0);',`
       if(confidence && teamSize>1 && material.nonKingPieces>=5){
         // Give a playable imbalance priority over repetition.
-        contempt=staticScore < -240 ? 12 : material.queens ? 72 : 44;
+        contempt=staticScore < -220 ? 20 : material.queens ? 90 : 58;
       }
       W.setContempt(contempt | 0);`);
   // Confidence is based on completed searches. Spend cheap iterations on
   // conversion and defence, ease depth requirements when branching explodes.
   patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
           const work=nodesRead();
-          const cheap=material.endgame && work<365000 && depth<30;
+          const cheap=material.endgame && work<235000 && depth<30;
           const salvage=prevScore<120 && prevScore>-560;
-          const base=salvage?(resistance||contested?19:18):clear?13:contested?16:tactical||material.endgame?16:15;
+          const base=salvage?(resistance||contested?18:17):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
-            cheap?depth+2:work>1800000?Math.max(13,base-3):work>1050000?Math.max(13,base-2):work>600000?Math.max(13,base-1):base;`);
+            cheap?depth+2:work>1650000?Math.max(13,base-3):work>950000?Math.max(13,base-2):work>520000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
