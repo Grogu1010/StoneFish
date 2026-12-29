@@ -159,3 +159,22 @@ for(const r of expanded){
   assert(Math.abs(Math.min(...values)-r.v[147]-r.v[148])<1e-9);
 }
 console.log('Bounded multi-reply beam checks passed');
+for(const [fen,uci] of [
+  ['3qk3/8/8/3p4/4P3/8/8/3QK1N1 w - - 0 1','g1f3'],
+  ['3qk1n1/8/8/4p3/3P4/8/8/3QK3 b - - 0 1','g8f6']
+]){
+  const g=new Chess(fen),before=state(g),r=at(g,uci);
+  assert.equal(state(g),before);assert(!r.reply.mate);assert.equal(r.reply.choices.length,3);
+  g._applyRaw(r.m);
+  const forcing=m=>!!(m.captured||m.promotion||g.fastGivesCheck(m));
+  assert.deepEqual(r.reply.choices.map(forcing),[true,true,false]);
+  for(const m of r.reply.choices)assert(g.fastMoves().some(x=>x.from===m.from&&x.to===m.to&&x.promotion===m.promotion));
+  g._undoRaw();assert.equal(state(g),before);
+}
+console.log('Diverse reply beam checks passed');
+const quietGame=new Chess('4k3/8/8/3n4/5P2/4P3/5P2/4K1N1 w - - 0 1'),quietBefore=state(quietGame),quietRow=at(quietGame,'g1f3');
+assert.equal(state(quietGame),quietBefore);assert(!quietRow.reply.mate);assert.equal(quietRow.reply.choices.length,3);
+quietGame._applyRaw(quietRow.m);
+assert.deepEqual(quietRow.reply.choices.map(m=>!!(m.captured||m.promotion||quietGame.fastGivesCheck(m))),[false,false,true]);
+for(const m of quietRow.reply.choices)assert(quietGame.fastMoves().some(x=>x.from===m.from&&x.to===m.to&&x.promotion===m.promotion));
+quietGame._undoRaw();assert.equal(state(quietGame),quietBefore);

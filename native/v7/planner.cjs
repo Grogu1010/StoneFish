@@ -333,7 +333,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
   function replies(g,P,m){
     const moves=g.fastMoves(),s=g.side,a=P.side(s),e=P.side(-s);
     let best,top=-Infinity,checks=0,refund,threats=0,mate=false;
-    const choices=[];
+      const choices=[],alternatives=[null,null];
     for(const r of moves){
       const check=g.fastGivesCheck(r),mating=check&&!mate&&after(g,r,()=>g.fastMoves().length===0); if(mating)mate=true;
       // Check legal captures after the reply; this also handles en passant exposure.
@@ -347,8 +347,10 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       const score=tactical*2+Number(check)*3+Number(!!recapture)+
         Number(a.stakes.includes(r.to))+Number(centre(r.to))*.5+Number(r.piece===2&&rel(r.to,s)>=4);
       if(mating||(!mate&&score>top)){top=score;best=r;}
-    if(!mate){choices.push({move:r,score});choices.sort((a,b)=>b.score-a.score);if(choices.length>2)choices.pop();}
+    if(!mate){const forcing=!!(check||r.captured||r.promotion),choice={move:r,score,forcing},k=Number(forcing);if(!alternatives[k]||score>alternatives[k].score)alternatives[k]=choice;choices.push(choice);choices.sort((a,b)=>b.score-a.score);if(choices.length>2)choices.pop();}
       }
+      // Preserve a contrasting reply when the top two are alike.
+      if(!mate&&choices.length===2&&choices[0].forcing===choices[1].forcing){const alt=alternatives[Number(!choices[0].forcing)];if(alt)choices.push(alt);}
     return {best,top,refund,checks,threats,mate,count:moves.length,choices:choices.map(x=>x.move)};
   }
   function transition(g,m,base,s,phase,score,last){
