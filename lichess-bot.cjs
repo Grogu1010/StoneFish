@@ -429,7 +429,7 @@ async function playGame(gameId, username) {
   let ourColor = null;
   let thinkingForPly = -1;
   let chatEnabled = true;
-  const banter = ['The StoneFish tide is rising.', 'The board is looking rather fishy.', 'StoneFish has entered its villain arc.', 'The tide seems to be turning my way.', 'My pieces are having a good day.'];
+  const banter = ['Every square was part of the plan.', 'The endgame is merely a formality.', 'The board has forty-eight shades of inevitability.', 'Even my pawns have ambitions of conquest.', 'The opening was diplomacy. This is policy.', 'I came for the centre. I stayed for the kingdom.', 'The position has developed a rather unfortunate plot twist.', 'My bishops have stopped negotiating.', 'The kingdom is running out of plot armour.', 'Checkmate is such an elegant conclusion.'];
   let banterIndex = 0;
   async function winningBanter(position, ply) {
     if (result || Math.floor(ply / 2 + 1) % 3 !== 0 || position.game_over()) return;
