@@ -349,6 +349,20 @@ async function playGame(gameId, username) {
   let syncedMoves = [];
   let ourColor = null;
   let thinkingForPly = -1;
+  let chatEnabled = true;
+  function evaluation(position) {
+    const n = StonefishAPI.evaluatePosition(position);
+    return 'Position Eval: ' + (n >= 0 ? '+' : '') + n.toFixed(2);
+  }
+  async function announce(message) {
+    if (!chatEnabled) return;
+    try {
+      await queuedPost(`/api/bot/game/${gameId}/chat`, new URLSearchParams({room: 'player', text: message}));
+    } catch (error) {
+      chatEnabled = false;
+      console.warn(`Game ${gameId}: chat disabled after error: ${error.message}`);
+    }
+  }
   let lastEventAt = Date.now();
 
   const watchdog = setInterval(() => {
@@ -375,7 +389,11 @@ async function playGame(gameId, username) {
         if (!ourColor) throw new Error('Could not determine StoneFish color from gameFull.');
 
         syncedMoves = splitMoves(event.state?.moves);
-        game = StonefishAPI.createGame(syncedMoves);
+        game = StonefishAPI.createGame();
+        for (let i = 0; i < syncedMoves.length; i++) {
+          StonefishAPI.playMove(game, syncedMoves[i]);
+          console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${syncedMoves[i]} | ${evaluation(game)}`);
+        }
         console.log(`Game ${gameId}: playing ${ourColor}`);
         await maybeMove(event.state);
         continue;
@@ -392,6 +410,7 @@ async function playGame(gameId, username) {
         }
         for (let i = syncedMoves.length; i < officialMoves.length; i++) {
           StonefishAPI.playMove(game, officialMoves[i]);
+          console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${officialMoves[i]} | ${evaluation(game)}`);
         }
         syncedMoves = officialMoves;
 
@@ -412,7 +431,18 @@ async function playGame(gameId, username) {
 
         const elapsed = Math.round(performance.now() - started);
         console.log(`Game ${gameId} ply ${ply + 1}: ${choice.move.uci} (${elapsed} ms)`);
+        if (ourColor === 'white') {
+          const message = evaluation(game);
+          console.log(`Game ${gameId} before White move: ${message}`);
+          await announce(message);
+        }
         await submitMove(gameId, choice.move.uci);
+        if (ourColor === 'black') {
+          const position = StonefishAPI.createGame([...syncedMoves, choice.move.uci]);
+          const message = evaluation(position);
+          console.log(`Game ${gameId} after Black move: ${message}`);
+          await announce(message);
+        }
       } catch (error) {
         console.error(`Move failed in game ${gameId}:`, error);
         thinkingForPly = -1;
