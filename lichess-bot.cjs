@@ -77,8 +77,48 @@ if (!StonefishAPI.listModels().some(model => model.id === MODEL)) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let postChain = Promise.resolve();
 const runningGames = new Set();
-const recentOpponents = new Map(); // Next eligible time by username
-const acceptedBots = new Set();
+const fs = require('node:fs');
+const path = require('node:path');
+const history = new Map();
+const rematches = [];
+let historyFile;
+function loadHistory(username) {
+  historyFile = path.join(require('node:os').homedir(), '.stonefish-' + username.toLowerCase() + '.json');
+  try {
+    const saved = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
+    for (const [id, record] of saved.players) history.set(id, record);
+    outgoingChallengesPausedUntil = Number(saved.pause) || 0;
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      console.warn('Cannot load matchmaking history:', error.message);
+      historyFile = null;
+    }
+  }
+}
+function saveHistory() {
+  if (!historyFile) return;
+  try {
+    const tmp = historyFile + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({players:[...history], pause:outgoingChallengesPausedUntil}), {mode:0o600});
+    fs.renameSync(tmp, historyFile);
+  } catch (error) { console.warn('Cannot save matchmaking history:', error.message); }
+}
+function profile(name) {
+  const id = name.toLowerCase();
+  if (!history.has(id)) history.set(id, {until:0, modes:{}, misses:0});
+  return history.get(id);
+}
+function recordOutcome(pending, outcome) {
+  if (pending?.kind !== 'bot' || pending.resolved) return;
+  pending.resolved = true;
+  const p = profile(pending.username);
+  const stats = p.modes[pending.clock] ||= {accepted:0, declined:0, timeout:0};
+  stats[outcome]++;
+  p.misses = outcome === 'accepted' ? 0 : p.misses + 1;
+  p.until = Date.now() + Math.min(720, 30 * 2 ** Math.max(0,p.misses-1)) * 60000;
+  saveHistory();
+}
+const clockKey = tc => tc.limit + '+' + tc.increment;
 let refreshRatings = false;
 const recentActivityCache = new Map();
 const knownHumans = new Map();
@@ -133,6 +173,7 @@ async function performRequest(url, options) {
     startApiCooldown(Math.max(60_000, Number.isFinite(delay) ? delay : 0));
     if (method === 'POST' && /^\/api\/challenge\/[^/]+$/.test(endpoint)) {
       outgoingChallengesPausedUntil = Math.max(outgoingChallengesPausedUntil, Date.now() + Math.max(900_000, Number.isFinite(delay) ? delay : 0));
+      saveHistory();
       console.warn(`Outgoing matchmaking paused until ${new Date(outgoingChallengesPausedUntil).toISOString()} after challenge rate limit.`);
     }
   }
@@ -206,6 +247,14 @@ async function openStream(path, signal) {
 
 async function* ndjson(stream) {
   const reader = stream.getReader();
+  // Count blank keepalive lines as activity, even during long thinks.
+  let lastByte = Date.now();
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastByte > 90_000) {
+      console.warn('Silent Lichess stream, reconnecting.');
+      reader.cancel().catch(() => {});
+    }
+  }, 15_000);
   const decoder = new TextDecoder();
   let buffer = '';
 
@@ -213,6 +262,7 @@ async function* ndjson(stream) {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      lastByte = Date.now();
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() || '';
@@ -226,6 +276,7 @@ async function* ndjson(stream) {
     buffer += decoder.decode();
     if (buffer.trim()) yield JSON.parse(buffer);
   } finally {
+    clearInterval(watchdog);
     reader.releaseLock();
   }
 }
@@ -276,11 +327,13 @@ function challengeAllowed(challenge) {
 }
 
 let sending = null;
+let earlyDecline = null;
 const finishing = new Map();
 const completed = new Set();
 
 async function offer(send) {
   if (!AUTO_MATCH || Date.now() < outgoingChallengesPausedUntil || sending || pendingOutgoingChallenge || !hasGameCapacity()) return false;
+  earlyDecline = null;
   sending = send();
   try { return await sending; }
   finally { sending = null; }
@@ -515,14 +568,23 @@ async function playGame(gameId, username) {
     console.log(`Game ${gameId} stream closed: ${result || 'disconnected'}.`);
     const color = ourColor === 'white' ? 'black' : 'white';
     const opponent = full?.[color];
-    if (AUTO_MATCH && (opponent?.title === 'BOT' || opponent?.isBot === true) && full.clock && ourColor &&
+    if ((opponent?.title === 'BOT' || opponent?.isBot === true) && full.clock && ourColor &&
         ['mate','resign','stalemate','timeout','draw','outoftime','cheat','variantEnd'].includes(result)) {
-      acceptedBots.add(botUsername(opponent).toLowerCase());
-      await offer(() => sendRatedBotChallenge(opponent, {
+      profile(botUsername(opponent)).played = true;
+      saveHistory();
+      if (AUTO_MATCH) rematches.push({opponent, tc: {
         name: 'rematch', limit: full.clock.initial / 1000, increment: full.clock.increment / 1000
-      }, full.rated, color));
+      }, rated:full.rated, color});
+      await tryRematch();
     }
   }
+}
+
+async function tryRematch() {
+  if (!rematches.length || sending || pendingOutgoingChallenge || !hasGameCapacity() ||
+      Date.now() < outgoingChallengesPausedUntil || Date.now() < apiCooldownUntil) return;
+  const {opponent, tc, rated, color} = rematches.shift();
+  await offer(() => sendRatedBotChallenge(opponent, tc, rated, color));
 }
 
 async function getAccount() {
@@ -685,7 +747,7 @@ async function getRecentActivity(username) {
 
   const cached = recentActivityCache.get(key);
   if (cached && Date.now() - cached.checkedAt < AUTO_ACTIVITY_CACHE_MS) {
-    return cached.count;
+    return cached;
   }
 
   await waitForApiCooldown();
@@ -715,66 +777,72 @@ async function getRecentActivity(username) {
     if (!response.ok) return null;
 
     const text = await response.text();
-    const count = text.trim()
-      ? text.split(/\r?\n/).filter(line => line.trim()).length
-      : 0;
+    const info = summarizeGames(text, key);
+    recentActivityCache.set(key, info);
+    return info;
+  } catch (_) { return null; }
+}
 
-    recentActivityCache.set(key, { count, checkedAt: Date.now() });
-    return count;
-  } catch (_) {
-    return null;
+function summarizeGames(text, key) {
+  const info = {checkedAt:Date.now(), total:0, bots:0, clocks:{}, speeds:{}};
+  for (const line of text.trim().split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const game = JSON.parse(line);
+    if (['aborted','noStart'].includes(game.status)) continue;
+    const players = Object.values(game.players || {}).map(side => side.user);
+    const other = players.find(u => u && (u.id || u.name || '').toLowerCase() !== key);
+    info.total++;
+    if (other?.title !== 'BOT') continue;
+    info.bots++;
+    if (game.variant !== 'standard' || !game.rated) continue;
+    const clock = game.clock?.initial + '+' + game.clock?.increment;
+    info.clocks[clock] = (info.clocks[clock] || 0) + 1;
+    info.speeds[game.speed] = (info.speeds[game.speed] || 0) + 1;
   }
+  return info;
+}
+
+function rankPair(bot, tc, info) {
+  const p = profile(botUsername(bot));
+  const key = clockKey(tc);
+  const stats = p.modes[key];
+  const mode = tc.name.toLowerCase();
+  const distance = Math.abs((modeRating(bot, mode) ?? 1500) - (modeRating(accountInfo, mode) ?? 1500));
+  const prior = stats ? (stats.accepted + 1) / (stats.accepted + stats.declined + stats.timeout + 3) : 1/3;
+  const activity = info?.total ? 40 * info.bots / info.total - 15 : 0;
+  const exact = info?.clocks[key] || 0;
+  const similar = info?.speeds[mode] || 0;
+  // Public games are a sample. Only a server response establishes a hard limit.
+  const remaining = Math.max(0, 100 - (info?.bots || 0));
+  const score = 120 * prior + activity + 15 * Math.log1p(exact) + 6 * Math.log1p(similar)
+    - Math.max(0, 15 - remaining) * 6 - distance / 25 - p.misses * 12
+    + (p.played ? 10 : 0) + (tc === AUTO_TIME_CONTROLS[autoTimeControlIndex] ? 4 : 0);
+  return {bot, tc, score, exact, remaining};
 }
 
 async function chooseOpponent(bots, ownUsername) {
-  const me = ownUsername.toLowerCase();
   const now = Date.now();
-
-  for (const [name, until] of recentOpponents) {
-    if (until <= now) recentOpponents.delete(name);
+  const candidates = [];
+  for (const bot of bots) {
+    const id = botUsername(bot).toLowerCase();
+    if (!id || id === ownUsername.toLowerCase() || bot.disabled || bot.playing ||
+        bot.online === false || (bot.title && bot.title !== 'BOT') || history.get(id)?.until > now) continue;
+    const cached = recentActivityCache.get(id);
+    const info = cached && now - cached.checkedAt < AUTO_ACTIVITY_CACHE_MS ? cached : null;
+    candidates.push({bot, score:Math.max(...AUTO_TIME_CONTROLS.map(tc => rankPair(bot,tc,info).score))});
   }
-
-  const candidates = bots.filter(bot => {
-    const name = botUsername(bot);
-    if (!name || name.toLowerCase() === me) return false;
-
-    // /api/bot/online is already bot-only, but keep explicit safety checks.
-    if (bot.title && bot.title !== 'BOT') return false;
-    if (bot.disabled === true) return false;
-    if (bot.online === false) return false;
-    if (bot.playing === true) return false;
-
-    return !recentOpponents.has(name.toLowerCase());
-  });
-
-  if (!candidates.length) return null;
-  const mode = AUTO_TIME_CONTROLS[autoTimeControlIndex].name.toLowerCase();
-  const own = modeRating(accountInfo, mode) ?? 1500;
-  const ranked = candidates.map(bot => {
-    const key = botUsername(bot).toLowerCase();
-    const cached = recentActivityCache.get(key);
-    const busy = cached && now - cached.checkedAt < AUTO_ACTIVITY_CACHE_MS && cached.count >= 100;
-    const rating = modeRating(bot, mode);
-    const distance = rating === null ? 500 : Math.abs(rating - own);
-    return { bot, busy: Boolean(busy), familiar: acceptedBots.has(key), distance };
-  });
-  // Check nearby and wider options within the same API request budget.
-  ranked.sort((a, b) => Number(a.busy) - Number(b.busy) ||
-    (a.distance - 200 * a.familiar) - (b.distance - 200 * b.familiar));
-  const size = Math.min(ranked.length, AUTO_ACTIVITY_SAMPLE_SIZE);
-  const sample = ranked.slice(0, size);
-  if (size > 1 && ranked.length > size) {
-    const wider = ranked.slice(size).filter(item => !item.busy);
-    if (wider.length) sample[size - 1] = wider[Math.floor(Math.random() * wider.length)];
+  candidates.sort((a,b) => b.score - a.score);
+  const sample = candidates.slice(0,AUTO_ACTIVITY_SAMPLE_SIZE);
+  if (sample.length > 1 && candidates.length > sample.length) {
+    sample[sample.length-1] = candidates[sample.length + Math.floor(Math.random()*(candidates.length-sample.length))];
   }
-  for (const item of sample) {
-    const count = await getRecentActivity(botUsername(item.bot));
-    // Public activity includes human games. Only a server limit blocks a bot.
-    item.score = (count >= 100 ? 10000 : count ?? 75) +
-      item.distance / 10 - (item.familiar ? 50 : 0);
+  const pairs = [];
+  for (const {bot} of sample) {
+    if (runningGames.size || rematches.length || !hasGameCapacity()) return null;
+    const info = await getRecentActivity(botUsername(bot));
+    for (const tc of AUTO_TIME_CONTROLS) pairs.push(rankPair(bot,tc,info));
   }
-  sample.sort((a, b) => a.score - b.score);
-  return sample[0].bot;
+  return pairs.sort((a,b) => b.score-a.score)[0];
 }
 
 async function cancelPendingOutgoing(reason = 'timeout') {
@@ -788,6 +856,7 @@ async function cancelPendingOutgoing(reason = 'timeout') {
     try {
       console.log(`Cancelling challenge ${pending.id} to ${pending.username}: ${reason}`);
       await queuedPost(`/api/challenge/${pending.id}/cancel`);
+      if (reason === 'no response') recordOutcome(pending, 'timeout');
       return true;
     } catch (error) {
       // It may already have been declined/accepted/cancelled, which is harmless.
@@ -836,6 +905,7 @@ async function sendHumanChallenge(opponent) {
       throw new Error('Lichess created no challenge ID.');
     }
 
+    if (earlyDecline === challenge.id) return false;
     pendingOutgoingChallenge = {
       id: challenge.id,
       username,
@@ -880,15 +950,24 @@ async function sendRatedBotChallenge(opponent, timeControl, rated = true, color 
       throw new Error('Lichess created no challenge ID.');
     }
 
-    if (runningGames.has(challenge.id) || completed.has(challenge.id)) return true;
+    const clock = clockKey(timeControl);
+    if (earlyDecline === challenge.id) {
+      recordOutcome({username,clock,kind:'bot'}, 'declined');
+      return false;
+    }
+    if (runningGames.has(challenge.id) || completed.has(challenge.id)) {
+      recordOutcome({username, clock, kind:'bot'}, 'accepted');
+      return true;
+    }
     pendingOutgoingChallenge = {
       id: challenge.id,
       username,
-      kind: 'bot',
+      kind: 'bot', clock,
       createdAt: Date.now()
     };
     outgoingChallengeIds.add(challenge.id);
-    recentOpponents.set(username.toLowerCase(), Date.now() + 30 * 60_000);
+    profile(username).until = Date.now() + 30 * 60_000;
+    saveHistory();
     console.log(`Auto-match: challenge ${challenge.id} sent to ${username}.`);
     return true;
   } catch (error) {
@@ -899,10 +978,11 @@ async function sendRatedBotChallenge(opponent, timeControl, rated = true, color 
     const resetMatch = String(error.message || '').match(/wait until ([0-9T:.\-]+Z)/i);
     if (resetMatch) {
       const resetAt = Date.parse(resetMatch[1]);
-      recentOpponents.set(key, Number.isFinite(resetAt) ? resetAt : Date.now() + 12 * 60 * 60_000);
-    } else {
-      recentOpponents.set(key, Date.now() + 30 * 60_000);
+      profile(key).until = Number.isFinite(resetAt) ? resetAt : Date.now() + 12 * 60 * 60_000;
+    } else if (!String(error.message).startsWith('429')) {
+      profile(key).until = Date.now() + 30 * 60_000;
     }
+    saveHistory();
 
     console.log(`Auto-match: ${username} was unavailable or declined the request: ${error.message}`);
     return false;
@@ -915,7 +995,7 @@ async function autoMatchLoop(username) {
   console.log(
     AUTO_HUMAN_MATCH
       ? 'Auto-match enabled: alternating online humans with rated bot games; human challenges are casual Blitz 3+2 by default.'
-      : 'Auto-match enabled: rotating rated Bullet 1+0, Blitz 3+2, and Rapid 10+0 against online bots, with a low-recent-activity preference.'
+      : 'Auto-match enabled: adaptive rated Bullet, Blitz and Rapid with bot rematch priority.'
   );
 
   while (true) {
@@ -935,7 +1015,12 @@ async function autoMatchLoop(username) {
         }
       }
 
-      if (sending || !hasGameCapacity()) {
+      if (rematches.length && !sending && hasGameCapacity()) {
+        await tryRematch();
+        await sleep(500);
+        continue;
+      }
+      if (runningGames.size || sending || !hasGameCapacity()) {
         await sleep(3_000);
         continue;
       }
@@ -944,7 +1029,7 @@ async function autoMatchLoop(username) {
 
       if (AUTO_HUMAN_MATCH && autoTargetKind === 'human') {
         const human = await chooseHumanOpponent();
-        if (human) {
+        if (human && !runningGames.size && !rematches.length) {
           sent = await offer(() => sendHumanChallenge(human));
           if (sent) autoTargetKind = 'bot';
         } else {
@@ -952,21 +1037,23 @@ async function autoMatchLoop(username) {
         }
       }
 
-      if (!sent) {
+      if (!sent && !runningGames.size && !rematches.length && Date.now() >= outgoingChallengesPausedUntil) {
         if (refreshRatings) {
           refreshRatings = false;
           accountInfo = await getAccount();
         }
         const bots = await getOnlineBots();
-        const opponent = await chooseOpponent(bots, username);
+        const pair = await chooseOpponent(bots, username);
 
-        if (!opponent) {
+        if (runningGames.size || rematches.length) continue;
+        if (!pair) {
           console.log('Auto-match: no available online bot found; trying again soon.');
           await sleep(AUTO_MATCH_RETRY_MS);
           continue;
         }
 
-        const timeControl = AUTO_TIME_CONTROLS[autoTimeControlIndex];
+        const {bot:opponent, tc:timeControl, exact, remaining} = pair;
+        console.log(`Match choice: ${botUsername(opponent)}, ${exact} recent rated bot games at this clock, estimated remaining allowance ${remaining}.`);
         if (!hasGameCapacity()) continue;
         sent = await offer(() => sendRatedBotChallenge(opponent, timeControl));
 
@@ -985,7 +1072,15 @@ async function autoMatchLoop(username) {
 }
 
 async function run() {
-  accountInfo = await getAccount();
+  while (!accountInfo) {
+    try { accountInfo = await getAccount(); }
+    catch (error) {
+      if (/account: (401|403)/.test(error.message)) throw error;
+      console.warn('Account unavailable, retrying:', error.message);
+      await sleep(10_000);
+    }
+  }
+  loadHistory(accountInfo.username);
   console.log(`StoneFish bridge connected as ${accountInfo.username} using ${MODEL}.`);
 
   if (AUTO_MATCH) {
@@ -1013,6 +1108,7 @@ async function run() {
         if (event.type === 'challengeDeclined' || event.type === 'challengeCanceled') {
           const id = event.challenge?.id;
 
+          if (sending && event.type === 'challengeDeclined') earlyDecline = id;
           if (id && outgoingChallengeIds.has(id)) {
             outgoingChallengeIds.delete(id);
 
@@ -1020,6 +1116,7 @@ async function run() {
               console.log(
                 `Auto-match: challenge ${pendingOutgoingChallenge.id} to ${pendingOutgoingChallenge.username} was not accepted.`
               );
+              if (!pendingOutgoingChallenge.cancelling) recordOutcome(pendingOutgoingChallenge, 'declined');
               pendingOutgoingChallenge = null;
             }
           } else if (id) {
@@ -1038,7 +1135,7 @@ async function run() {
 
           if (wasOutgoing && pendingOutgoingChallenge.id === event.game.id) {
             if (pendingOutgoingChallenge.kind === 'bot') {
-              acceptedBots.add(pendingOutgoingChallenge.username.toLowerCase());
+              recordOutcome(pendingOutgoingChallenge, 'accepted');
             }
             outgoingChallengeIds.delete(pendingOutgoingChallenge.id);
             pendingOutgoingChallenge = null;
@@ -1051,6 +1148,7 @@ async function run() {
             .catch(error => console.error('Game runner failed:', error));
         }
       }
+      await sleep(2000);
     } catch (error) {
       console.error('Account event stream disconnected:', error.message);
 
