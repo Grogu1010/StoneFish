@@ -1,7 +1,7 @@
-name: StoneFish v7 Zenith
+name: StoneFish v7 Zenith Hybrid
 on:
   push:
-    branches: [v7-zenith]
+    branches: [v7-zenith-hybrid]
     paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
@@ -35,8 +35,6 @@ jobs:
           node native/v7/team-bench.cjs
           node native/v7/team-bench.cjs --audit
   play1:
-    env:
-      ZENITH: '1'
 
     if: contains(github.event.head_commit.message, '[match]')
     needs: checks
@@ -45,7 +43,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: stonefish-zenith-${{ matrix.shard }}
+      group: stonefish-zenith-hybrid-${{ matrix.shard }}
       cancel-in-progress: false
     strategy:
       max-parallel: 16
@@ -57,7 +55,7 @@ jobs:
       - run: |
           curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
           node native/v7/build.cjs --profile --ember
-      - name: Play Zenith 1 against v6.7
+      - name: Play Zenith Hybrid 1 against v6.7
         run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -66,10 +64,6 @@ jobs:
           path: plan-*.jsonl
           if-no-files-found: ignore
   report1:
-    env:
-      ZENITH: '1'
-    outputs:
-      again: ${{ steps.result.outputs.again }}
     if: always() && needs.play1.result == 'success' && contains(github.event.head_commit.message, '[match]')
     needs: play1
     runs-on: ubuntu-24.04
@@ -79,7 +73,6 @@ jobs:
         run: |
           node native/v7/plan-persist.cjs collect
           PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
-          node -e "const [x]=require('./summary-v67.json'); if(!x.complete || x.pairedOpenings!==50)process.exit(1);console.log('again='+(x.wins>=82?'no':'yes'))" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -88,114 +81,4 @@ jobs:
             summary-*.json
             plan-*.jsonl
 
-# Paired 100-game Zenith strength and speed benchmark.
-  play2:
-    env:
-      ZENITH: '2'
-
-    if: needs.report1.outputs.again == 'yes' && contains(github.event.head_commit.message, '[match]')
-    needs: report1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    permissions:
-      contents: write
-    concurrency:
-      group: stonefish-zenith-${{ matrix.shard }}
-      cancel-in-progress: false
-    strategy:
-      max-parallel: 16
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-      - name: Play Zenith 2 against v6.7
-        run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: games-v2-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: plan-*.jsonl
-          if-no-files-found: ignore
-  report2:
-    env:
-      ZENITH: '2'
-    outputs:
-      again: ${{ steps.result.outputs.again }}
-    if: always() && needs.play2.result == 'success' && contains(github.event.head_commit.message, '[match]')
-    needs: play2
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - id: result
-        run: |
-          node native/v7/plan-persist.cjs collect
-          PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
-          node -e "const [x]=require('./summary-v67.json'); if(!x.complete || x.pairedOpenings!==50)process.exit(1);console.log('again='+(x.wins>=82?'no':'yes'))" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phase-results-v2-${{ github.run_attempt }}
-          path: |
-            summary-*.json
-            plan-*.jsonl
-
-# Paired 100-game Zenith strength and speed benchmark.
-  play3:
-    env:
-      ZENITH: '3'
-
-    if: needs.report2.outputs.again == 'yes' && contains(github.event.head_commit.message, '[match]')
-    needs: report2
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    permissions:
-      contents: write
-    concurrency:
-      group: stonefish-zenith-${{ matrix.shard }}
-      cancel-in-progress: false
-    strategy:
-      max-parallel: 16
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-      - name: Play Zenith 3 against v6.7
-        run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: games-v3-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: plan-*.jsonl
-          if-no-files-found: ignore
-  report3:
-    env:
-      ZENITH: '3'
-    outputs:
-      again: ${{ steps.result.outputs.again }}
-    if: always() && needs.play3.result == 'success' && contains(github.event.head_commit.message, '[match]')
-    needs: play3
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - id: result
-        run: |
-          node native/v7/plan-persist.cjs collect
-          PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
-          node -e "const [x]=require('./summary-v67.json'); if(!x.complete || x.pairedOpenings!==50)process.exit(1);console.log('again='+(x.wins>=82?'no':'yes'))" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phase-results-v3-${{ github.run_attempt }}
-          path: |
-            summary-*.json
-            plan-*.jsonl
-
-# Paired 100-game Zenith strength and speed benchmark.
+# Paired 100-game Zenith Hybrid strength and speed benchmark.

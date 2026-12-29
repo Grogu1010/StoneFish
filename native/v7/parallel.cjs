@@ -1,7 +1,7 @@
 'use strict';
 // Native only. Explicit diagnostic searches remain identical to serial Scout.
 module.exports=function parallel(source){
-  const version=Number(process.env.ZENITH||1);
+
   const patch=(anchor,value)=>{
     if(!source.includes(anchor))throw Error('Missing parallel hook '+anchor);
     source=source.replace(anchor,value);
@@ -47,7 +47,8 @@ module.exports=function parallel(source){
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
+            const balanced=stablePV && !rootInCheck && !race && Math.abs(prevScore)<=125 && !everDropped;
+            const latitude=balanced ? (prevScore<60 && enemyQueen ? 4 : 0) : prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
@@ -121,7 +122,7 @@ module.exports=function parallel(source){
               // Before a switch or in forcing lines, test the winner against a
               // deeper reply and give the displaced leader a chance to refute it.
               if((winner!==leader || tactical || resistance) && Math.abs(top)<MATE_BOUND){
-                const before=nodesRead(),safe=top-24;
+                const before=nodesRead(),safe=top-(balanced && Math.abs(top)<=125 ? 12 : 24);
                 const ceiling=top+(practical?latitude:0);
                 const unsafe=search(winner,depth+2,safe-1,safe)<safe;
                 const refuted=winner!==leader && search(leader,depth+2,ceiling,ceiling+1)>ceiling;
@@ -158,24 +159,5 @@ module.exports=function parallel(source){
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
   patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
-  // Zenith 1: extend contested lines where a shallow alternative could
-  // displace the leader. Save work on stable, decisive simplifications.
-  if(version===1){
-    patch('work<830000 && depth<30','work<520000 && depth<26');
-    patch('resistance||contested?20:19','resistance||contested?21:18');
-    patch('winner!==leader || tactical || resistance','winner!==leader || tactical || resistance || (closeRace && !stablePV)');
-  }else if(version===2){
-    // Require tighter tactical bounds before preferring practical pressure.
-    patch('prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0',
-          'prevScore < -300 ? 12 : prevScore < 60 && enemyQueen ? 4 : 0');
-    patch('safe=top-24','safe=top-12');
-    patch('work<830000 && depth<30','work<600000 && depth<26');
-  }else if(version===3){
-    // Broaden the parallel candidate window and demand independent
-    // confirmation when a score drops even if the leader is unchanged.
-    patch('salvage?latitude+12:12','salvage?latitude+32:12');
-    patch('winner!==leader || tactical || resistance','winner!==leader || tactical || resistance || everDropped');
-    patch('work<830000 && depth<30','work<480000 && depth<25');
-  }
   return source;
 };
