@@ -127,3 +127,35 @@ for(const [fen,move,push] of [['7k/3p4/8/4P3/8/8/P7/7K w - - 0 1','a2a3','d7d5']
   g.undo(); g.undo(); assert.equal(state(g),before);
 }
 console.log('En passant reply exposure checks passed');
+const beamGame=new Chess(),beamBefore=state(beamGame),paths=[],stack=[];
+const apply=beamGame._applyRaw,undo=beamGame._undoRaw;
+beamGame._applyRaw=function(m,t){stack.push(m);if(stack.length===3)paths.push(stack.map(x=>[x.from,x.to,x.promotion]));return apply.call(this,m,t);};
+beamGame._undoRaw=function(){const out=undo.call(this);stack.pop();return out;};
+const beamRows=Planner.evaluate(beamGame,6,250);
+const expanded=beamRows.filter(r=>r.v[147]||r.v[148]);
+assert.equal(state(beamGame),beamBefore);assert.equal(stack.length,0);
+assert.equal(expanded.length,2);assert.equal(paths.length,12);
+const key=m=>[m.from,m.to,m.promotion||0].join(':');
+const base=Planner.snapshot(beamGame,6),side=beamGame.side;
+function planValue(p){const a=p.side(side),u=p.side(-side),f=base.side(side),o=base.side(-side);let sum=0;for(let i=1;i<=150;i++)sum+=Math.max(-2,Math.min(2,a.f[i]-u.f[i]-f.f[i]+o.f[i]));return Math.tanh(sum/12);}
+for(const r of expanded){
+  assert(r.quiet);assert.equal(r.reply.choices.length,2);
+  assert.equal(key(r.reply.best),key(r.reply.choices[0]));
+  assert.notEqual(key(r.reply.choices[0]),key(r.reply.choices[1]));
+  const g=new Chess(),values=[];
+  g._applyRaw(r.m);
+  for(const reply of r.reply.choices){
+    assert(g.fastMoves().some(m=>key(m)===key(reply)));g._applyRaw(reply);
+    const immediate=planValue(Planner.snapshot(g,6));
+    const branch=paths.filter(p=>p[0].join(':')===key(r.m)&&p[1].join(':')===key(reply));
+    assert.equal(branch.length,3);let best=-1;
+    for(const p of branch){
+      const move=g.fastMoves().find(m=>key(m)===p[2].join(':'));assert(move);
+      g._applyRaw(move);best=Math.max(best,planValue(Planner.snapshot(g,6)));g._undoRaw();
+    }
+    values.push(immediate+best);g._undoRaw();
+  }
+  g._undoRaw();assert.equal(state(g),beamBefore);
+  assert(Math.abs(Math.min(...values)-r.v[147]-r.v[148])<1e-9);
+}
+console.log('Bounded multi-reply beam checks passed');

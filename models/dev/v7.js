@@ -377,6 +377,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
   function replies(g,P,m){
     const moves=g.fastMoves(),s=g.side,a=P.side(s),e=P.side(-s);
     let best,top=-Infinity,checks=0,refund,threats=0,mate=false;
+    const choices=[];
     for(const r of moves){
       const check=g.fastGivesCheck(r),mating=check&&!mate&&after(g,r,()=>g.fastMoves().length===0); if(mating)mate=true;
       // Check legal captures after the reply; this also handles en passant exposure.
@@ -390,8 +391,9 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       const score=tactical*2+Number(check)*3+Number(!!recapture)+
         Number(a.stakes.includes(r.to))+Number(centre(r.to))*.5+Number(r.piece===2&&rel(r.to,s)>=4);
       if(mating||(!mate&&score>top)){top=score;best=r;}
-    }
-    return {best,top,refund,checks,threats,mate,count:moves.length};
+    if(!mate){choices.push({move:r,score});choices.sort((a,b)=>b.score-a.score);if(choices.length>2)choices.pop();}
+      }
+    return {best,top,refund,checks,threats,mate,count:moves.length,choices:choices.map(x=>x.move)};
   }
   function transition(g,m,base,s,phase,score,last){
     const P=snapshot(g,phase),a=P.side(s),e=P.side(-s),u=base.side(s),o=base.side(-s);
@@ -524,29 +526,30 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       return {...d,m,priority};
     });
     if(phase===6){
-      // Compare the best quiet improvement and forcing alternative against a
-      // legal reply. This beam is only a plan estimate, not a minimax bound.
+      // Bounded plan beam; the alpha-beta search still verifies candidates.
+      const beam=[];
       for(const quiet of [true,false]){
-        const r=rows.filter(x=>x.quiet===quiet&&x.reply.best&&!x.draw&&!x.reply.mate)
-          .sort((x,y)=>y.priority-x.priority)[0];
-        if(!r)continue;
-        after(g,r.m,()=>after(g,r.reply.best,()=>{
-          const response=snapshot(g,phase),v=delta(base,response,s,phase);
-          const options=g.fastMoves();
-          const a=response.side(s),e=response.side(-s);
-          const rankMove=m=>worth[m.captured]+Number(a.power[m.from]===a.worst)+
-            Number(a.stakes.includes(m.to))+Number(g.fastGivesCheck(m))+Number(centre(m.to))-
-            Number(e.pawn[m.to])*worth[m.piece];
-          const ranked=options.map(m=>[m,rankMove(m)]).sort((x,y)=>y[1]-x[1]);
-          let follow=-1;
-          for(const [m] of ranked.slice(0,3)){
-            follow=Math.max(follow,after(g,m,()=>merit(delta(base,snapshot(g,phase),s,phase),phase)));
+        beam.push(...rows.filter(x=>x.quiet===quiet&&x.reply.best&&!x.draw&&!x.reply.mate).sort((x,y)=>y.priority-x.priority).slice(0,2));
+      }
+      for(const r of beam){
+        let worst=Infinity;
+        after(g,r.m,()=>{
+          for(const reply of r.reply.choices){
+            after(g,reply,()=>{
+              const response=snapshot(g,phase),v=delta(base,response,s,phase);
+              const options=g.fastMoves(),a=response.side(s),e=response.side(-s);
+              const rankMove=m=>worth[m.captured]+Number(a.power[m.from]===a.worst)+Number(a.stakes.includes(m.to))+Number(g.fastGivesCheck(m))+Number(centre(m.to))-Number(e.pawn[m.to])*worth[m.piece];
+              const ranked=options.map(m=>[m,rankMove(m)]).sort((x,y)=>y[1]-x[1]);
+              let follow=-1;
+              for(const [m] of ranked.slice(0,3)){
+                follow=Math.max(follow,after(g,m,()=>merit(delta(base,snapshot(g,phase),s,phase),phase)));
+              }
+              const immediate=merit(v,phase),value=follow+immediate;
+              if(value<worst){worst=value;r.v[147]=follow;r.v[148]=immediate;r.v[150]=Number(Math.abs(follow-immediate)>.6);}
+            });
           }
-          r.v[147]=follow;
-          r.v[148]=merit(v,phase);
-          r.v[150]=Number(Math.abs(follow-r.v[148])>.6);
-          r.priority=.6*r.priority+.2*(follow+r.v[148]);
-        }));
+        });
+        r.priority=.6*r.priority+.2*worst;
       }
     }
     return rows;
