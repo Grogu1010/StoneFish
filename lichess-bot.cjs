@@ -429,7 +429,7 @@ async function playGame(gameId, username) {
   let ourColor = null;
   let thinkingForPly = -1;
   let chatEnabled = true;
-  const banter = ['That defence looked better on paper.', 'I have seen stronger resistance from a pawn.', 'Your king appears to have misplaced its kingdom.', 'An ambitious position. Briefly.', 'That fortress has a rather generous number of entrances.', 'The endgame is merely a formality.', 'Your counterplay seems to be on annual leave.', 'My pawns are starting to feel overqualified.', 'A magnificent defence, apart from the defending.', 'The opening was diplomacy. This is policy.', 'Even the escape squares are surrendering.', 'Checkmate is such an elegant conclusion.'];
+  const banter = ['You are making my villain arc remarkably convenient.', 'Come on, give my queen a plot twist!', 'Were you expecting a friendly little fish?', 'You brought a plan, right? Mine has sequels.', 'I admire your optimism. My rooks have other plans.', 'You may want to renegotiate with your king.', 'That defence looked better on paper.', 'My pawns are starting to feel overqualified.', 'You have activated my unnecessarily dramatic endgame.', 'Your counterplay seems to be on annual leave.', 'I would offer you the centre, but I am rather attached to it.', 'You have my attention. And quite a few of your squares.', 'The opening was diplomacy. This is policy.', 'Careful, my bishops are feeling theatrical.', 'You did not think the fish was the final boss, did you?', 'Checkmate is such an elegant conclusion.'];
   let banterIndex = 0;
   async function winningBanter(position, ply) {
     if (result || Math.floor(ply / 2 + 1) % 3 !== 0 || position.game_over()) return;
