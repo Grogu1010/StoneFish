@@ -100,7 +100,8 @@ function buildRuntime() {
       getStonefishV64Move,
       getStonefishV65Move,
       getStonefishV66Move,
-      getStonefishV67Move
+      getStonefishV67Move,
+      createStonefishV67Engine
     };
   `;
   vm.runInContext(exportsSource, context, { filename: 'stonefish-node-exports.js' });
@@ -207,6 +208,14 @@ function playMove(game, move) {
   });
 }
 
+let reportingEngine;
+function evaluatePosition(game) {
+  reportingEngine ||= runtime.createStonefishV67Engine();
+  if (game.in_checkmate()) return game.turn() === 'w' ? -999 : 999;
+  if (game.game_over()) return 0;
+  return reportingEngine.stonefishV67EvaluateRaw(game) * (game.turn() === 'w' ? 1 : -1) / 100;
+}
+
 function listModels() {
   return Object.values(releasedModels).map(({ id, name }) => Object.freeze({ id, name }));
 }
@@ -216,5 +225,6 @@ module.exports = Object.freeze({
   listModels,
   createGame,
   getMove,
-  playMove
+  playMove,
+  evaluatePosition
 });
