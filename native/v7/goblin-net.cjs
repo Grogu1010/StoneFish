@@ -8,7 +8,8 @@ function readNetwork(){
   assert.equal(b.length,74874478);
   const crypto=require('node:crypto');
   assert.equal(crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),expectedBlob);
-  assert(crypto.createHash('sha256').update(b).digest('hex').startsWith('1c0000000000'));
+  assert.equal(crypto.createHash('sha256').update(b).digest('hex'),
+    '1c0000000000a67d629999d932d0c373f7450ce43cd12d0562868f4eaf9ae2ad');
   let p=0;
   const bytes=n=>{const s=b.subarray(p,p+n);assert.equal(s.length,n);p+=n;return s;};
   const word=()=>bytes(4).readUInt32LE();

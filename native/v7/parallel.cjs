@@ -8,6 +8,16 @@ module.exports=function parallel(source){
   patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
       const leaders = [];`);
+  patch('const reuse=!!(confidence && last &&',`
+      const goblin=typeof W.setConversion==='function';
+      const balance=game.side*game.boardState.reduce((total,p)=>
+        total+Math.sign(p)*[0,100,320,335,510,930,0][Math.abs(p)],0);
+      const conversion=goblin && (balance>=400 || balance<=-700 || !material.phase);
+      const fullNet=goblin && !conversion;
+      if(goblin)W.setConversion(Number(conversion));
+      const reuse=!!(confidence && last && last.fullNet===fullNet &&`);
+  patch('previous={game,ply,tail,','previous={fullNet,game,ply,tail,');
+  patch('}else if (deterministic || nodeLimit !== null) {','}else if (goblin || deterministic || nodeLimit !== null) {');
   // Preserve non-draw bounds only across irreversible replies. Those
   // positions cannot return to pre-reply history. Age still advances.
   patch('if(!(memI32[j]&0xff00))continue;',`
@@ -25,11 +35,14 @@ module.exports=function parallel(source){
   // conversion and defence, ease depth requirements when branching explodes.
   patch('const ready=resistance?18:clear?13:contested?17:tactical||material.endgame?16:15;',`
           const work=nodesRead();
-          const cheap=material.endgame && work<830000 && depth<30;
+          const cheap=material.endgame && work<(fullNet?110000:830000) && depth<30;
           const salvage=prevScore<310 && prevScore>-840;
-          const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
-          const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
-            cheap?depth+2:work>2650000?Math.max(13,base-3):work>1680000?Math.max(13,base-2):work>950000?Math.max(13,base-1):base;`);
+          const base=fullNet ? (salvage?(resistance||contested?16:15):14) :
+            salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
+          const ease=fullNet?(work>345000?3:work>200000?2:work>115000?1:0):
+            (work>2650000?3:work>1680000?2:work>950000?1:0);
+          const ready=!fullNet && teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
+            cheap?depth+2:Math.max(13,base-ease);`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
@@ -148,7 +161,7 @@ module.exports=function parallel(source){
           }
           const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
-  patch('const searchInfo = { reuse,','const searchInfo = { mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  patch('const searchInfo = { reuse,','const searchInfo = { fullNet,conversion,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   // A queen-on draw used to score below the -50 guard and never reach
   // cycleExit. Allow a fresh line if it clears the draw by a real margin.
   patch('prevScore >= -50 && Math.abs(prevScore)', 

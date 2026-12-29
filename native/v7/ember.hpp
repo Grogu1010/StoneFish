@@ -1,8 +1,7 @@
 #pragma once
 #ifdef SF_GOBLIN
 #include "goblin-net.hpp"
-namespace ember {
-#else
+#endif
 // Standalone StoneFish inference for Disservin/Smallbrain's published
 // nn-7e82d78ef76a870-450.nnue. No external search or book.
 asm(".pushsection .rodata\n.balign 64\n.hidden emberData\nemberData:\n.incbin \"ember.bin\"\n.popsection");
@@ -73,7 +72,6 @@ static inline int dot(int black, int output) {
     return score;
 #endif
 }
-#endif
 // Reward practical chances throughout a variation, from the engine's
 // perspective. prepareSearch sets g23 before visiting any child. Raw
 // evaluation at the root can precede prepareSearch, including after reset.
@@ -142,15 +140,20 @@ static inline int initiative(int score, int phase, int pawns){
     return score+sign*(weight*complexity/512);
 }
 static U evaluate(U ptr){
+    int score;
 #ifdef SF_GOBLIN
-    int score=goblin::inference()*10/27;
-#else
-    int stm=g0!=1;
-    int raw=readAt<int>((const unsigned char*)(emberData+bias+3*N));
-    raw+=dot(stm,0);
-    raw+=dot(!stm,1);
-    int score=raw/8192;
+    // One policy byte after the root flags. The helpers inherit it with
+    // the rest of board memory. Never switch evaluation within a tree.
+    if(!mem[0xfc4000])score=goblin::inference()*10/27;
+    else
 #endif
+    {
+        int stm=g0!=1;
+        int raw=readAt<int>((const unsigned char*)(emberData+bias+3*N));
+        raw+=dot(stm,0);
+        raw+=dot(!stm,1);
+        score=raw/8192;
+    }
     // Value an advantage more as material comes off. The penalty for
     // simplifying while behind is symmetric, so cached scores stay valid.
     int edge=std::min(350,std::max(-350,score));

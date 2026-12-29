@@ -75,3 +75,22 @@ for(const fen of [...stress,...stress.reverse()]){
   assert.equal(e.evaluate(game),reference(game),fen);
 }
 console.log('Goblin II inference matches independent calculation');
+
+const kernel=require('./engine.node');
+kernel.setConversion(1);
+require('./plan-ember-test.cjs');
+kernel.setConversion(0);
+const checkMode=(g,expected)=>{
+  const fen=g.fen();
+  const m=e.move(g,{nodes:16384});
+  assert.equal(e.last.fullNet,expected);
+  assert.equal(g.fen(),fen);
+  assert(g.move(m));
+  g._undoRaw();
+  assert.equal(e.evaluate(g),reference(g));
+};
+checkMode(new Chess(),true);
+checkMode(new Chess('4k2r/pp6/8/8/8/8/PP6/R2QK3 w - - 0 1'),false);
+checkMode(new Chess('4k2r/pp6/8/8/8/8/PP6/R2QK3 b - - 0 1'),false);
+checkMode(new Chess(),true);
+console.log('Conversion routing and evaluator restoration passed');

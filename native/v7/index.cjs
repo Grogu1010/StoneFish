@@ -19,6 +19,6 @@ function create(config){
   vm.runInNewContext(config?source.replace(/const cfg=.*?;/,'const cfg='+JSON.stringify(config)+';'):source,ctx);
   const engine=ctx.createStonefishV7Engine();
   return {reset:engine.stonefishV7ResetSearch,evaluate:engine.stonefishV7EvaluateRaw,
-    get last(){return engine.SF7_LAST_SEARCH;},move(...args){try{return engine.getStonefishV7Move(...args);}finally{kernel.finishTeam?.();}}};
+    get last(){return engine.SF7_LAST_SEARCH;},move(...args){try{return engine.getStonefishV7Move(...args);}finally{kernel.finishTeam?.();kernel.setConversion?.(0);}}};
 }
 module.exports=create();module.exports.create=create;
