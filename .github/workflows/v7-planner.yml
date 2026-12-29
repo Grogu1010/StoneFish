@@ -1,8 +1,8 @@
-name: StoneFish v7 Gravity
+name: StoneFish v7 Goblin
 on:
   push:
-    branches: [v7-gravity]
-    paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
+    branches: [v7-goblin]
+    paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/goblin*.cjs', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
 permissions:
   contents: read
 jobs:
@@ -32,6 +32,7 @@ jobs:
           curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
           node native/v7/build.cjs --profile --ember
           node native/v7/plan-ember-test.cjs
+          node native/v7/goblin-test.cjs
           node native/v7/team-bench.cjs
           node native/v7/team-bench.cjs --audit
   play:
@@ -42,7 +43,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: stonefish-gravity-${{ matrix.shard }}
+      group: stonefish-goblin-${{ matrix.shard }}
       cancel-in-progress: false
     strategy:
       max-parallel: 16
@@ -54,7 +55,7 @@ jobs:
       - run: |
           curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
           node native/v7/build.cjs --profile --ember
-      - name: Play Gravity v7 against v6.7
+      - name: Play Goblin v7 against v6.7
         run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -71,6 +72,7 @@ jobs:
       - run: |
           node native/v7/plan-persist.cjs collect
           PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
+          node -e "const [r]=require('./summary-v67.json'); if(!r.complete || r.pairedOpenings!==50 || r.surveyedMoves<=0 || !(r.timeRatio>0))process.exit(1)"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,4 +81,4 @@ jobs:
             summary-*.json
             plan-*.jsonl
 
-# Paired 100-game Gravity strength and speed benchmark.
+# Paired 100-game Goblin strength and speed benchmark.

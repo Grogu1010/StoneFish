@@ -92,7 +92,7 @@ async function play(shard,ids){
         }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
         a.metrics[key].moves++;a.metrics[key].thinkMs+=elapsed;
-        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,Number(!!info.reuse),info.defences||0,Number(!!info.counterplay),info.extraProbes||0,info.probeNodes||0,info.reopened||0,info.helperNodes||0,info.completedWork||0,Number(!!info.suggestion),info.lines?.length||0,info.verified||0,info.dropRetry||0,Number(info.stopReason==="verified-switch")]);
+        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,Number(!!info.reuse),info.defences||0,Number(!!info.counterplay),info.extraProbes||0,info.probeNodes||0,info.reopened||0,info.helperNodes||0,info.completedWork||0,Number(!!info.suggestion),info.lines?.length||0,info.verified||0,info.dropRetry||0,Number(info.stopReason==="verified-switch"),info.replyNodes||0,info.replyProfiles?.length||0,info.replyAttempts||0,Number(!!info.counterplay&&info.stopReason==="verified-switch")]);
         ctx.commitChosenMove(g,m);a.position=g.fen();
         save(path,state);
         console.log('MOVE',opponent,phase,i,a.moves.length,key,m.from+m.to,JSON.stringify({nodes:info.nodes,depth:info.depth,reason:info.stopReason,probeNodes:info.probeNodes,reopened:info.reopened,helperNodes:info.helperNodes,alternatives:info.lines?.length,verified:info.verified,suggestion:info.suggestion,ms:Math.round(elapsed)}));
@@ -132,12 +132,12 @@ function report(){
     const median=i=>early.map(m=>m[i]).sort((a,b)=>a-b)[early.length>>1];
     const own=games.flatMap(g=>g.moves.filter((_,i)=>i%2===Number(g.side==='black')));
     const columnSum=k=>own.reduce((s,r)=>s+(r[k]||0),0);
-    summary.push({phase,opponent,budget,reused:columnSum(6),defences:columnSum(7),counterplay:columnSum(8),extraProbes:columnSum(9),probeNodes:columnSum(10),reopened:columnSum(11),helperNodes:columnSum(12),completedHelperNodes:columnSum(13),suggestions:columnSum(14),alternatives:columnSum(15),verified:columnSum(16),dropRetries:columnSum(17),switches:columnSum(18),nodesPerSec:Math.round(1000*columnSum(1)/games.reduce((n,g)=>n+g.metrics.plan.thinkMs,0)),earlyMedianDepth:median(2),earlyMedianNodes:median(1),planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
+    summary.push({phase,opponent,budget,reused:columnSum(6),defences:columnSum(7),counterplay:columnSum(8),extraProbes:columnSum(9),probeNodes:columnSum(10),reopened:columnSum(11),helperNodes:columnSum(12),completedHelperNodes:columnSum(13),suggestions:columnSum(14),alternatives:columnSum(15),verified:columnSum(16),dropRetries:columnSum(17),switches:columnSum(18),replyNodes:columnSum(19),surveyedMoves:columnSum(20),replyAttempts:columnSum(21),practicalSwitches:columnSum(22),nodesPerSec:Math.round(1000*columnSum(1)/games.reduce((n,g)=>n+g.metrics.plan.thinkMs,0)),earlyMedianDepth:median(2),earlyMedianNodes:median(1),planMs,referenceMs,timeRatio:referenceMs?planMs/referenceMs:null,...score(games),pairedOpenings:pairs.length,recovered:games.filter(g=>g.recoveredFrom).length,complete:games.length===100,margin95});
   }
   for(const x of summary){
     const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
     x.accepted=complete && x.wins>=82 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
-    console.log('GRAVITY',JSON.stringify(x));
+    console.log('GOBLIN',JSON.stringify(x));
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
@@ -155,6 +155,11 @@ if(require.main===module){
 }
 function checkSearch(info,g,ourTurn){
   assert(!('nodeLimit' in info));
+  if(ourTurn&&info.replyProfiles?.length){
+    assert.equal(info.nodes,info.mainNodes+info.helperNodes+info.replyNodes);
+    assert.equal(info.replyNodes,info.replyProfiles.reduce((n,p)=>n+p.nodes,0));
+    assert(info.replyProfiles.every(p=>p.nodes>0&&Number.isFinite(p.difficulty)));
+  }
   if(ourTurn&&['consensus','verified-tie','verified-counterplay','verified-root','verified-switch'].includes(info.stopReason)){
     assert(info.depth>=14 && info.fullRootDepth===info.depth);
   }

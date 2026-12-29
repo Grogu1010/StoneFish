@@ -48,6 +48,38 @@ function reference(g){
   }
   if(result>=220||phase<3)return adjusted;
   const king=g.boardState.indexOf(-6*g.side);
+  if(result < -40){
+    // Independent mailbox implementation of the native attack bitboards.
+    const occupied=g.boardState, reach=new Set(), targets=new Set();
+    let count=0;
+    const distance=(i,j)=>Math.max(Math.abs((i&7)-(j&7)),Math.abs((i>>3)-(j>>3)));
+    const covered=sq=>occupied.some((p,i)=>p===-g.side&&
+      (i>>3)-(sq>>3)===g.side&&Math.abs((i&7)-(sq&7))===1);
+    occupied.forEach((p,from)=>{
+      const type=p*g.side;
+      if(type<2||type>5)return;
+      let attacks=false;
+      for(let sq=0;sq<64;sq++){
+        if(sq===from)continue;
+        const x=(sq&7)-(from&7),y=(sq>>3)-(from>>3);
+        if(type===2){
+          if(Math.abs(x*y)!==2)continue;
+        }else{
+          if(!(type!==3&&x*y===0 || type!==4&&Math.abs(x)===Math.abs(y)))continue;
+          const step=Math.sign(x)+8*Math.sign(y);
+          let q=from+step;
+          while(q!==sq&&!occupied[q])q+=step;
+          if(q!==sq)continue;
+        }
+        if(distance(sq,king)===1&&!covered(sq)){reach.add(sq);attacks=true;}
+        const victim=-occupied[sq]*g.side;
+        if((type!==5&&(victim===4||victim===5))||(victim===1&&!covered(sq)))targets.add(sq);
+      }
+      count+=Number(attacks);
+    });
+    const bonus=Math.min(44,3*reach.size+7*Math.max(0,count-1)+5*Math.min(3,targets.size));
+    adjusted+=Math.trunc(bonus*Math.min(280,-40-result)/280);
+  }
   let attack=0,cover=0;
   g.boardState.forEach((p,sq)=>{
     if(Math.abs((king&7)-(sq&7))>2||Math.abs((king>>3)-(sq>>3))>2)return;
@@ -75,6 +107,8 @@ for(let i=0;i<80;i++){
 // Force large feature deltas and alternate both perspectives across all
 // king regions. Revisit each position after unrelated accumulator updates.
 const stress=[
+  'r2q2k1/ppp2ppp/8/4N3/8/8/PP3PPP/2BR2K1 w - - 0 1',
+  '2br2k1/pp3ppp/8/8/4n3/8/PPP2PPP/R2Q2K1 b - - 0 1',
   // Split and single wings, pawnless rooks, and mirrored shelter levers.
   '4k2r/2p5/8/8/8/8/P6P/R3K3 w - - 0 1',
   '4k2r/pp6/8/8/8/8/2P5/R3K3 b - - 0 1',

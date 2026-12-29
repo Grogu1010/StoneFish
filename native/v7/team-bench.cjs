@@ -28,7 +28,7 @@ for(let j=0;j<positions.length;j++){
     assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
     const lines=s.lines||[];
     assert.equal(lines.length,new Set(lines.map(l=>l.word)).size);
-    assert.equal(s.nodes,(s.mainNodes??s.nodes)+lines.reduce((n,l)=>n+l.nodes,0));
+    assert.equal(s.nodes,(s.mainNodes??s.nodes)+(s.replyNodes||0)+lines.reduce((n,l)=>n+l.nodes,0));
     for(const l of lines)assert(l.complete<=l.nodes);
     if(i===1&&lines.length){
       for(const l of lines)assert(l.depth>0 && Number.isFinite(l.score));
@@ -45,7 +45,7 @@ for(let j=0;j<positions.length;j++){
     a.prefix+=kernel.timedNodes();
     if(mode)console.log('FIRST750',j,i,kernel.timedNodes(),kernel.distinctSample(),ms>=750);
     a.nodes+=s.nodes;a.ms+=ms;a.sample+=kernel.distinctSample();
-    a.completed+=(s.mainNodes??s.nodes)+(s.completedWork||0);
+    a.completed+=(s.mainNodes??s.nodes)+(s.replyNodes||0)+(s.completedWork||0);
     a.suggestions+=Number(!!s.suggestion);
     console.log('position',j,i,m.from+m.to,s.nodes,Math.round(ms),s.depth,lines.length,kernel.distinctSample());
   }

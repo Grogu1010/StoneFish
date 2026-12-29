@@ -5,7 +5,7 @@ module.exports=function parallel(source){
     if(!source.includes(anchor))throw Error('Missing parallel hook '+anchor);
     source=source.replace(anchor,value);
   };
-  patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
+  patch('const leaders = [];',`let replyNodes=0,replyProfiles=[],replyAttempts=0,helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
       const leaders = [];`);
   // Preserve non-draw bounds only across irreversible replies. Those
@@ -29,7 +29,7 @@ module.exports=function parallel(source){
           const salvage=prevScore<310 && prevScore>-840;
           const base=salvage?(resistance||contested?20:19):clear?13:contested?16:tactical||material.endgame?16:15;
           const ready=teamSize===1?(resistance?18:clear?13:contested?17:tactical||material.endgame?16:15):
-            cheap?depth+2:work>2650000?Math.max(13,base-3):work>1680000?Math.max(13,base-2):work>950000?Math.max(13,base-1):base;`);
+            cheap?depth+2:work>2360000?Math.max(13,base-3):work>1510000?Math.max(13,base-2):work>870000?Math.max(13,base-1):base;`);
   // Let the parallel pass serve as the confirmation iteration. Serial
   // diagnostics and unstable positions retain the original search path.
   patch('if(verifyLead||depth<ready||leaders.length<4)',`const quietRun=teamSize>1 && stableIterations>=3 && !tactical && !everDropped &&
@@ -38,7 +38,7 @@ module.exports=function parallel(source){
   patch('const challenge=pending;',`
           const stablePV=stableIterations>=2 && Math.abs(iterDrop)<=20;
           const closeRace=support>=2 && spread<=22;
-          const decided=scores.slice(-3).every(s=>s*Math.sign(prevScore)>380);
+          const decided=scores.slice(-3).every(s=>s>380) || prevScore<=-850;
           if(teamSize>1 && !lines.length && !decided && depth<targetDepth &&
              (stablePV || closeRace || (pending && pending[0]===bestMove && Math.abs(iterDrop)<=32))){
             const roots=memI32.subarray(rootMoveBase,rootMoveBase+rootLen);
@@ -46,7 +46,7 @@ module.exports=function parallel(source){
             if(leader<0)throw Error('Lost principal move');
             // In difficult positions keep credible attacking moves in the
             // shortlist even when a quiet defence has a slightly higher bound.
-            const latitude=prevScore < -150 ? 24 : prevScore < 85 && enemyQueen ? 10 : 0;
+            const latitude=goblin.latitude(prevScore);
             const floor=prevScore-(salvage?latitude+12:12);
             const count=W.launchTeam(teamSize-1,depth,rootLen,leader,floor);
             if(count){
@@ -87,40 +87,23 @@ module.exports=function parallel(source){
                 const score=improve(idx,top);
                 if(score>top){winner=idx;top=score;}
               }
-              // Only consider moves that survived the full parallel pass.
-              // Prefer keeping heavy pieces, restricting checks and creating
-              // threats. Require a fresh principal search inside the margin.
+              // Compare practical play in isolated lanes only after the
+              // full all-rival pass. The coordinator must prove any change.
               let practical=false;
-              if(latitude && top<85 && top>-750 && !rootInCheck && !race){
-                const row=i=>plan.rows.find(r=>r.word===roots[i]);
-                const pressure=r=>{
-                  const {reply,v,m}=r.plan;
-                  const victim=Math.abs(game.boardState[m.to]);
-                  return 2*Number(!!v[138])+2*Number(!!v[149])+
-                    Math.min(2,Math.max(-2,r.utility))-
-                    Math.min(4,reply.checks+0.5*reply.threats)-
-                    Number(victim>=4)*2-Math.min(40,reply.count)/16;
-                };
-                const current=row(winner);
-                if(current){
-                  const baseline=pressure(current);
-                  const options=rivals.map(l=>roots.indexOf(l.word))
-                    .filter(i=>i!==winner && row(i) && !row(i).plan.draw)
-                    .map(i=>({i,gain:pressure(row(i))-baseline}))
-                    .filter(o=>o.gain>1).sort((a,b)=>b.gain-a.gain);
-                  for(const {i,gain} of options.slice(0,2)){
-                    const limit=top-Math.min(latitude,Math.floor(8*gain));
-                    if(search(i,depth,limit-1,limit)<limit)continue;
-                    const exact=improve(i,limit-1);
-                    if(exact<limit || search(i,depth+1,limit-1,limit)<limit)continue;
-                    winner=i;top=exact;practical=true;break;
-                  }
-                }
+              if(!race && W.goblinSurvey){
+                const decision=goblin.choose({W,workers:teamSize-1,depth,roots,winner,top,rivals,
+                  plan,search,improve,draw:-contempt,material});
+                replyNodes+=decision.nodes;
+                replyProfiles=decision.profiles;
+                replyAttempts+=decision.attempts;
+                practical=decision.changed;
+                winner=decision.winner;
+                top=decision.top;
               }
               // Before a switch or in forcing lines, test the winner against a
               // deeper reply and give the displaced leader a chance to refute it.
               if((winner!==leader || tactical || resistance) && Math.abs(top)<MATE_BOUND){
-                const before=nodesRead(),safe=top-24;
+                const before=nodesRead(),safe=practical?Math.max(top-12,prevScore-latitude):top-24;
                 const ceiling=top+(practical?latitude:0);
                 const unsafe=search(winner,depth+2,safe-1,safe)<safe;
                 const refuted=winner!==leader && search(leader,depth+2,ceiling,ceiling+1)>ceiling;
@@ -147,8 +130,8 @@ module.exports=function parallel(source){
             }
           }
           const challenge=pending;`);
-  patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
-  patch('const searchInfo = { reuse,','const searchInfo = { mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes+replyNodes;');
+  patch('const searchInfo = { reuse,','const searchInfo = { replyNodes,replyProfiles,replyAttempts,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   // A queen-on draw used to score below the -50 guard and never reach
   // cycleExit. Allow a fresh line if it clears the draw by a real margin.
   patch('prevScore >= -50 && Math.abs(prevScore)', 

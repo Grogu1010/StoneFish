@@ -13,7 +13,7 @@ function create(config){
     console.log('DEPTH_END',__dirname,args[0],'nodes',nodes(),'status',result);
     return result;
   };
-  const ctx={kernel,teamSize,atob,performance,StonefishV7Kernel:'native',traceDepth};
+  const ctx={goblin:require('./goblin.cjs'),kernel,teamSize,atob,performance,StonefishV7Kernel:'native',traceDepth};
   const host=require("./parallel.cjs")(native);
   const source=process.env.PLAN_TRACE==='1'?host.replaceAll('W.searchDepth(','traceDepth('):host;
   vm.runInNewContext(config?source.replace(/const cfg=.*?;/,'const cfg='+JSON.stringify(config)+';'):source,ctx);

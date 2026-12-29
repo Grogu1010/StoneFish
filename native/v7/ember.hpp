@@ -88,6 +88,36 @@ static inline int runners(Q own,Q enemy,Q occupied,int king,int other){
     }
     return value;
 }
+// Goblin measures actual routes to the king and threats on the other
+// flank. Proximity alone counts blocked attackers and misses long rays.
+// Only use this incentive when behind. It is bounded and independent of
+// the current search depth, so the raw evaluation cache remains valid.
+static inline int resources(bool white,int king,Q enemyPawns){
+    const Q knight=white?g41:g45, bishop=white?g42:g46;
+    const Q rook=white?g43:g47, queen=white?g44:g48;
+    const Q majors=white?(g47|g48):(g43|g44);
+    const Q occ=g31|g32;
+    const Q shield=white ? enemyPawns>>8 : enemyPawns<<8;
+    const Q pawnCover=((shield&0xfefefefefefefefeULL)>>1)|
+                      ((shield&0x7f7f7f7f7f7f7f7fULL)<<1);
+    const Q ring=readAt<Q>(mem+0x5b80+king*8)&~pawnCover;
+    Q targets=0, reach=0, attackers=knight|bishop|rook|queen;
+    int count=0;
+    while(attackers){
+        const int sq=__builtin_ctzll(attackers);
+        attackers&=attackers-1;
+        const Q bit=Q(1)<<sq;
+        Q mask=0;
+        if(knight&bit)mask=readAt<Q>(mem+0x5980+sq*8);
+        if((bishop|queen)&bit)mask|=f4(sq,occ);
+        if((rook|queen)&bit)mask|=f5(sq,occ);
+        if(mask&ring){count++;reach|=mask&ring;}
+        if(!(queen&bit))targets|=mask&majors;
+        targets|=mask&enemyPawns&~pawnCover;
+    }
+    return std::min(44,3*std::popcount(reach)+7*std::max(0,count-1)+
+                       5*std::min(3,std::popcount(targets)));
+}
 static inline int initiative(int score, int phase, int pawns){
     const U us=g51==0xfa0000 ? g0 : g23;
     const int sign=g0==us ? 1 : -1;
@@ -116,6 +146,8 @@ static inline int initiative(int score, int phase, int pawns){
     const Q forces=white?g31:g32;
     const Q defenders=white?g34:g33;
     const int king=white?g5:g4;
+    if(ours < -40)
+        score+=sign*resources(white,king,defenders)*std::min(280,-40-ours)/280;
     // A clipped five-file by five-rank zone around the opposing king.
     const Q files=(0x0101010101010101ULL*((31u<< (king&7))>>2 & 255u));
     const int rank=king>>3;
