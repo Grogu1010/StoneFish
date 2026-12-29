@@ -113,7 +113,7 @@ function authHeaders(extra = {}) {
 
 let diagnosticRequestCount = 0;
 let requestChain = Promise.resolve();
-let outgoingChallengesPaused = false;
+let outgoingChallengesPausedUntil = 0;
 async function diagnosticFetch(url, options = {}) {
   const task = () => performRequest(url, options);
   const result = requestChain.then(task, task);
@@ -132,8 +132,8 @@ async function performRequest(url, options) {
     const delay = retry === null ? 0 : /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
     startApiCooldown(Math.max(60_000, Number.isFinite(delay) ? delay : 0));
     if (method === 'POST' && /^\/api\/challenge\/[^/]+$/.test(endpoint)) {
-      outgoingChallengesPaused = true;
-      console.warn('Outgoing matchmaking paused after challenge rate limit. Contact Lichess API support if it persists.');
+      outgoingChallengesPausedUntil = Math.max(outgoingChallengesPausedUntil, Date.now() + Math.max(900_000, Number.isFinite(delay) ? delay : 0));
+      console.warn(`Outgoing matchmaking paused until ${new Date(outgoingChallengesPausedUntil).toISOString()} after challenge rate limit.`);
     }
   }
   if (!response.ok || !/^\/api\/(stream\/event|bot\/game\/stream\/[^/]+)$/.test(endpoint)) {
@@ -280,7 +280,7 @@ const finishing = new Map();
 const completed = new Set();
 
 async function offer(send) {
-  if (!AUTO_MATCH || outgoingChallengesPaused || sending || pendingOutgoingChallenge || !hasGameCapacity()) return false;
+  if (!AUTO_MATCH || Date.now() < outgoingChallengesPausedUntil || sending || pendingOutgoingChallenge || !hasGameCapacity()) return false;
   sending = send();
   try { return await sending; }
   finally { sending = null; }
@@ -920,7 +920,10 @@ async function autoMatchLoop(username) {
 
   while (true) {
     try {
-      if (outgoingChallengesPaused) return;
+      if (Date.now() < outgoingChallengesPausedUntil) {
+        await sleep(outgoingChallengesPausedUntil - Date.now());
+        continue;
+      }
       await waitForApiCooldown();
 
       if (pendingOutgoingChallenge) {
