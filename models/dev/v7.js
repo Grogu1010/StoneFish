@@ -380,9 +380,8 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       const choices=[],alternatives=[null,null];
     for(const r of moves){
       const check=g.fastGivesCheck(r),mating=check&&!mate&&after(g,r,()=>g.fastMoves().length===0); if(mating)mate=true;
-      // Check legal captures after the reply; this also handles en passant exposure.
-      const exposed=(r.promotion||r.piece)!==6&&after(g,r,()=>g._pseudoMoves().some(x=>x.captured&&(x.flags&2?x.to-g.side*8:x.to)===r.to&&g._testLegalRaw(x)));
-      const cap=worth[r.captured]||0,piece=r.promotion||r.piece,risk=exposed&&piece!==6?worth[piece]:0;
+      // Estimate legal exchange loss on the reply square, including en passant.
+      const cap=worth[r.captured]||0,risk=(r.promotion||r.piece)!==6?after(g,r,()=>exchange(g,r.to)):0;
       const recapture=(r.flags&2?r.to-8*s:r.to)===m.to&&r.captured;
       const tactical=cap+(r.promotion?worth[r.promotion]-worth[r.piece]:0)-risk;
       if(recapture&&(!refund||r.piece<refund.piece))refund=r;
@@ -522,7 +521,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
   // Bounded legal exchanges on a single square; either side may decline a capture.
   function exchange(g,target,depth=4){
     if(!depth)return 0;
-    const s=g.side,captures=g.fastMoves().filter(m=>m.captured&&(m.flags&2?m.to-8*s:m.to)===target)
+    const s=g.side,captures=g._pseudoMoves().filter(m=>m.captured&&(m.flags&2?m.to-8*s:m.to)===target&&g._testLegalRaw(m))
     .sort((a,b)=>(worth[a.piece]-(a.promotion?worth[a.promotion]-worth[a.piece]:0))-(worth[b.piece]-(b.promotion?worth[b.promotion]-worth[b.piece]:0))).slice(0,2);
     let best=0;
     for(const m of captures){
