@@ -5,7 +5,7 @@ module.exports=function parallel(source){
     if(!source.includes(anchor))throw Error('Missing parallel hook '+anchor);
     source=source.replace(anchor,value);
   };
-  patch('const leaders = [];',`let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
+  patch('const leaders = [];',`let originalChoice=null,activityTests=0,activitySwitch=false,activityNodes=0; let helperNodes=0,completedWork=0,suggestion=0,verified=0,switched=0,dropRetry=0;
       const lines=[];
       const leaders = [];`);
   // Preserve non-draw bounds only across irreversible replies. Those
@@ -132,6 +132,39 @@ module.exports=function parallel(source){
                   continue;
                 }
               }
+              // Gravity B: when the normal pass would keep the leader, look
+              // for a harder defence to find across two consecutive depths.
+              if(winner===leader && !rootInCheck && !race && material.queens &&
+                 top<=-105 && top>=-550 && scores.slice(-3).every(s=>s<=-80)
+                 && rivals.length && depth<=21){
+                const row=i=>plan.rows.find(r=>r.word===roots[i]).plan;
+                const activity=({v,reply,m,check})=>
+                  Math.min(3,Math.max(-3,v[131]||0))+
+                  Math.min(2,v[133]||0)+Number(!!v[138])+Number(!!v[141])+
+                  Number(!!v[149])-Math.min(3,reply.checks+reply.threats*.5)-
+                  (reply.refund && m.captured>=2 ? (m.captured===5?4:2):0)-
+                  Number(check && reply.count===1);
+                const base=activity(row(leader));
+                const choices=rivals.map(l=>roots.indexOf(l.word))
+                  .filter(i=>i!==leader && !row(i).draw && !row(i).sacrifice)
+                  .map(i=>({i,gain:activity(row(i))-base}))
+                  .filter(x=>x.gain>=2).sort((a,b)=>b.gain-a.gain);
+                if(choices.length){
+                  const old=decodeMoveToPublic(game,roots[leader]);
+                  originalChoice=old.from+old.to+(old.promotion||'');
+                  const before=nodesRead();
+                  for(const {i,gain} of choices.slice(0,2)){
+                    activityTests++;
+                    const floorB=top-Math.min(20,Math.floor(gain*5));
+                    if(search(i,depth,floorB-1,floorB)<floorB)continue;
+                    const exact=improve(i,floorB-1);
+                    if(exact<floorB || search(i,depth+1,floorB-1,floorB)<floorB)continue;
+                    if(search(leader,depth+1,top,top+1)>top)break;
+                    winner=i;top=exact;practical=true;activitySwitch=true;break;
+                  }
+                  activityNodes=nodesRead()-before;
+                }
+              }
               if(winner!==leader){
                 suggestion=roots[winner];
                 switched++;
@@ -148,7 +181,7 @@ module.exports=function parallel(source){
           }
           const challenge=pending;`);
   patch('const totalNodes = nodesRead();','const mainNodes=nodesRead(),totalNodes=mainNodes+helperNodes;');
-  patch('const searchInfo = { reuse,','const searchInfo = { mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
+  patch('const searchInfo = { reuse,','const searchInfo = { originalChoice,activityTests,activitySwitch,activityNodes,mainNodes,helperNodes,completedWork,lines,suggestion,verified,switched,dropRetry,reuse,');
   // A queen-on draw used to score below the -50 guard and never reach
   // cycleExit. Allow a fresh line if it clears the draw by a real margin.
   patch('prevScore >= -50 && Math.abs(prevScore)', 
