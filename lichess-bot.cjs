@@ -96,10 +96,7 @@ function startApiCooldown(ms = 60_000) {
 }
 
 async function waitForApiCooldown() {
-  const remaining = apiCooldownUntil - Date.now();
-  if (remaining > 0) {
-    await sleep(remaining);
-  }
+  while (apiCooldownUntil > Date.now()) await sleep(apiCooldownUntil - Date.now());
 }
 
 function occupiedGameSlots() {
@@ -111,15 +108,41 @@ function hasGameCapacity() {
 }
 
 function authHeaders(extra = {}) {
-  return { Authorization: `Bearer ${TOKEN}`, ...extra };
+  return { Authorization: `Bearer ${TOKEN}`, 'User-Agent': 'StoneFish/1.0 (https://github.com/Grogu1010/StoneFish)', ...extra };
 }
 
 let diagnosticRequestCount = 0;
+let requestChain = Promise.resolve();
+let outgoingChallengesPaused = false;
 async function diagnosticFetch(url, options = {}) {
+  const task = () => performRequest(url, options);
+  const result = requestChain.then(task, task);
+  requestChain = result.catch(() => {});
+  return result;
+}
+async function performRequest(url, options) {
+  await waitForApiCooldown();
   const number = ++diagnosticRequestCount;
   const method = options.method || 'GET';
   const endpoint = new URL(url).pathname;
   const response = await fetch(url, options);
+  // Keep long-lived event streams open; consume finite responses before the next request.
+  if (response.status === 429) {
+    const retry = response.headers.get('retry-after');
+    const delay = retry === null ? 0 : /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+    startApiCooldown(Math.max(60_000, Number.isFinite(delay) ? delay : 0));
+    if (method === 'POST' && /^\/api\/challenge\/[^/]+$/.test(endpoint)) {
+      outgoingChallengesPaused = true;
+      console.warn('Outgoing matchmaking paused after challenge rate limit. Contact Lichess API support if it persists.');
+    }
+  }
+  if (!response.ok || !/^\/api\/(stream\/event|bot\/game\/stream\/[^/]+)$/.test(endpoint)) {
+    const bytes = await response.arrayBuffer();
+    // Preserve the original response metadata and body for existing callers.
+    Object.defineProperty(response, 'text', { value: async () => new TextDecoder().decode(bytes) });
+    Object.defineProperty(response, 'json', { value: async () => JSON.parse(new TextDecoder().decode(bytes)) });
+    Object.defineProperty(response, 'clone', { value: () => new Response(bytes, {status: response.status, headers: response.headers}) });
+  }
   console.log('[API #' + number + '] ' + method + ' ' + endpoint + ' -> ' + response.status);
   if (response.status === 429) {
     const headers = {};
@@ -147,26 +170,6 @@ async function queuedPost(path, body) {
       ),
       body
     });
-
-    if (response.status === 429) {
-      console.warn('Lichess rate limit reached; pausing ALL API activity for 60 seconds before retrying.');
-      startApiCooldown(60_000);
-      await waitForApiCooldown();
-
-      response = await diagnosticFetch(BASE + path, {
-        method: 'POST',
-        headers: authHeaders(
-          body instanceof URLSearchParams
-            ? { 'Content-Type': 'application/x-www-form-urlencoded' }
-            : {}
-        ),
-        body
-      });
-    }
-
-    if (response.status === 429) {
-      startApiCooldown(60_000);
-    }
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');
@@ -811,6 +814,7 @@ async function autoMatchLoop(username) {
 
   while (true) {
     try {
+      if (outgoingChallengesPaused) return;
       await waitForApiCooldown();
 
       if (pendingOutgoingChallenge) {
