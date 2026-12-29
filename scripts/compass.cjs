@@ -35,16 +35,37 @@ function build(b){
     ),true);
   const has=(map,sq)=>d.eqz(d.i64_eqz(and(g(map),d.bit64(g(sq)))));
   const danger=sq=>d.or(has('control',sq),d.or(d.shl(has('hostile',sq),i(1)),d.shl(has('cover',sq),i(2))));
+  // Prism ranks safe, newly created threats before late-move pruning.
+  // Reverse pawn attack tables give destinations from a pawn square.
+  const attacks=sq=>d.ifVal(d.eq(g('kind'),i(2)),T_I64,h.ld64A(M.KNIGHT_ATK,g(sq)),
+    d.ifVal(d.eq(global('side'),i(1)),T_I64,h.ld64A(M.B_PAWN_ATK_TO,g(sq)),h.ld64A(M.W_PAWN_ATK_TO,g(sq))));
+  const heavy=or(enemy('Queens'),enemy('Rooks'));
+  const targets=d.ifVal(d.eq(g('kind'),i(1)),T_I64,
+    or(heavy,or(enemy('Knights'),enemy('Bishops'))),heavy);
+  // Units are 1/64 of the history score. Shared clipping still applies.
+  const threats=()=>[
+    d.set('kind',d.and(d.shru(g('m'),i(12)),i(7))),
+    d.if_(d.and(d.le(g('kind'),i(2)),d.and(d.eqz(has('hostile','dst')),
+      d.or(d.eqz(has('control','dst')),has('cover','dst')))),[
+      d.set('hits',and(attacks('dst'),targets)),
+      d.if_(d.eqz(d.i64_eqz(and(g('hits'),d.not64(attacks('src'))))),[
+        d.set('bonus',d.ifVal(d.gt(d.popcnt64(g('hits')),i(1)),T_I32,i(48),
+          d.ifVal(d.i64_eqz(and(g('hits'),enemy('Queens'))),T_I32,i(14),i(26))))
+      ])
+    ])
+  ];
+  const adjust=prior=>b.prism ? d.add(g('bonus'),prior) : prior;
   b.addFunc('quietPrior',[['m',T_I32],['control',T_I64],['hostile',T_I64],['cover',T_I64]],T_I32,
-    [['src',T_I32],['dst',T_I32],['flip',T_I32],['base',T_I32]],()=>d.seq(
+    [['src',T_I32],['dst',T_I32],['flip',T_I32],['base',T_I32],...(b.prism ? [['kind',T_I32],['hits',T_I64],['bonus',T_I32]] : [])],()=>d.seq(
       d.set('src',d.and(g('m'),i(63))),
       d.set('dst',d.and(d.shru(g('m'),i(6)),i(63))),
       d.set('flip',d.ifVal(d.eq(global('side'),i(1)),T_I32,i(0),i(56))),
       d.set('base',d.mul(i(192),d.add(d.and(d.shru(g('m'),i(12)),i(7)),
         d.ifVal(d.ge(global('incPhase'),i(12)),T_I32,i(-1),i(5))))),
-      d.add(d.add(h.ld8sA(BASE,d.add(g('base'),d.xor(g('src'),g('flip')))),
+      ...(b.prism ? threats() : []),
+      adjust(d.add(d.add(h.ld8sA(BASE,d.add(g('base'),d.xor(g('src'),g('flip')))),
         h.ld8sA(BASE+64,d.add(g('base'),d.xor(g('dst'),g('flip'))))),
-        h.ld8sA(BASE+128,d.add(g('base'),d.or(d.shl(danger('src'),i(3)),danger('dst')))))
+        h.ld8sA(BASE+128,d.add(g('base'),d.or(d.shl(danger('src'),i(3)),danger('dst'))))))
     ),true);
 }
 function init(){

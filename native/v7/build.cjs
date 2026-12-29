@@ -11,7 +11,7 @@ let bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes(
 assert(WebAssembly.validate(bytes));
 fs.writeFileSync('king.wasm',bytes);
 if(fast)bytes=Buffer.from(require('../../scripts/build_v6_7.cjs').buildV67WasmBytes({
-  kingNet:fs.readFileSync('king-net.bin'),nativeSliders:true
+  kingNet:fs.readFileSync('king-net.bin'),nativeSliders:true,prism:process.argv.includes("--ember")
 }));
 let p=8;
 const byte=()=>bytes[p++];
