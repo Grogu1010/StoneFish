@@ -379,9 +379,11 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
     let best,top=-Infinity,checks=0,refund,threats=0,mate=false;
     for(const r of moves){
       const check=g.fastGivesCheck(r),mating=check&&!mate&&after(g,r,()=>g.fastMoves().length===0); if(mating)mate=true;
-      const cap=worth[r.captured||0],risk=e.control[r.to]&&r.piece!==6?worth[r.piece]:0;
+      // Promotion changes the board; check legal captures on the promoted piece.
+      const exposed=r.promotion?after(g,r,()=>g.fastMoves().some(x=>x.to===r.to&&x.captured)):e.control[r.to];
+      const cap=worth[r.captured]||0,piece=r.promotion||r.piece,risk=exposed&&piece!==6?worth[piece]:0;
       const recapture=(r.flags&2?r.to-8*s:r.to)===m.to&&r.captured;
-      const tactical=cap+(r.promotion?worth[r.promotion]-1:0)-risk;
+      const tactical=cap+(r.promotion?worth[r.promotion]-worth[r.piece]:0)-risk;
       if(recapture&&(!refund||r.piece<refund.piece))refund=r;
       if(check)checks++;
       if(tactical>0||check)threats++;

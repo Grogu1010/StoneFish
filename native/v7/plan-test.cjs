@@ -89,3 +89,19 @@ for(const [fen,bad,escapeMove] of [['6k1/8/8/8/8/1q6/P4PPP/6K1 w - - 0 1','a2a3'
   assert.equal(state(g),before);
 }
 console.log('Mate-in-one reply checks passed');
+// Value promotions by their material gain, including the promoted piece's exposure.
+for(const [fen,move] of [['7k/8/8/8/4K3/3B4/1p6/8 w - - 0 1','e4f4'],['8/1P6/3b4/4k3/8/8/8/7K b - - 0 1','e5f5']]){
+  const g=new Chess(fen),before=state(g),reply=at(g,move).reply;
+  assert(!reply.best.promotion,'capturable promotion is not a free queen');
+  assert.equal(state(g),before);
+}
+for(const [fen,move] of [['7k/8/8/8/4K3/8/1p6/8 w - - 0 1','e4f4'],['8/1P6/8/4k3/8/8/8/7K b - - 0 1','e5f5']]){
+  const g=new Chess(fen),before=state(g),reply=at(g,move).reply;
+  assert.equal(reply.best.promotion,5,'safe queen promotion remains a threat');
+  assert.equal(state(g),before);
+}
+console.log('Promotion reply checks passed');
+// Promotion exposure must reflect legal captures after the pawn moves.
+for(const [fen,move] of [['7k/8/8/8/4K3/1R6/1p6/8 w - - 0 1','e4f4'],['8/1P6/1r6/4k3/8/8/8/7K b - - 0 1','e5f5']]) assert(!at(new Chess(fen),move).reply.best.promotion,'discovered recapture');
+for(const [fen,move] of [['3r3k/8/8/8/8/3B4/1p4P1/3K4 w - - 0 1','g2g3'],['3k4/1P4p1/3b4/8/8/8/8/3R3K b - - 0 1','g7g6']]) assert(at(new Chess(fen),move).reply.best.promotion===5,'pinned defender cannot recapture');
+console.log('Legal promotion exposure checks passed');
