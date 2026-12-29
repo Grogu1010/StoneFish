@@ -332,20 +332,20 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
   // Give priority to mate threats, checks and likely material refutations.
   function replies(g,P,m){
     const moves=g.fastMoves(),s=g.side,a=P.side(s),e=P.side(-s);
-    let best,top=-Infinity,checks=0,refund,threats=0;
+    let best,top=-Infinity,checks=0,refund,threats=0,mate=false;
     for(const r of moves){
-      const check=g.fastGivesCheck(r);
+      const check=g.fastGivesCheck(r),mating=check&&!mate&&after(g,r,()=>g.fastMoves().length===0); if(mating)mate=true;
       const cap=worth[r.captured||0],risk=e.control[r.to]&&r.piece!==6?worth[r.piece]:0;
-      const recapture=r.to===m.to&&r.captured;
+      const recapture=(r.flags&2?r.to-8*s:r.to)===m.to&&r.captured;
       const tactical=cap+(r.promotion?worth[r.promotion]-1:0)-risk;
       if(recapture&&(!refund||r.piece<refund.piece))refund=r;
       if(check)checks++;
       if(tactical>0||check)threats++;
       const score=tactical*2+Number(check)*3+Number(!!recapture)+
         Number(a.stakes.includes(r.to))+Number(centre(r.to))*.5+Number(r.piece===2&&rel(r.to,s)>=4);
-      if(score>top){top=score;best=r;}
+      if(mating||(!mate&&score>top)){top=score;best=r;}
     }
-    return {best,top,refund,checks,threats,count:moves.length};
+    return {best,top,refund,checks,threats,mate,count:moves.length};
   }
   function transition(g,m,base,s,phase,score,last){
     const P=snapshot(g,phase),a=P.side(s),e=P.side(-s),u=base.side(s),o=base.side(-s);
@@ -474,14 +474,14 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
     const base=snapshot(g,phase),s=g.side,last=g.historyStack.at(-1)?.move;
     const rows=g.fastMoves().map(m=>{
       const d=after(g,m,()=>transition(g,m,base,s,phase,score,last),true);
-      const priority=d.mate?4:d.draw? -Math.sign(score):merit(d.v,phase);
+      const priority=d.mate?4:d.reply.mate&&!d.draw?-4:d.draw? -Math.sign(score):merit(d.v,phase);
       return {...d,m,priority};
     });
     if(phase===6){
       // Compare the best quiet improvement and forcing alternative against a
       // legal reply. This beam is only a plan estimate, not a minimax bound.
       for(const quiet of [true,false]){
-        const r=rows.filter(x=>x.quiet===quiet&&x.reply.best&&!x.draw)
+        const r=rows.filter(x=>x.quiet===quiet&&x.reply.best&&!x.draw&&!x.reply.mate)
           .sort((x,y)=>y.priority-x.priority)[0];
         if(!r)continue;
         after(g,r.m,()=>after(g,r.reply.best,()=>{

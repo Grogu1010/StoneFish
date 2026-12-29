@@ -55,3 +55,37 @@ for(const [id,fen,history,score,uci,expected] of fixtures){
   assert.equal(Math.sign(row.v[id]),expected,'signal '+id);
 }
 console.log('All 150 recorded feature activations reproduced');
+// A double pawn push may be captured en passant on a different landing square.
+const whiteEp=new Chess('4k3/8/8/8/3p4/8/4P3/4K3 w - - 0 1'), whiteBefore=state(whiteEp);
+const whiteReply=at(whiteEp,'e2e4').reply.refund;
+assert(whiteReply && (whiteReply.flags&2), 'black en passant must be a recapture');
+assert.equal(whiteReply.from,whiteEp._sq('d4')); assert.equal(whiteReply.to,whiteEp._sq('e3'));
+assert.equal(state(whiteEp),whiteBefore);
+const blackEp=new Chess('4k3/4p3/8/3P4/8/8/8/4K3 b - - 0 1'), blackBefore=state(blackEp);
+const blackReply=at(blackEp,'e7e5').reply.refund;
+assert(blackReply && (blackReply.flags&2), 'white en passant must be a recapture');
+assert.equal(blackReply.from,blackEp._sq('d5')); assert.equal(blackReply.to,blackEp._sq('e6'));
+assert.equal(state(blackEp),blackBefore);
+console.log('En passant recapture checks passed');
+// Ordinary captures remain recaptures; a pinned en passant reply is illegal.
+const normalReply=at(whiteEp,'e2e3',1).reply.refund;
+assert(normalReply && !(normalReply.flags&2), 'ordinary pawn capture');
+assert.equal(normalReply.to,whiteEp._sq('e3'));
+const pinnedEp=new Chess('3k4/8/8/8/3p4/8/4P3/3RK3 w - - 0 1'), pinnedBefore=state(pinnedEp);
+assert(!at(pinnedEp,'e2e4').reply.refund, 'pinned en passant is not a legal reply');
+assert.equal(state(pinnedEp),pinnedBefore);
+console.log('Ordinary and pinned recapture checks passed');
+// Check that real mate-in-one replies are preferred over ordinary threats for both sides.
+for(const [fen,bad,escapeMove] of [['6k1/8/8/8/8/1q6/P4PPP/6K1 w - - 0 1','a2a3','h2h3'],['6k1/p4ppp/1Q6/8/8/8/8/6K1 b - - 0 1','a7a6','h7h6']]){
+  const g=new Chess(fen),before=state(g),losing=at(g,bad),safe=at(g,escapeMove);
+  assert(losing.reply.mate,'mate reply detected');
+  assert.equal(losing.priority,-4);
+  assert(!safe.reply.mate,'escape is not mate');
+  assert(safe.priority>losing.priority);
+  assert.equal(state(g),before);
+  g._applyRaw(losing.m,true); g._applyRaw(losing.reply.best,true);
+  assert(g.in_check()); assert.equal(g.fastMoves().length,0);
+  g._undoRaw(); g._undoRaw();
+  assert.equal(state(g),before);
+}
+console.log('Mate-in-one reply checks passed');

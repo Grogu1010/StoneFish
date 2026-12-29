@@ -1,0 +1,19 @@
+name: v7 laptop checks
+on:
+  push:
+    branches: [v7-laptop]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify planner and host
+        run: |
+          node native/v7/plan-test.cjs
+          node native/v7/make-host.cjs
+          git diff --exit-code -- models/dev/v7.js
+          node native/v7/build.cjs
+          V7_THREADS=1 node native/v7/plan-parity.cjs

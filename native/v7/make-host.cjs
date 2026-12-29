@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const read=p=>fs.readFileSync(path.resolve(__dirname,p),'utf8');
+// Normalize checkout line endings before matching multiline hooks.
+const read=p=>fs.readFileSync(path.resolve(__dirname,p),'utf8').replace(/\r\n/g,'\n');
 let src=read('../../models/v6_7.js');
 const patch=(a,b)=>{let next=src.replace(a,b);assert.notEqual(src,next,String(a));src=next;};
 patch(/'AGFzb[^']*'/,"''");
