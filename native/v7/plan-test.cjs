@@ -134,8 +134,8 @@ beamGame._undoRaw=function(){const out=undo.call(this);stack.pop();return out;};
 const beamRows=Planner.evaluate(beamGame,6,250);
 const expanded=beamRows.filter(r=>r.v[147]||r.v[148]);
 assert.equal(state(beamGame),beamBefore);assert.equal(stack.length,0);
-// Reply exchange probes precede the 12 phase-six continuation paths.
-assert.equal(expanded.length,2);assert(paths.length>=12);const beamPaths=paths.slice(-12);
+// Exchange and mate probes precede each branch's three scored continuations.
+assert.equal(expanded.length,2);assert(paths.length>=12);const beamPaths=paths;
 const key=m=>[m.from,m.to,m.promotion||0].join(':');
 const base=Planner.snapshot(beamGame,6),side=beamGame.side;
 function planValue(p){const a=p.side(side),u=p.side(-side),f=base.side(side),o=base.side(-side);let sum=0;for(let i=1;i<=150;i++)sum+=Math.max(-2,Math.min(2,a.f[i]-u.f[i]-f.f[i]+o.f[i]));return Math.tanh(sum/12);}
@@ -148,7 +148,7 @@ for(const r of expanded){
   for(const reply of r.reply.choices){
     assert(g.fastMoves().some(m=>key(m)===key(reply)));g._applyRaw(reply);
     const immediate=planValue(Planner.snapshot(g,6));
-    const branch=beamPaths.filter(p=>p[0].join(':')===key(r.m)&&p[1].join(':')===key(reply));
+    const branch=beamPaths.filter(p=>p[0].join(':')===key(r.m)&&p[1].join(':')===key(reply)).slice(-3);
     assert.equal(branch.length,3);let best=-1;
     for(const p of branch){
       const move=g.fastMoves().find(m=>key(m)===p[2].join(':'));assert(move);
@@ -195,3 +195,5 @@ console.log('Exchange-aware follow-up check passed');
 // A defended tactical reply can survive the first recapture.
 for(const [fen,move,target] of [['7k/8/2n5/Q7/8/r7/1P6/R6K w - - 0 1','b2b3','a5'],['r6k/1p6/R7/8/q7/2N5/8/7K b - - 0 1','b7b6','a4']]){const g=new Chess(fen),before=state(g),reply=at(g,move).reply;assert.equal(reply.best.to,g._sq(target));assert(reply.top>17,'defended capture remains a threat');assert.equal(state(g),before);}
 console.log('Exchange-aware reply checks passed');
+for(const [fen,move] of [['7k/7p/5K2/6Q1/8/8/8/7R w - - 0 1','g5g6'],['7r/8/8/8/6q1/5k2/7P/7K b - - 0 1','g4g3']]){const g=new Chess(fen),before=state(g),row=at(g,move);assert.equal(row.v[147],1,'mating continuation');assert.equal(state(g),before);}
+console.log('Mate continuation checks passed');

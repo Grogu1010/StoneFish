@@ -505,13 +505,15 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
         let worst=Infinity;
         after(g,r.m,()=>{
           for(const reply of r.reply.choices){
+            // Check all legal checks for mate before truncating the continuation beam.
             after(g,reply,()=>{
               const response=snapshot(g,phase),v=delta(base,response,s,phase);
               const options=g.fastMoves(),a=response.side(s),e=response.side(-s);
               const rankMove=m=>worth[m.captured]+Number(a.power[m.from]===a.worst)+Number(a.stakes.includes(m.to))+Number(g.fastGivesCheck(m))+Number(centre(m.to))-Number(e.pawn[m.to])*worth[m.piece];
               const ranked=options.map(m=>[m,rankMove(m)]).sort((x,y)=>y[1]-x[1]);
-              let follow=-1;
-              for(const [m] of ranked.slice(0,3)){
+              const mate=options.some(m=>g.fastGivesCheck(m)&&after(g,m,()=>!g.fastMoves().length));
+              let follow=mate?1:-1;
+              if(!mate)for(const [m] of ranked.slice(0,3)){
                 follow=Math.max(follow,after(g,m,()=>Math.max(-1,merit(delta(base,snapshot(g,phase),s,phase),phase)-.35*Math.tanh(exchange(g,m.to)/5))));
               }
               const immediate=merit(v,phase),value=follow+immediate;
