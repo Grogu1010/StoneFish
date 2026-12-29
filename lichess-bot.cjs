@@ -429,6 +429,16 @@ async function playGame(gameId, username) {
   let ourColor = null;
   let thinkingForPly = -1;
   let chatEnabled = true;
+  const banter = ['The StoneFish tide is rising.', 'The board is looking rather fishy.', 'StoneFish has entered its villain arc.', 'The tide seems to be turning my way.', 'My pieces are having a good day.'];
+  let banterIndex = 0;
+  async function winningBanter(position, ply) {
+    if (result || Math.floor(ply / 2 + 1) % 3 !== 0 || position.game_over()) return;
+    let score;
+    try { score = StonefishAPI.evaluatePosition(position); } catch { return; }
+    if (!Number.isFinite(score) || score * (ourColor === 'white' ? 1 : -1) < 4) return;
+    if (Date.now() < apiCooldownUntil) return;
+    await announce(banter[banterIndex++ % banter.length]);
+  }
   function evaluation(position) {
     let n;
     try { n = StonefishAPI.evaluatePosition(position); }
@@ -537,16 +547,15 @@ async function playGame(gameId, username) {
         if (ourColor === 'white') {
           const message = evaluation(game);
           console.log(`Game ${gameId} before White move: ${message}`);
-          await announce(message);
         }
         if (result) return;
         await submitMove(gameId, choice.move.uci);
+        const position = StonefishAPI.createGame([...syncedMoves, choice.move.uci]);
         if (ourColor === 'black') {
-          const position = StonefishAPI.createGame([...syncedMoves, choice.move.uci]);
           const message = evaluation(position);
           console.log(`Game ${gameId} after Black move: ${message}`);
-          await announce(message);
         }
+        await winningBanter(position, ply);
       } catch (error) {
         console.error(`Move failed in game ${gameId}:`, error);
         thinkingForPly = -1;
