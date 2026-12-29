@@ -17,3 +17,42 @@ jobs:
           git diff --exit-code -- models/dev/v7.js
           node native/v7/build.cjs
           V7_THREADS=1 node native/v7/plan-parity.cjs
+  match:
+    if: contains(github.event.head_commit.message, '[match]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - run: node native/v7/build.cjs
+      - name: Play Laptop against v6.7
+        env:
+          PLAN_REFERENCE: v67
+          V7_THREADS: '1'
+        run: node native/v7/plan-match.cjs play ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: laptop-games-${{ matrix.shard }}
+          path: |
+            plan-v67-*.jsonl
+            plan-state-v67-*.json
+  report:
+    needs: match
+    if: always() && needs.match.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: laptop-games-*
+          merge-multiple: true
+      - run: PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laptop-summary
+          path: summary-v67.json
