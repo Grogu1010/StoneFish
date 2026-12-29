@@ -105,3 +105,25 @@ console.log('Promotion reply checks passed');
 for(const [fen,move] of [['7k/8/8/8/4K3/1R6/1p6/8 w - - 0 1','e4f4'],['8/1P6/1r6/4k3/8/8/8/7K b - - 0 1','e5f5']]) assert(!at(new Chess(fen),move).reply.best.promotion,'discovered recapture');
 for(const [fen,move] of [['3r3k/8/8/8/8/3B4/1p4P1/3K4 w - - 0 1','g2g3'],['3k4/1P4p1/3b4/8/8/8/8/3R3K b - - 0 1','g7g6']]) assert(at(new Chess(fen),move).reply.best.promotion===5,'pinned defender cannot recapture');
 console.log('Legal promotion exposure checks passed');
+// Reply exposure must reflect legal captures on the resulting board.
+for(const [fen,move,from,to] of [['k3r3/8/8/2q5/8/2R5/4N2P/4K3 w - - 0 1','h2h3','c5','c3'],['4k3/4n2p/2r5/8/2Q5/8/8/K3R3 b - - 0 1','h7h6','c4','c6']]){
+  const g=new Chess(fen),before=state(g),reply=at(g,move).reply;
+  assert.equal(reply.best.from,g._sq(from)); assert.equal(reply.best.to,g._sq(to));
+  assert(reply.top>=13,'pinned defender cannot recapture'); assert.equal(state(g),before);
+}
+for(const [fen,move,from,to] of [['7k/8/8/Q7/8/r7/1P6/R6K w - - 0 1','b2b3','a3','a5'],['r6k/1p6/R7/8/q7/8/8/7K b - - 0 1','b7b6','a6','a4']]){
+  const g=new Chess(fen),before=state(g),reply=at(g,move).reply;
+  assert.equal(reply.best.from,g._sq(from)); assert.equal(reply.best.to,g._sq(to));
+  assert.equal(reply.top,9,'discovered recapture reduces the gain'); assert.equal(state(g),before);
+}
+console.log('Legal reply exposure checks passed');
+// Double pushes can be captured en passant on a different square.
+for(const [fen,move,push] of [['7k/3p4/8/4P3/8/8/P7/7K w - - 0 1','a2a3','d7d5'],['7k/p7/8/8/4p3/8/3P4/7K b - - 0 1','a7a6','d2d4']]){
+  const g=new Chess(fen),before=state(g),reply=at(g,move).reply;
+  assert.equal(reply.top,0); assert.equal(reply.best.piece,6); assert.equal(state(g),before);
+  assert(g.move({from:move.slice(0,2),to:move.slice(2)}));
+  assert(g.move({from:push.slice(0,2),to:push.slice(2)}));
+  assert(g.fastMoves().some(x=>x.flags&2),'en passant is legal');
+  g.undo(); g.undo(); assert.equal(state(g),before);
+}
+console.log('En passant reply exposure checks passed');
