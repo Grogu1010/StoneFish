@@ -114,11 +114,31 @@ function authHeaders(extra = {}) {
   return { Authorization: `Bearer ${TOKEN}`, ...extra };
 }
 
+let diagnosticRequestCount = 0;
+async function diagnosticFetch(url, options = {}) {
+  const number = ++diagnosticRequestCount;
+  const method = options.method || 'GET';
+  const endpoint = new URL(url).pathname;
+  const response = await fetch(url, options);
+  console.log('[API #' + number + '] ' + method + ' ' + endpoint + ' -> ' + response.status);
+  if (response.status === 429) {
+    const headers = {};
+    for (const [name, value] of response.headers) {
+      if (/^(retry-after|date|.*rate.?limit.*)$/i.test(name)) headers[name] = value;
+    }
+    const body = await response.clone().text().catch(() => '(unavailable)');
+    const token = process.env.LICHESS_TOKEN;
+    const safeBody = token ? body.split(token).join('[REDACTED]') : body;
+    console.warn('[API 429] ' + JSON.stringify({ number, method, endpoint, headers, body: safeBody }));
+  }
+  return response;
+}
+
 async function queuedPost(path, body) {
   const task = async () => {
     await waitForApiCooldown();
 
-    let response = await fetch(BASE + path, {
+    let response = await diagnosticFetch(BASE + path, {
       method: 'POST',
       headers: authHeaders(
         body instanceof URLSearchParams
@@ -133,7 +153,7 @@ async function queuedPost(path, body) {
       startApiCooldown(60_000);
       await waitForApiCooldown();
 
-      response = await fetch(BASE + path, {
+      response = await diagnosticFetch(BASE + path, {
         method: 'POST',
         headers: authHeaders(
           body instanceof URLSearchParams
@@ -163,7 +183,7 @@ async function queuedPost(path, body) {
 async function openStream(path) {
   await waitForApiCooldown();
 
-  const response = await fetch(BASE + path, {
+  const response = await diagnosticFetch(BASE + path, {
     headers: authHeaders({ Accept: 'application/x-ndjson' })
   });
   if (response.status === 429) {
@@ -407,7 +427,7 @@ async function playGame(gameId, username) {
 
 async function getAccount() {
   await waitForApiCooldown();
-  const response = await fetch(BASE + '/api/account', { headers: authHeaders() });
+  const response = await diagnosticFetch(BASE + '/api/account', { headers: authHeaders() });
   if (!response.ok) throw new Error(`Could not read Lichess account: ${response.status}`);
   return response.json();
 }
@@ -415,7 +435,7 @@ async function getAccount() {
 async function getOnlineBots() {
   await waitForApiCooldown();
 
-  const response = await fetch(BASE + '/api/bot/online', {
+  const response = await diagnosticFetch(BASE + '/api/bot/online', {
     headers: authHeaders({ Accept: 'application/x-ndjson' })
   });
 
@@ -457,7 +477,7 @@ async function refreshHumanPoolFromTv() {
   await waitForApiCooldown();
 
   try {
-    const response = await fetch(BASE + '/api/tv/channels', {
+    const response = await diagnosticFetch(BASE + '/api/tv/channels', {
       headers: authHeaders({ Accept: 'application/json' })
     });
 
@@ -496,7 +516,7 @@ async function getHumanStatuses(usernames) {
 
   try {
     const params = new URLSearchParams({ ids: names.join(',') });
-    const response = await fetch(
+    const response = await diagnosticFetch(
       BASE + '/api/users/status?' + params.toString(),
       { headers: authHeaders({ Accept: 'application/json' }) }
     );
@@ -581,7 +601,7 @@ async function getRecentActivity(username) {
   });
 
   try {
-    const response = await fetch(
+    const response = await diagnosticFetch(
       `${BASE}/api/games/user/${encodeURIComponent(username)}?${params.toString()}`,
       { headers: authHeaders({ Accept: 'application/x-ndjson' }) }
     );
