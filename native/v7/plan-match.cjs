@@ -92,9 +92,10 @@ async function play(shard,ids){
         }
         assert(g.fastMoves().some(r=>r.from===m._raw.from&&r.to===m._raw.to&&r.promotion===m._raw.promotion));
         a.metrics[key].moves++;a.metrics[key].thinkMs+=elapsed;
-        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,Number(!!info.reuse),info.defences||0,Number(!!info.counterplay),info.extraProbes||0,info.probeNodes||0,info.reopened||0,info.helperNodes||0,info.completedWork||0,Number(!!info.suggestion),info.lines?.length||0,info.verified||0,info.dropRetry||0,Number(info.stopReason==="verified-switch")]);
+        a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,Number(!!info.reuse),info.defences||0,Number(!!info.counterplay),info.extraProbes||0,info.probeNodes||0,info.reopened||0,info.helperNodes||0,info.completedWork||0,Number(!!info.suggestion),info.lines?.length||0,info.verified||0,info.dropRetry||0,Number(info.stopReason==="verified-switch"),info.ultra||null]);
         ctx.commitChosenMove(g,m);a.position=g.fen();
         save(path,state);
+        if(info.ultra)console.log('GRAVITY ULTRA I',i,a.moves.length,JSON.stringify(info.ultra));
         console.log('MOVE',opponent,phase,i,a.moves.length,key,m.from+m.to,JSON.stringify({nodes:info.nodes,depth:info.depth,reason:info.stopReason,probeNodes:info.probeNodes,reopened:info.reopened,helperNodes:info.helperNodes,alternatives:info.lines?.length,verified:info.verified,suggestion:info.suggestion,ms:Math.round(elapsed)}));
       }
       assert.equal(a.moves.length,a.metrics.plan.moves+a.metrics.reference.moves);
@@ -137,7 +138,7 @@ function report(){
   for(const x of summary){
     const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
     x.accepted=complete && x.wins>=82 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
-    console.log('GRAVITY',JSON.stringify(x));
+    console.log('GRAVITY ULTRA I',JSON.stringify(x));
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
@@ -164,6 +165,12 @@ function checkSearch(info,g,ourTurn){
     assert.equal(info.verified,info.lines.filter(l=>l.lower).length);
     assert.equal(!!info.switched,info.stopReason==='verified-switch');
   }
-  assert(['forced','mate','verified','consensus','verified-tie','verified-counterplay','verified-root','verified-switch','cycle-exit'].includes(info.stopReason),String(info.stopReason));
+  if (info.ultra) {
+    const u=info.ultra;
+    assert.equal(u.changed,info.stopReason==='ultra-switch');
+    assert(u.nodes>=0 && u.nodes<=info.nodes && u.screened<=u.fresh && u.verified<=u.screened);
+    if(u.changed)assert(u.word!==u.original && u.value===info.score && u.verified>0);
+  }
+  assert(['ultra-switch','forced','mate','verified','consensus','verified-tie','verified-counterplay','verified-root','verified-switch','cycle-exit'].includes(info.stopReason),String(info.stopReason));
 }
 module.exports={checkSearch,rules,openings,newActive,restoreGame,save,score};

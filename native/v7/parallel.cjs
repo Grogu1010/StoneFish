@@ -157,5 +157,33 @@ module.exports=function parallel(source){
     'const playable=teamSize>1 && score===draw && staticScore>=-120 && depth>=15 && pieces+pawns>=-1 && draw<=-35; if (!playable && risk === 3 && score === draw && (pieces < 3 || pieces + pawns <= 0))');
   patch('const floor = tie ? draw : gain;', 'const floor = playable ? draw+16 : tie ? draw : gain;');
   patch('if (tie && (!tied', 'if ((playable || tie) && (!tied');
+  // Only the autonomous native match path is eligible. Gravity first makes
+  // its complete, unmodified choice, including its original cycle handling.
+  patch('const hitsAfter = W.getEvalHits();', `
+      let ultra;
+      if (confidence && teamSize > 1 && !recoveredMove && Math.abs(prevScore) < MATE_BOUND) {
+        let target;
+        ultra = reviewGravity({
+          prior:reuse ? last.ultra : null, game, rows:plan.rows,
+          roots:memI32.subarray(rootMoveBase,rootMoveBase+rootLen),
+          best:bestMove, score:prevScore, depth:lastFullDepth,
+          memory:memU8, nodes:nodesRead,
+          cycle:m=>classifyCycleFast(game,m,target ??= cycleReplyTarget(game)),
+          probe:(i,d,lo,hi)=>{
+            const value=W.evalCandidate(i,d,-hi,-lo,kernelBudget(Infinity));
+            if(value<=-INF)throw Error('Incomplete Ultra comparison');
+            return value;
+          }
+        });
+        if (ultra.info?.changed) {
+          ultra.info.originalReason=stopReason;
+          bestMove=ultra.info.word;
+          prevScore=ultra.info.value;
+          stopReason='ultra-switch';
+        }
+      }
+      const hitsAfter = W.getEvalHits();`);
+  patch('const searchInfo = { mainNodes,', 'const searchInfo = { ultra:ultra?.info, mainNodes,');
+  patch('previous={game,ply,tail,','previous={ultra:ultra?.state,game,ply,tail,');
   return source;
 };
