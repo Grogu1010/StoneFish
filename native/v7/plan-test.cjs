@@ -197,3 +197,10 @@ for(const [fen,move,target] of [['7k/8/2n5/Q7/8/r7/1P6/R6K w - - 0 1','b2b3','a5
 console.log('Exchange-aware reply checks passed');
 for(const [fen,move] of [['7k/7p/5K2/6Q1/8/8/8/7R w - - 0 1','g5g6'],['7r/8/8/8/6q1/5k2/7P/7K b - - 0 1','g4g3']]){const g=new Chess(fen),before=state(g),row=at(g,move);assert.equal(row.v[147],1,'mating continuation');assert.equal(state(g),before);}
 console.log('Mate continuation checks passed');
+const sq=s=>start._sq(s);
+{const g=new Chess('3r3k/p7/8/3p4/8/8/8/R2Q3K w - - 0 1'),before=state(g);
+  const find=(from,to)=>g.fastMoves().find(m=>m.from===sq(from)&&m.to===sq(to)),poisoned=find('d1','d5'),safe=find('a1','a7');
+  assert(poisoned&&safe);assert.equal(Planner.followMaterial(g,poisoned),-8.5);assert.equal(Planner.followMaterial(g,safe),1);assert.equal(state(g),before);}
+  {const g=new Chess('7k/P7/8/8/8/8/8/7K w - - 0 1'),before=state(g),m=g.fastMoves().find(m=>m.from===sq('a7')&&m.to===sq('a8')&&m.promotion===5);
+    assert(m);assert.equal(Planner.followMaterial(g,m),8.5);assert.equal(state(g),before);}
+    console.log('Exchange-aware continuation ordering checks passed');

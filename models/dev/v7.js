@@ -531,6 +531,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
     return best;
   }
 
+  function followMaterial(g,m){return worth[m.captured]+(m.promotion?worth[m.promotion]-worth[m.piece]:0)-((m.captured||m.promotion)?after(g,m,()=>exchange(g,m.to)):0);}
   function evaluate(g,phase,score=0){
     if(!Number.isInteger(phase)||phase<1||phase>6)throw RangeError('phase');
     const base=snapshot(g,phase),s=g.side,last=g.historyStack.at(-1)?.move;
@@ -553,7 +554,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
             after(g,reply,()=>{
               const response=snapshot(g,phase),v=delta(base,response,s,phase);
               const options=g.fastMoves(),a=response.side(s),e=response.side(-s);
-              const rankMove=m=>worth[m.captured]+Number(a.power[m.from]===a.worst)+Number(a.stakes.includes(m.to))+Number(g.fastGivesCheck(m))+Number(centre(m.to))-Number(e.pawn[m.to])*worth[m.piece];
+              const rankMove=m=>followMaterial(g,m)+Number(a.power[m.from]===a.worst)+Number(a.stakes.includes(m.to))+Number(g.fastGivesCheck(m))+Number(centre(m.to))-Number(e.pawn[m.to])*worth[m.piece];
               const ranked=options.map(m=>[m,rankMove(m)]).sort((x,y)=>y[1]-x[1]);
               const mate=options.some(m=>g.fastGivesCheck(m)&&after(g,m,()=>!g.fastMoves().length));
               let follow=mate?1:-1;
@@ -581,7 +582,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       }
     }
   }
-  return {evaluate,snapshot,protect,exchange};
+  return {evaluate,snapshot,protect,exchange,followMaterial};
 })(Math,Number,Array,Set,Uint8Array,Float64Array);
 
 // Appended to the private v7 factory by make-host.cjs.
