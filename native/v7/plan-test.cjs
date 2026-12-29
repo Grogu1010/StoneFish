@@ -178,3 +178,16 @@ quietGame._applyRaw(quietRow.m);
 assert.deepEqual(quietRow.reply.choices.map(m=>!!(m.captured||m.promotion||quietGame.fastGivesCheck(m))),[false,false,true]);
 for(const m of quietRow.reply.choices)assert(quietGame.fastMoves().some(x=>x.from===m.from&&x.to===m.to&&x.promotion===m.promotion));
 quietGame._undoRaw();assert.equal(state(quietGame),quietBefore);
+const checkExchange=(fen,square,expected)=>{const g=new Chess(fen),before=state(g);assert.equal(Planner.exchange(g,g._sq(square)),expected);assert.equal(state(g),before);};
+checkExchange('3r4/7k/8/8/3Q4/8/8/K7 b - - 0 1','d4',9.5);
+checkExchange('3r4/7k/8/8/3Q4/4P3/8/K7 b - - 0 1','d4',4.5);
+checkExchange('3q4/7k/8/8/3P4/8/8/K2R4 b - - 0 1','d4',0);
+checkExchange('4k3/8/3Qr3/8/8/8/8/K3R3 b - - 0 1','d6',0);
+checkExchange('7k/8/8/8/3pP3/8/8/K7 b - e3 0 1','e4',1);
+checkExchange('7k/8/8/8/8/8/p7/1R5K b - - 0 1','b1',13.5);
+console.log('Bounded exchange checks passed');
+const activeExchangeGame=new Chess();let exchangeSeed=123;
+for(let i=0;i<16;i++){const moves=activeExchangeGame.fastMoves();exchangeSeed=(Math.imul(exchangeSeed,1664525)+1013904223)>>>0;activeExchangeGame._applyRaw(moves[exchangeSeed%moves.length],true);}
+const activeExchangeBefore=state(activeExchangeGame),activeExchangeRow=at(activeExchangeGame,'e2e3',6,0);
+assert.equal(state(activeExchangeGame),activeExchangeBefore);assert(Math.abs(activeExchangeRow.priority-0.4317258090543024)<1e-9);
+console.log('Exchange-aware follow-up check passed');

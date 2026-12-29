@@ -475,6 +475,19 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
     }
     return Math.tanh(sum/12);
   }
+  // Bounded legal exchanges on a single square; either side may decline a capture.
+  function exchange(g,target,depth=4){
+    if(!depth)return 0;
+    const s=g.side,captures=g.fastMoves().filter(m=>m.captured&&(m.flags&2?m.to-8*s:m.to)===target)
+    .sort((a,b)=>(worth[a.piece]-(a.promotion?worth[a.promotion]-worth[a.piece]:0))-(worth[b.piece]-(b.promotion?worth[b.promotion]-worth[b.piece]:0))).slice(0,2);
+    let best=0;
+    for(const m of captures){
+      const gain=worth[m.captured]+(m.promotion?worth[m.promotion]-worth[m.piece]:0);
+      best=Math.max(best,after(g,m,()=>gain-exchange(g,m.to,depth-1)));
+    }
+    return best;
+  }
+
   function evaluate(g,phase,score=0){
     if(!Number.isInteger(phase)||phase<1||phase>6)throw RangeError('phase');
     const base=snapshot(g,phase),s=g.side,last=g.historyStack.at(-1)?.move;
@@ -500,7 +513,7 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
               const ranked=options.map(m=>[m,rankMove(m)]).sort((x,y)=>y[1]-x[1]);
               let follow=-1;
               for(const [m] of ranked.slice(0,3)){
-                follow=Math.max(follow,after(g,m,()=>merit(delta(base,snapshot(g,phase),s,phase),phase)));
+                follow=Math.max(follow,after(g,m,()=>Math.max(-1,merit(delta(base,snapshot(g,phase),s,phase),phase)-.35*Math.tanh(exchange(g,m.to)/5))));
               }
               const immediate=merit(v,phase),value=follow+immediate;
               if(value<worst){worst=value;r.v[147]=follow;r.v[148]=immediate;r.v[150]=Number(Math.abs(follow-immediate)>.6);}
@@ -523,6 +536,6 @@ const Planner = ((Math,Number,Array,Set,Uint8Array,Float64Array) => {
       }
     }
   }
-  return {evaluate,snapshot,protect};
+  return {evaluate,snapshot,protect,exchange};
 })(Math,Number,Array,Set,Uint8Array,Float64Array);
 if(typeof module!=='undefined')module.exports=Planner;
