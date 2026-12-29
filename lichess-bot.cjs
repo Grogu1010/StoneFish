@@ -20,9 +20,9 @@ const TOKEN = process.env.LICHESS_TOKEN;
 const MODEL = (process.env.STONEFISH_MODEL || 'v62').toLowerCase();
 
 const RATED_ONLY = /^(1|true|yes)$/i.test(process.env.RATED_ONLY || 'false');
-const MIN_INITIAL_SECONDS = Number(process.env.MIN_INITIAL_SECONDS || 15);
+const MIN_INITIAL_SECONDS = Number(process.env.MIN_INITIAL_SECONDS || 0);
 const MIN_INCREMENT_SECONDS = Number(process.env.MIN_INCREMENT_SECONDS || 0);
-const MAX_CONCURRENT_GAMES = Math.max(1, Number(process.env.MAX_CONCURRENT_GAMES || 5));
+const MAX_CONCURRENT_GAMES = Math.max(1, Number(process.env.MAX_CONCURRENT_GAMES || 1));
 
 // Auto-matchmaking is ON by default. StoneFish rotates through rated Standard
 // Bullet, Blitz, and Rapid games so it can establish all three Lichess ratings.
@@ -35,7 +35,7 @@ const AUTO_MATCH_RETRY_MS = Number(process.env.AUTO_MATCH_RETRY_MS || 12_000);
 // through Lichess TV's official API, keep them in a pool, then use the official
 // real-time status API to prefer people who are online and not currently playing.
 // Set AUTO_HUMAN_MATCH=false to disable this without disabling bot matchmaking.
-const AUTO_HUMAN_MATCH = !/^(0|false|no)$/i.test(process.env.AUTO_HUMAN_MATCH || 'true');
+const AUTO_HUMAN_MATCH = !/^(0|false|no)$/i.test(process.env.AUTO_HUMAN_MATCH || 'false');
 const AUTO_HUMAN_RATED = /^(1|true|yes)$/i.test(process.env.AUTO_HUMAN_RATED || 'false');
 const AUTO_HUMAN_COOLDOWN_MS = Number(process.env.AUTO_HUMAN_COOLDOWN_MS || 6 * 60 * 60_000);
 const HUMAN_POOL_REFRESH_MS = Number(process.env.HUMAN_POOL_REFRESH_MS || 60_000);
@@ -183,11 +183,11 @@ async function queuedPost(path, body) {
   return result;
 }
 
-async function openStream(path) {
+async function openStream(path, signal) {
   await waitForApiCooldown();
 
   const response = await diagnosticFetch(BASE + path, {
-    headers: authHeaders({ Accept: 'application/x-ndjson' })
+    signal, headers: authHeaders({ Accept: 'application/x-ndjson' })
   });
   if (response.status === 429) {
     startApiCooldown(60_000);
@@ -267,7 +267,7 @@ function challengeAllowed(challenge) {
   if (challenge.timeControl?.type === 'clock') {
     const initial = Number(challenge.timeControl.limit || 0);
     const increment = Number(challenge.timeControl.increment || 0);
-    if (initial < MIN_INITIAL_SECONDS && increment < MIN_INCREMENT_SECONDS) {
+    if (initial < MIN_INITIAL_SECONDS || increment < MIN_INCREMENT_SECONDS) {
       return { ok: false, reason: 'tooFast' };
     }
   }
@@ -275,7 +275,19 @@ function challengeAllowed(challenge) {
   return { ok: true };
 }
 
+let sending = null;
+const finishing = new Map();
+const completed = new Set();
+
+async function offer(send) {
+  if (!AUTO_MATCH || outgoingChallengesPaused || sending || pendingOutgoingChallenge || !hasGameCapacity()) return false;
+  sending = send();
+  try { return await sending; }
+  finally { sending = null; }
+}
+
 async function acceptChallenge(challenge) {
+  if (!challenge?.id || pendingIncomingChallenges.has(challenge.id) || runningGames.has(challenge.id)) return;
   // Lichess echoes our own outgoing challenge through /api/stream/event.
   // That echo can arrive before the POST response returns, so checking only
   // outgoingChallengeIds is racy. Ignore any challenge whose challenger is us.
@@ -305,7 +317,7 @@ async function acceptChallenge(challenge) {
     return;
   }
 
-  if (!hasGameCapacity()) {
+  if (runningGames.size + pendingIncomingChallenges.size >= MAX_CONCURRENT_GAMES) {
     console.log(`Declining challenge ${challenge.id}: already at ${MAX_CONCURRENT_GAMES} games`);
     await queuedPost(
       `/api/challenge/${challenge.id}/decline`,
@@ -317,9 +329,17 @@ async function acceptChallenge(challenge) {
   pendingIncomingChallenges.add(challenge.id);
   console.log(
     `Accepting ${challenge.rated ? 'rated' : 'casual'} ${challengerIsBot(challenge) ? 'bot' : 'human'} challenge ${challenge.id} ` +
-    `(slots ${occupiedGameSlots()}/${MAX_CONCURRENT_GAMES})`
+    `(slots ${runningGames.size + pendingIncomingChallenges.size}/${MAX_CONCURRENT_GAMES})`
   );
   try {
+    if (sending) await sending.catch(() => {});
+    if (pendingOutgoingChallenge && occupiedGameSlots() > MAX_CONCURRENT_GAMES) {
+      if (!await cancelPendingOutgoing('incoming challenge')) throw new Error('Outgoing challenge may already be accepted');
+    }
+    if (!pendingIncomingChallenges.has(challenge.id) || occupiedGameSlots() > MAX_CONCURRENT_GAMES) {
+      pendingIncomingChallenges.delete(challenge.id);
+      return;
+    }
     await queuedPost(`/api/challenge/${challenge.id}/accept`);
   } catch (error) {
     pendingIncomingChallenges.delete(challenge.id);
@@ -341,7 +361,13 @@ async function submitMove(gameId, uci) {
 }
 
 async function playGame(gameId, username) {
-  if (runningGames.has(gameId)) return;
+  if (runningGames.has(gameId) || completed.has(gameId)) return;
+  let full, result;
+  const controller = new AbortController();
+  finishing.set(gameId, status => {
+    result ||= status?.name || status || 'unknownFinish';
+    controller.abort();
+  });
 
   runningGames.add(gameId);
 
@@ -351,7 +377,10 @@ async function playGame(gameId, username) {
   let thinkingForPly = -1;
   let chatEnabled = true;
   function evaluation(position) {
-    const n = StonefishAPI.evaluatePosition(position);
+    let n;
+    try { n = StonefishAPI.evaluatePosition(position); }
+    catch { return 'Position Eval: unavailable'; }
+    if (!Number.isFinite(n)) return 'Position Eval: unavailable';
     return 'Position Eval: ' + (n >= 0 ? '+' : '') + n.toFixed(2);
   }
   async function announce(message) {
@@ -376,50 +405,71 @@ async function playGame(gameId, username) {
 
   try {
     console.log(`Starting Lichess game ${gameId} with StoneFish ${MODEL}`);
-    const stream = await openStream(`/api/bot/game/stream/${gameId}`);
+    while (!result) {
+      try {
+        const stream = await openStream(`/api/bot/game/stream/${gameId}`, controller.signal);
 
-    for await (const event of ndjson(stream)) {
-      lastEventAt = Date.now();
+        for await (const event of ndjson(stream)) {
+          lastEventAt = Date.now();
 
-      if (event.type === 'gameFull') {
-        const whiteId = String(event.white?.id || event.white?.name || '').toLowerCase();
-        const blackId = String(event.black?.id || event.black?.name || '').toLowerCase();
-        const me = username.toLowerCase();
-        ourColor = whiteId === me ? 'white' : blackId === me ? 'black' : null;
-        if (!ourColor) throw new Error('Could not determine StoneFish color from gameFull.');
+          if (event.type === 'gameFull') {
+            full = event;
+            const whiteId = String(event.white?.id || event.white?.name || '').toLowerCase();
+            const blackId = String(event.black?.id || event.black?.name || '').toLowerCase();
+            const me = username.toLowerCase();
+            ourColor = whiteId === me ? 'white' : blackId === me ? 'black' : null;
+            if (!ourColor) throw new Error('Could not determine StoneFish color from gameFull.');
 
-        syncedMoves = splitMoves(event.state?.moves);
-        game = StonefishAPI.createGame();
-        for (let i = 0; i < syncedMoves.length; i++) {
-          StonefishAPI.playMove(game, syncedMoves[i]);
-          console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${syncedMoves[i]} | ${evaluation(game)}`);
+            syncedMoves = splitMoves(event.state?.moves);
+            game = StonefishAPI.createGame();
+            for (let i = 0; i < syncedMoves.length; i++) {
+              StonefishAPI.playMove(game, syncedMoves[i]);
+              console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${syncedMoves[i]} | ${evaluation(game)}`);
+            }
+            console.log(`Game ${gameId}: playing ${ourColor}`);
+            if (ended(event.state)) break;
+            await maybeMove(event.state);
+            continue;
+          }
+
+          if (event.type === 'gameState') {
+            if (!game) continue;
+            const officialMoves = splitMoves(event.moves);
+
+            // Preserve the same game object for the entire game so ARMX's WeakMap
+            // profile and per-game history remain intact.
+            if (officialMoves.length < syncedMoves.length) {
+              throw new Error('Lichess move history moved backwards unexpectedly.');
+            }
+            for (let i = syncedMoves.length; i < officialMoves.length; i++) {
+              StonefishAPI.playMove(game, officialMoves[i]);
+              console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${officialMoves[i]} | ${evaluation(game)}`);
+            }
+            syncedMoves = officialMoves;
+
+            if (ended(event)) break;
+            await maybeMove(event);
+          }
         }
-        console.log(`Game ${gameId}: playing ${ourColor}`);
-        await maybeMove(event.state);
-        continue;
+      } catch (error) {
+        if (result) break;
+        console.warn('Game stream error', gameId, error.message);
+        if (/Failed to open stream .*: (404|410)\b/.test(error.message)) break;
       }
-
-      if (event.type === 'gameState') {
-        if (!game) continue;
-        const officialMoves = splitMoves(event.moves);
-
-        // Preserve the same game object for the entire game so ARMX's WeakMap
-        // profile and per-game history remain intact.
-        if (officialMoves.length < syncedMoves.length) {
-          throw new Error('Lichess move history moved backwards unexpectedly.');
-        }
-        for (let i = syncedMoves.length; i < officialMoves.length; i++) {
-          StonefishAPI.playMove(game, officialMoves[i]);
-          console.log(`Game ${gameId} ply ${i + 1} ${i % 2 ? 'Black' : 'White'}: ${officialMoves[i]} | ${evaluation(game)}`);
-        }
-        syncedMoves = officialMoves;
-
-        await maybeMove(event);
+      if (!result) {
+        console.warn('Reconnecting game', gameId);
+        await sleep(2000);
       }
     }
 
+    function ended(state) {
+      if (!state?.status || ['started', 'created'].includes(state.status)) return false;
+      result = state.status;
+      return true;
+    }
+
     async function maybeMove(state) {
-      if (!game || !ourColor || state?.status !== 'started') return;
+      if (result || !game || !ourColor || state?.status !== 'started') return;
       const ply = syncedMoves.length;
       if (!isOurTurn(ply, ourColor) || thinkingForPly === ply) return;
 
@@ -436,6 +486,7 @@ async function playGame(gameId, username) {
           console.log(`Game ${gameId} before White move: ${message}`);
           await announce(message);
         }
+        if (result) return;
         await submitMove(gameId, choice.move.uci);
         if (ourColor === 'black') {
           const position = StonefishAPI.createGame([...syncedMoves, choice.move.uci]);
@@ -446,15 +497,31 @@ async function playGame(gameId, username) {
       } catch (error) {
         console.error(`Move failed in game ${gameId}:`, error);
         thinkingForPly = -1;
+        throw error;
       }
     }
   } catch (error) {
     console.error(`Game ${gameId} ended with bridge error:`, error);
   } finally {
+    controller.abort();
+    finishing.delete(gameId);
+    if (result) {
+      completed.add(gameId);
+      if (completed.size > 512) completed.delete(completed.values().next().value);
+    }
     clearInterval(watchdog);
     runningGames.delete(gameId);
     refreshRatings = true;
-    console.log(`Game ${gameId} stream closed.`);
+    console.log(`Game ${gameId} stream closed: ${result || 'disconnected'}.`);
+    const color = ourColor === 'white' ? 'black' : 'white';
+    const opponent = full?.[color];
+    if (AUTO_MATCH && (opponent?.title === 'BOT' || opponent?.isBot === true) && full.clock && ourColor &&
+        ['mate','resign','stalemate','timeout','draw','outoftime','cheat','variantEnd'].includes(result)) {
+      acceptedBots.add(botUsername(opponent).toLowerCase());
+      await offer(() => sendRatedBotChallenge(opponent, {
+        name: 'rematch', limit: full.clock.initial / 1000, increment: full.clock.increment / 1000
+      }, full.rated, color));
+    }
   }
 }
 
@@ -713,15 +780,23 @@ async function chooseOpponent(bots, ownUsername) {
 async function cancelPendingOutgoing(reason = 'timeout') {
   if (!pendingOutgoingChallenge) return;
   const pending = pendingOutgoingChallenge;
-  pendingOutgoingChallenge = null;
-  outgoingChallengeIds.delete(pending.id);
+  if (pending.cancelling) return pending.cancelling;
+  pending.cancelling = resolveCancellation();
+  return pending.cancelling;
 
-  try {
-    console.log(`Cancelling challenge ${pending.id} to ${pending.username}: ${reason}`);
-    await queuedPost(`/api/challenge/${pending.id}/cancel`);
-  } catch (error) {
-    // It may already have been declined/accepted/cancelled, which is harmless.
-    console.log(`Challenge ${pending.id} was already resolved.`);
+  async function resolveCancellation() {
+    try {
+      console.log(`Cancelling challenge ${pending.id} to ${pending.username}: ${reason}`);
+      await queuedPost(`/api/challenge/${pending.id}/cancel`);
+      return true;
+    } catch (error) {
+      // It may already have been declined/accepted/cancelled, which is harmless.
+      console.log(`Could not confirm cancellation of ${pending.id}.`);
+      return false;
+    } finally {
+      if (pendingOutgoingChallenge === pending) pendingOutgoingChallenge = null;
+      outgoingChallengeIds.delete(pending.id);
+    }
   }
 }
 
@@ -776,21 +851,21 @@ async function sendHumanChallenge(opponent) {
   }
 }
 
-async function sendRatedBotChallenge(opponent, timeControl) {
+async function sendRatedBotChallenge(opponent, timeControl, rated = true, color = 'random') {
   const username = botUsername(opponent);
   if (!username) return false;
 
   const body = new URLSearchParams({
-    rated: 'true',
+    rated: String(rated),
     'clock.limit': String(timeControl.limit),
     'clock.increment': String(timeControl.increment),
-    color: 'random',
+    color,
     variant: 'standard',
     keepAliveStream: 'false'
   });
 
   console.log(
-    `Auto-match: challenging ${username} to rated ${timeControl.name} (${timeControl.limit}s+${timeControl.increment}s).`
+    `Auto-match: challenging ${username} to ${rated ? 'rated' : 'casual'} ${timeControl.name} (${timeControl.limit}s+${timeControl.increment}s).`
   );
 
   try {
@@ -805,6 +880,7 @@ async function sendRatedBotChallenge(opponent, timeControl) {
       throw new Error('Lichess created no challenge ID.');
     }
 
+    if (runningGames.has(challenge.id) || completed.has(challenge.id)) return true;
     pendingOutgoingChallenge = {
       id: challenge.id,
       username,
@@ -856,7 +932,7 @@ async function autoMatchLoop(username) {
         }
       }
 
-      if (!hasGameCapacity()) {
+      if (sending || !hasGameCapacity()) {
         await sleep(3_000);
         continue;
       }
@@ -866,7 +942,7 @@ async function autoMatchLoop(username) {
       if (AUTO_HUMAN_MATCH && autoTargetKind === 'human') {
         const human = await chooseHumanOpponent();
         if (human) {
-          sent = await sendHumanChallenge(human);
+          sent = await offer(() => sendHumanChallenge(human));
           if (sent) autoTargetKind = 'bot';
         } else {
           console.log('Auto-human: no known online idle human found right now; falling back to bot matchmaking.');
@@ -889,7 +965,7 @@ async function autoMatchLoop(username) {
 
         const timeControl = AUTO_TIME_CONTROLS[autoTimeControlIndex];
         if (!hasGameCapacity()) continue;
-        sent = await sendRatedBotChallenge(opponent, timeControl);
+        sent = await offer(() => sendRatedBotChallenge(opponent, timeControl));
 
         if (sent) {
           autoTimeControlIndex = (autoTimeControlIndex + 1) % AUTO_TIME_CONTROLS.length;
@@ -950,6 +1026,10 @@ async function run() {
           continue;
         }
 
+        if (event.type === 'gameFinish' && event.game?.id) {
+          if (event.game.status) finishing.get(event.game.id)?.(event.game.status);
+          continue;
+        }
         if (event.type === 'gameStart' && event.game?.id) {
           const wasOutgoing = Boolean(pendingOutgoingChallenge);
 
