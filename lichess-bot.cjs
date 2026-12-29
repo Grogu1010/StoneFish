@@ -584,7 +584,7 @@ async function playGame(gameId, username) {
           if (response.ok) winner = (await response.json()).winner;
         } catch (error) { console.warn(`Game ${gameId}: could not verify winner: ${error.message}`); }
       }
-      if (winner === ourColor && Date.now() >= apiCooldownUntil) await announce('Haha');
+      if (['white', 'black'].includes(winner) && Date.now() >= apiCooldownUntil) await announce(winner === ourColor ? 'Haha' : ':(');
     }
     const color = ourColor === 'white' ? 'black' : 'white';
     const opponent = full?.[color];
