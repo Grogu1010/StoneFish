@@ -415,9 +415,10 @@ async function submitMove(gameId, uci) {
 
 async function playGame(gameId, username) {
   if (runningGames.has(gameId) || completed.has(gameId)) return;
-  let full, result;
+  let full, result, winner;
   const controller = new AbortController();
-  finishing.set(gameId, status => {
+  finishing.set(gameId, (status, winningColor) => {
+    winner ||= winningColor;
     result ||= status?.name || status || 'unknownFinish';
     controller.abort();
   });
@@ -528,6 +529,7 @@ async function playGame(gameId, username) {
     function ended(state) {
       if (!state?.status || ['started', 'created'].includes(state.status)) return false;
       result = state.status;
+      winner ||= state.winner;
       return true;
     }
 
@@ -575,6 +577,15 @@ async function playGame(gameId, username) {
     runningGames.delete(gameId);
     refreshRatings = true;
     console.log(`Game ${gameId} stream closed: ${result || 'disconnected'}.`);
+    if (result && ourColor && chatEnabled && Date.now() >= apiCooldownUntil && ['mate','resign','timeout','outoftime','variantEnd'].includes(result)) {
+      if (!winner) {
+        try {
+          const response = await diagnosticFetch(BASE + `/game/export/${gameId}`, {headers: {...authHeaders(), Accept: 'application/json'}});
+          if (response.ok) winner = (await response.json()).winner;
+        } catch (error) { console.warn(`Game ${gameId}: could not verify winner: ${error.message}`); }
+      }
+      if (winner === ourColor && Date.now() >= apiCooldownUntil) await announce('Haha');
+    }
     const color = ourColor === 'white' ? 'black' : 'white';
     const opponent = full?.[color];
     if ((opponent?.title === 'BOT' || opponent?.isBot === true) && full.clock && ourColor &&
@@ -1136,7 +1147,7 @@ async function run() {
         }
 
         if (event.type === 'gameFinish' && event.game?.id) {
-          if (event.game.status) finishing.get(event.game.id)?.(event.game.status);
+          if (event.game.status) finishing.get(event.game.id)?.(event.game.status, event.game.winner);
           continue;
         }
         if (event.type === 'gameStart' && event.game?.id) {
