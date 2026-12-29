@@ -1,3 +1,8 @@
 /engine.cpp
 /engine.node
 /engine.wasm
+
+/goblin.bin
+/nn-1c0000000000.nnue
+/ember.bin
+/king.wasm

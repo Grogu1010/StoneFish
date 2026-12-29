@@ -99,9 +99,13 @@ if(fast){
   cpp=cpp.slice(0,make)+body.replace(/g37=t\d+;/,'$&\n__builtin_prefetch(mem+0x600000+(((g37^(g37>>32))&262143)<<5));')+cpp.slice(end);
 }
 if(fast)cpp=require('./team-build.cjs')(cpp,globals,pages,bindings);
-if(process.argv.includes('--ember')){
+const goblin=process.argv.includes('--goblin');
+if(goblin||process.argv.includes('--ember')){
   assert(fast && bindings.some(([n,i])=>n==='evaluate'&&i===36));
-  assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ember.bin')).digest('hex'),
+  if(goblin){
+    require('./goblin-net.cjs').pack();
+    cpp='#define SF_GOBLIN 1\n'+cpp;
+  }else assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync('ember.bin')).digest('hex'),
     '7e82d78ef76a87089babca49b123e40730663028326519048a1f9ef7a7826093');
   assert(cpp.includes('static U f35(U l0){')&&cpp.includes('static U f37(){'));
   // Retain StoneFish pawn-only and bare king endgame logic.

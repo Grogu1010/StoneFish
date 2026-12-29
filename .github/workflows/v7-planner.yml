@@ -1,82 +1,29 @@
-name: StoneFish v7 Gravity
+name: Goblin II evaluation checks
 on:
   push:
-    branches: [v7-gravity]
-    paths: ['.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
+    branches: [v7-goblin-ii]
+    paths: ['.github/workflows/v7-planner.yml']
 permissions:
   contents: read
 jobs:
-  checks:
+  test:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 4e8c24d961acc3ea867414c12c84908d9326eeab
-          path: reference
-          persist-credentials: false
-      - run: |
-          node native/v7/plan-test.cjs
-          node native/v7/plan-resume-test.cjs
-          node native/v7/make-host.cjs
-          git diff --exit-code models/dev/v7.js
-          node native/v7/plan-efficiency.cjs reference/native/v7/planner.cjs
-          (cd reference && node native/v7/build.cjs --profile)
-          echo "module.exports=require('../../reference/native/v7/index.cjs');" > native/v7/before.cjs
-          node native/v7/build.cjs --profile
-          node native/v7/throughput.cjs
-          node native/v7/bench.cjs verify 0
-          V7_THREADS=1 node native/v7/plan-parity.cjs
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-          node native/v7/plan-ember-test.cjs
-          node native/v7/team-bench.cjs
-          node native/v7/team-bench.cjs --audit
-  play:
-    if: contains(github.event.head_commit.message, '[match]')
-    needs: checks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    permissions:
-      contents: write
-    concurrency:
-      group: stonefish-gravity-${{ matrix.shard }}
-      cancel-in-progress: false
-    strategy:
-      max-parallel: 16
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-      - name: Play Gravity v7 against v6.7
-        run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: games-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: plan-*.jsonl
-          if-no-files-found: ignore
-  report:
-    if: always() && contains(github.event.head_commit.message, '[match]')
-    needs: play
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          node native/v7/plan-persist.cjs collect
-          PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phase-results-${{ github.run_attempt }}
-          path: |
-            summary-*.json
-            plan-*.jsonl
-
-# Paired 100-game Gravity strength and speed benchmark.
+      - name: Check neural inference and measure search cost
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/official-stockfish/networks/2ddb40413c0117e522038ebbf0ecce1adcbef36c/nn-1c0000000000.nnue -o native/v7/nn-1c0000000000.nnue
+          sha256sum native/v7/nn-1c0000000000.nnue
+          node native/v7/build.cjs --goblin --profile
+          node native/v7/goblin-test.cjs
+          node <<'NODE'
+          const {Chess}=require('./native/v7/plan-match.cjs').rules(),e=require('./native/v7/index.cjs');
+          const sets=[new Chess(),new Chess('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'), ...require('./native/v7/plan-slow.json').map(([fen])=>new Chess(fen))];
+          for(const g of sets){
+            e.reset();
+            const t=performance.now(),raw=e.evaluate(g),m=e.move(g,{nodes:400000}),ms=performance.now()-t;
+            console.log('TRIAL',g.fen(),m.from+m.to,raw,e.last.depth,e.last.score,Math.round(ms),Math.round(400000000/ms));
+          }
+          NODE
