@@ -35,6 +35,35 @@ function sample(game,m,score,prior){
 const test=(f,[key,op,n])=>op==='>='?f[key]>=n:f[key]<=n;
 const match=(rules,f)=>f?rules.findIndex(rule=>rule.every(c=>test(f,c))):-1;
 
+// The incumbent is already scored at root depth. evalCandidate takes reply depth.
+// A failed low bound cannot beat our current legal choice or meet the configured limit.
+function hard(options,model,features=sample){
+  const {game,prior,rows,roots,best,score,depth,probe}=options
+  const info={reason:'hard',original:best,score,depth,fresh:roots.length-1,screened:0,verified:0,changed:false}
+  const byWord=new Map(rows.map(r=>[r.word,r.plan.m]))
+  if(!byWord.has(best)||byWord.size!==roots.length||roots.length!==game.fastMoves().length)
+    throw Error('Incomplete legal move list')
+  const cap=model.maxLossCp??235
+  if(!Number.isInteger(cap)||cap<1)throw Error('Invalid hard rule limit')
+  let floor=score-cap+1
+  for(let i=0;i<roots.length;i++){
+    const word=roots[i]
+    if(word===best)continue
+    const m=byWord.get(word)
+    if(!m)throw Error('Missing legal alternative')
+    info.screened++
+    const value=probe(i,depth-1,Math.max(-32000,floor-1),32000)
+    if(!Number.isFinite(value))throw Error('Invalid alternative evaluation')
+    if(value<floor||value<=-29000)continue
+    info.verified++
+    const {f}=features(game,m,value,prior)
+    if(value<29000 && (!f||match(model.rules,f)>=0))continue
+    Object.assign(info,{changed:true,word,value})
+    floor=value+1
+  }
+  if(!info.changed)info.override='No compliant safe move below '+cap+' cp'
+  return info
+}
 function policy(model){
   return options=>{
     const {game,prior,rows,best,score,depth,memory,nodes}=options;
@@ -46,7 +75,7 @@ function policy(model){
     let info;
     try{
       const mode=model.mode==='hybrid'?(model.wide[id]?'drift':'standard'):model.mode;
-      info=challenge({...options,reason:f.repeat?'repeat':mode});
+      info=model.mode==='hard'?hard(options,model):challenge({...options,reason:f.repeat?'repeat':mode});
     }finally{memory.set(saved);}
     info.rule=id;
     info.nodes=nodes()-before;
@@ -55,4 +84,4 @@ function policy(model){
     return {state:sample(game,m,info.value,prior).state,info};
   };
 }
-module.exports={sample,test,match,policy};
+module.exports={hard,sample,test,match,policy};
