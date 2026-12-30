@@ -84,7 +84,7 @@ if(!browser && !process.env.V7_PORTABLE){
   const start=cpp.indexOf(signature(1)+'{'),end=cpp.indexOf(signature(3)+'{');
   assert(start>0 && end>start && bindings.some(([n,i])=>n==='pulseDelta'&&i===2));
   assert(cpp.includes('U g51=16384000u;') && cpp.includes('U g0=1u;') && cpp.includes('U g5=60u;'));
-  cpp=cpp.slice(0,start)+'#ifdef __AVX2__\n#include "lazy.hpp"\n#else\n'+cpp.slice(start,end)+'#endif\n'+cpp.slice(end);
+  cpp=cpp.slice(0,start)+'#if defined(__aarch64__)\n#include <simde/x86/avx2.h>\n#endif\n#if defined(__AVX2__) || defined(__aarch64__)\n#include "lazy.hpp"\n#else\n'+cpp.slice(start,end)+'#endif\n'+cpp.slice(end);
 }
 if(fast){
   assert(start===3);
