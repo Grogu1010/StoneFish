@@ -1,4 +1,7 @@
 #pragma once
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 // Standalone StoneFish inference for Disservin/Smallbrain's published
 // nn-7e82d78ef76a870-450.nnue. No external search or book.
 asm(".pushsection .rodata\n.balign 64\n.hidden emberData\nemberData:\n.incbin \"ember.bin\"\n.popsection");
@@ -36,7 +39,26 @@ static inline int dot(int black, int output) {
         _mm_store_si128((__m128i*)(v.board+k),now);
     }
     const short* weights=emberData+bias+N*(output+1);
-#ifdef __AVX2__
+#if defined(__aarch64__)
+    // Keep a cache line of the accumulator in registers across all changes.
+    int32x4_t total[4]={};
+    for(int j=0;j<N;j+=32){
+        int16x8_t x[4];
+        for(int k=0;k<4;k++)x[k]=vld1q_s16(v.sum+j+8*k);
+        for(int t=0;t<s;t++)
+            for(int k=0;k<4;k++)x[k]=vsubq_s16(x[k],vld1q_s16(sub[t]+j+8*k));
+        for(int t=0;t<a;t++)
+            for(int k=0;k<4;k++)x[k]=vaddq_s16(x[k],vld1q_s16(add[t]+j+8*k));
+        for(int k=0;k<4;k++){
+            vst1q_s16(v.sum+j+8*k,x[k]);
+            const auto y=vmaxq_s16(x[k],vdupq_n_s16(0));
+            const auto w=vld1q_s16(weights+j+8*k);
+            total[k]=vmlal_s16(total[k],vget_low_s16(y),vget_low_s16(w));
+            total[k]=vmlal_high_s16(total[k],y,w);
+        }
+    }
+    return vaddvq_s32(vaddq_s32(vaddq_s32(total[0],total[1]),vaddq_s32(total[2],total[3])));
+#elif defined(__AVX2__)
     // Fuse accumulation, ReLU and the output layer. Process four vectors
     // together so each feature address is read once per 128-byte tile.
     __m256i total=_mm256_setzero_si256();
