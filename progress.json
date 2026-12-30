@@ -1,12 +1,12 @@
 {
-  "stage": 1,
-  "phase": "Baseline",
+  "stage": 2,
+  "phase": "Candidate",
   "worker": 0,
   "completed": [
     {
-      "i": 11,
-      "outcome": "D",
-      "plies": 545
+      "i": 1,
+      "outcome": "L",
+      "plies": 96
     }
   ]
 }
