@@ -1,0 +1,12 @@
+{
+  "stage": 1,
+  "phase": "Baseline",
+  "worker": 6,
+  "completed": [
+    {
+      "i": 77,
+      "outcome": "W",
+      "plies": 80
+    }
+  ]
+}
