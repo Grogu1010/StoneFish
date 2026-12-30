@@ -1,12 +1,16 @@
 # StoneFish Warehouse
 
-Use a separate checkout of the warehouse branch. Keep your normal StoneFish installation for Lichess. The native build needs Linux x86-64 with AVX2, at least two logical CPUs, g++ with C++20, curl and Node 22 with development headers. Windows users can run it inside Ubuntu on WSL2.
+Use a separate checkout of the warehouse branch. Keep your normal StoneFish installation for Lichess. The native build needs Linux ARM64 (AArch64 with NEON) or Linux x86-64 with AVX2, at least two logical CPUs, g++ with C++20, curl and Node 22 with development headers. Windows users can run it inside Ubuntu on WSL2.
+
+On Ubuntu ARM64, install the SIMDe headers for the native NEON build. Use the Ubuntu terminal for both compilation and startup. A checkout in your Linux home directory avoids Windows line endings and slow mounted-drive writes.
 
 ```bash
+sudo apt update
+sudo apt install -y build-essential libsimde-dev nodejs libnode-dev curl git
+cd ~
 git clone --branch warehouse --single-branch https://github.com/Grogu1010/StoneFish.git StoneFish-Warehouse
 cd StoneFish-Warehouse
-bash warehouse/build.sh
-node warehouse/server.cjs
+bash warehouse/build.sh && node warehouse/server.cjs
 ```
 
 Open http://127.0.0.1:7347 in your browser. The first build downloads the pinned Ember weights and checks their digest. If using distro Node with headers under /usr/include/node, prefix the build command with NODE_INCLUDE=/usr/include/node. After building, start with just the node command in the same directory.
