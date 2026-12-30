@@ -1,0 +1,42 @@
+--- a/native/v7/compact.json
++++ b/native/v7/compact.json
+@@ -1,34 +1,5 @@
+-{
+-  "rules": [
+-    [
+-      [
+-        "score",
+-        "<=",
+-        -75
+-      ],
+-      [
+-        "clock",
+-        ">=",
+-        4
+-      ],
+-      [
+-        "plan71",
+-        "<=",
+-        -1
+-      ]
+-    ],
+-    [
+-      [
+-        "score",
+-        "<=",
+-        0
+-      ],
+-      [
+-        "clock",
+-        ">=",
+-        20
+-      ]
+-    ]
+-  ],
+-  "mode": "standard"
+-}
++{
++  "mode": "hybrid",
++  "rules": [],
++  "wide": []
++}
