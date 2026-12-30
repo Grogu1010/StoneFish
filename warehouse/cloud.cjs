@@ -43,7 +43,7 @@ function patch(m){
   return ['--- a/native/v7/compact.json','+++ b/native/v7/compact.json','@@ -1,'+old.length+' +1,'+next.length+' @@',...old.map(x=>'-'+x),...next.map(x=>'+'+x),''].join('\n')
 }
 function initial(){return {stage:1,phase:'Baseline',generation:1,best:1,attempt:0,model:model0,champion:model0,base:[],history:[],tasks:all,status:'Running',verified:null,seen:[]}}
-function control(s){return {stage:s.stage,phase:s.phase,generation:s.generation,model:s.model,tasks:s.tasks,status:s.status,seed:s.phase==='Holdout'?cfg.seed+cfg.games*10+500:cfg.seed}}
+function control(s){return {stage:s.stage,phase:s.phase,generation:s.generation,model:s.model,tasks:pending(s),status:s.status,seed:s.phase==='Holdout'?cfg.seed+cfg.games*10+500:cfg.seed}}
 function stage(s,phase,tasks,model=s.champion){s.stage++;s.phase=phase;s.tasks=tasks;s.model=model}
 function next(s){
   if(target(s.base)){stage(s,'Verification',all);return}
@@ -89,6 +89,29 @@ function progress(s,rows){
   const predicted=s.phase==='Candidate'?[...actual,...s.base.filter(g=>!s.tasks.includes(g.i))]:actual
   return {status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,ruleCount:s.champion.rules.length,history:s.history}
 }
+function pending(s){
+  return s.phase==='Baseline' && s.imported ? s.tasks.filter(i=>!s.imported.some(g=>g.i===i)) : s.tasks
+}
+function recovered(s){
+  return new Map((s.phase==='Baseline'?s.imported||[]:[]).map(g=>[g.i,g]))
+}
+function restoreBaseline(s){
+  const source='warehouse-cloud-52677005874-'
+  const names=Array.from({length:16},(_,i)=>i).filter(i=>i!==11)
+  git(['fetch','--no-tags','origin',...names.map(i=>'refs/heads/'+source+'worker-'+i+':refs/warehouse/import-'+i)])
+  s.imported=[]
+  for(const i of names){
+    const report=read('refs/warehouse/import-'+i,'results.json')
+    assert.equal(report.stage,1)
+    for(const g of report.rows){
+      assert(all.includes(g.i)&&g.i%16===i&&g.opponent===cfg.opponent&&Array.isArray(g.trace)&&g.moves.length&&['white','black','draw'].includes(g.outcome))
+      s.imported.push(g)
+    }
+  }
+  assert.equal(recovered(s).size,s.imported.length)
+  assert(s.imported.length>=89)
+  console.log('Recovered',s.imported.length,'remaining',pending(s))
+}
 async function coordinator(){
   let sha=fetch('control',refs().control),s=sha?read(sha,'checkpoint.json'):initial(),last='',cached=new Map()
   function save(rows){
@@ -97,19 +120,24 @@ async function coordinator(){
     sha=publish('control',{'control.json':json(control(s)),'checkpoint.json':json(s),'progress.json':pretty(p),'compact.json':pretty(s.champion),'candidate.json':pretty(s.model),'warehouse.patch':patch(s.champion),'index.cjs':fs.readFileSync('native/v7/index.cjs','utf8').replace('require("./compact.json")',pretty(s.champion).trim())},sha,'Warehouse '+s.phase+' '+p.played+'/'+p.scheduled)
     if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+p.phase+' '+p.played+'/'+p.scheduled+' | '+p.wins+'W '+p.draws+'D '+p.losses+'L | '+p.carried+' carried | '+p.champion+'\n')
   }
-  if(!sha)save(new Map())
+  if(!sha){
+    if(process.argv[2]==='restore')restoreBaseline(s)
+    save(recovered(s))
+  }
+  if(process.argv[2]==='restore')return
   while(s.status==='Running'&&Date.now()<deadline){
-    const heads=refs(),rows=new Map()
+    const heads=refs(),rows=recovered(s)
     for(let i=0;i<cfg.workers;i++){
       const name='worker-'+i,remote=heads[name]
       if(!remote)continue
       let c=cached.get(i)
       if(!c||c.sha!==remote){const actual=fetch(name,remote);c={sha:actual,data:read(actual,'results.json')};cached.set(i,c)}
       if(c.data.stage!==s.stage)continue
-      for(const g of c.data.rows){assert(s.tasks.includes(g.i)&&g.i%cfg.workers===i&&!rows.has(g.i),'Unexpected result');rows.set(g.i,g)}
+      for(const g of c.data.rows){assert(s.tasks.includes(g.i)&&pending(s).indexOf(g.i)%cfg.workers===i&&!rows.has(g.i),'Unexpected result');rows.set(g.i,g)}
     }
     if(rows.size===s.tasks.length){
       finish(s,rows)
+      delete s.imported
       if(s.status==='Running'){save(new Map());last=''}
       else save(rows)
       continue
@@ -147,18 +175,20 @@ async function worker(id){
     if(!c){await sleep(5000);continue}
     if(c.status!=='Running')return
     if(report.stage!==c.stage){report={stage:c.stage,rows:[]}}
-    const tasks=c.tasks.filter(i=>i%cfg.workers===id&&!report.rows.some(g=>g.i===i))
+    const tasks=c.tasks.filter((i,index)=>index%cfg.workers===id&&!report.rows.some(g=>g.i===i))
     if(!tasks.length){await sleep(12000);continue}
     const model=path.join(home,'model-'+c.stage+'.json')
     fs.writeFileSync(model,pretty(c.model))
     for(const i of tasks){
       if(Date.now()>=deadline)return
-      const row=await play(i,c,model,root)
+      let row
+      try {row=await play(i,c,model,root)}
+      catch(error){console.error(error);console.log('Retrying game',i);row=await play(i,c,model,root)}
       if(!row)return
       report.rows.push(row)
       sha=publish(name,{'results.json':json(report),'progress.json':pretty({stage:c.stage,phase:c.phase,worker:id,completed:report.rows.map(g=>({i:g.i,outcome:win(g)?'W':g.outcome==='draw'?'D':'L',plies:g.moves.length}))})},sha,'Warehouse worker '+id+' game '+i)
     }
   }
 }
-if(require.main===module)(process.argv[2]==='control'?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
+if(require.main===module)(['control','restore'].includes(process.argv[2])?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
 module.exports={initial,control,stage,finish,progress,next}
