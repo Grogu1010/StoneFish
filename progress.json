@@ -1,0 +1,25 @@
+{
+  "status": "Running",
+  "phase": "Baseline",
+  "generation": "Gravity Warehouse I",
+  "champion": "Gravity Warehouse I",
+  "games": 100,
+  "target": 100,
+  "opponent": "Gravity I",
+  "workers": 16,
+  "played": 89,
+  "scheduled": 100,
+  "carried": 0,
+  "wins": 37,
+  "draws": 15,
+  "losses": 37,
+  "championResults": {
+    "wins": 0,
+    "draws": 0,
+    "losses": 0
+  },
+  "verified": null,
+  "holdout": null,
+  "ruleCount": 0,
+  "history": []
+}
