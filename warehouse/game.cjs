@@ -76,12 +76,12 @@ async function play(shard,ids){
       let outcome;
       while(!outcome){
         if(g.in_checkmate()){outcome=g.side===1?'black':'white';break;}
-        if(ctx.cheapDrawReached(g)){outcome='draw';break;}
+        if(g.in_draw()){outcome='draw';break;}
         const ourTurn=(g.side===1)===(a.side==='white'),key=ourTurn?'plan':'reference';
         const start=performance.now();
         const m=await (ourTurn?candidate.move(g,{phase}):other?other.move(g,{phase}):ctx.getStonefishV67Move(g));
         const elapsed=performance.now()-start;
-        assert(m,'Missing move');
+        assert(m,'Missing move in nonterminal position '+g.fen());
         const info=ourTurn?candidate.last:other?other.last:ctx.SF67_LAST_SEARCH;
         assert(info&&Number.isFinite(info.nodes));
         if(ourTurn||other){
