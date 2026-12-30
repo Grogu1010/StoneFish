@@ -1,27 +1,12 @@
 {
-  "stage": 3,
+  "stage": 4,
   "phase": "Candidate",
   "worker": 2,
   "completed": [
     {
       "i": 4,
       "outcome": "D",
-      "plies": 451
-    },
-    {
-      "i": 31,
-      "outcome": "D",
-      "plies": 457
-    },
-    {
-      "i": 56,
-      "outcome": "L",
-      "plies": 191
-    },
-    {
-      "i": 82,
-      "outcome": "L",
-      "plies": 357
+      "plies": 567
     }
   ]
 }
