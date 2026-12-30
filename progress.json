@@ -1,5 +1,5 @@
 {
-  "stage": 5,
+  "stage": 6,
   "phase": "Candidate",
   "worker": 11,
   "completed": [
@@ -7,16 +7,6 @@
       "i": 21,
       "outcome": "L",
       "plies": 86
-    },
-    {
-      "i": 47,
-      "outcome": "L",
-      "plies": 116
-    },
-    {
-      "i": 75,
-      "outcome": "D",
-      "plies": 182
     }
   ]
 }
