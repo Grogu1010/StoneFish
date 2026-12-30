@@ -33,7 +33,7 @@ function publish(name,files,parent,message){
     catch(e){if(refs()[name]===sha)return sha;if(i>=2)throw e;cp.execFileSync('sleep',['3'])}
   }
 }
-const model0={mode:'hybrid',rules:[],wide:[]}
+const model0={mode:'hard',maxLossCp:235,rules:[],wide:[]}
 const count=rows=>({wins:rows.filter(win).length,draws:rows.filter(g=>g.outcome==='draw').length,losses:rows.filter(g=>!win(g)&&g.outcome!=='draw').length})
 const target=rows=>count(rows).wins*100>=cfg.target*cfg.games
 function roman(n){let s='';for(const [v,c] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){s+=c;n-=v}return s}
@@ -53,8 +53,8 @@ function next(s){
     if(!extra.rules.length)continue
     const protectedMoves=s.base.filter(win).flatMap(g=>g.trace)
     assert(!extra.rules.some(r=>protectedMoves.some(f=>hits(f,r))),'Unsafe discovered rule')
-    const m={mode:'hybrid',rules:[...s.champion.rules,...extra.rules],wide:[...s.champion.wide,...extra.wide]}
-    const key=json(m)
+    const m={mode:'hard',maxLossCp:235,rules:[...s.champion.rules,...extra.rules],wide:[...s.champion.wide,...extra.wide]}
+    const key=json(m.rules)
     if(s.seen.includes(key))continue
     s.seen.push(key);s.generation++
     stage(s,'Candidate',s.base.filter(g=>!win(g)).map(g=>g.i),m);return
@@ -87,7 +87,7 @@ function finish(s,rows){
 function progress(s,rows){
   const actual=[...rows.values()]
   const predicted=s.phase==='Candidate'?[...actual,...s.base.filter(g=>!s.tasks.includes(g.i))]:actual
-  return {status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,ruleCount:s.champion.rules.length,history:s.history}
+  return {status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,mode:s.model.mode,maxLossCp:s.model.maxLossCp,candidateRules:s.model.rules.length,ruleCount:s.champion.rules.length,history:s.history}
 }
 function pending(s){
   return s.phase==='Baseline' && s.imported ? s.tasks.filter(i=>!s.imported.some(g=>g.i===i)) : s.tasks
@@ -112,6 +112,26 @@ function restoreBaseline(s){
   assert(s.imported.length>=89)
   console.log('Recovered',s.imported.length,'remaining',pending(s))
 }
+function loadWarehouseI(s){
+  const ref='refs/heads/warehouse-cloud-52686329613-control'
+  git(['fetch','--no-tags','origin',ref])
+  const sha=git(['log','FETCH_HEAD','--reverse','--format=%H','--grep=^Warehouse Candidate 0/60$']).split('\n')[0]
+  assert(sha,'Missing first candidate checkpoint')
+  const source=read(sha,'checkpoint.json')
+  assert(source.best===1 && source.generation===2 && source.history.length===1 && source.champion.rules.length===0)
+  assert.equal(source.base.length,100)
+  assert.deepEqual(count(source.base),{wins:40,draws:20,losses:40})
+  for(const [i,g] of source.base.entries()){
+    assert(g.i===i && g.opponent===cfg.opponent && g.moves.length && Array.isArray(g.trace))
+    if(i>=50)assert.equal(g.openingIndex,source.base[i-50].openingIndex)
+  }
+  s.base=source.base
+  s.history=source.history
+  s.sourceCheckpoint=sha
+  next(s)
+  assert(s.phase==='Candidate' && s.tasks.length===60 && s.model.mode==='hard')
+  console.log('Warehouse I restored',sha,'hard rules',s.model.rules.length)
+}
 async function coordinator(){
   let sha=fetch('control',refs().control),s=sha?read(sha,'checkpoint.json'):initial(),last='',cached=new Map()
   function save(rows){
@@ -121,10 +141,11 @@ async function coordinator(){
     if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+p.phase+' '+p.played+'/'+p.scheduled+' | '+p.wins+'W '+p.draws+'D '+p.losses+'L | '+p.carried+' carried | '+p.champion+'\n')
   }
   if(!sha){
+    if(process.argv[2]==='hard-start')loadWarehouseI(s)
     if(process.argv[2]==='restore')restoreBaseline(s)
     save(recovered(s))
   }
-  if(process.argv[2]==='restore')return
+  if(['restore','hard-start'].includes(process.argv[2]))return
   while(s.status==='Running'&&Date.now()<deadline){
     const heads=refs(),rows=recovered(s)
     for(let i=0;i<cfg.workers;i++){
@@ -190,5 +211,5 @@ async function worker(id){
     }
   }
 }
-if(require.main===module)(['control','restore'].includes(process.argv[2])?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
+if(require.main===module)(['control','restore','hard-start'].includes(process.argv[2])?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
 module.exports={initial,control,stage,finish,progress,next}
