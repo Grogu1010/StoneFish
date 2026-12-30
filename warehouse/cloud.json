@@ -1,0 +1,9 @@
+{
+  "name": "Gravity Warehouse",
+  "opponent": "Gravity I",
+  "games": 100,
+  "target": 100,
+  "workers": 16,
+  "seed": 90001,
+  "limit": 0
+}
