@@ -27,7 +27,13 @@ function engine(dir){
       const {f}=sample(o.game,m,o.score,o.prior);
       if(f && match(model.rules,f)<0)trace.push(f);
     }
-    return review(o);
+    const result=review(o);
+    if(model.mode==='hard' && result.info?.changed){
+      const m=o.rows.find(r=>r.word===result.info.word).plan.m;
+      const {f}=sample(o.game,m,result.info.value,o.prior);
+      if(f)trace.push(f);
+    }
+    return result;
   });
 }
 function openings(){
