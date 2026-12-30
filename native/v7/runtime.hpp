@@ -4,7 +4,13 @@
 #include <sys/mman.h>
 #include <cstdlib>
 #endif
+#if defined(__aarch64__)
+// Map the generated SSE operations and Ember board comparisons to ARM NEON.
+#define SIMDE_ENABLE_NATIVE_ALIASES
+#include <simde/x86/sse4.1.h>
+#else
 #include <immintrin.h>
+#endif
 #include <bit>
 #include <cstdint>
 #include <cstring>
