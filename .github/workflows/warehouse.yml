@@ -1,0 +1,22 @@
+name: Warehouse native smoke
+on:
+  push:
+    branches: [warehouse]
+    paths: ['.github/workflows/warehouse.yml','warehouse/game.cjs']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash warehouse/build.sh
+      - run: |
+          mkdir -p reference/native
+          cp -r native/v7 reference/native/
+          cp -r models reference/
+          echo '{"rules":[],"mode":"hybrid","wide":[]}' > "$PWD/test.json"
+          echo '{"model":"'$PWD'/test.json","root":"reference","seed":90001,"games":2,"i":0,"opponent":"Gravity I"}' > job
+          node warehouse/game.cjs play job
+          node -e "const g=JSON.parse(require('fs').readFileSync('job.result'));console.log(g.outcome,g.moves.length,g.trace.length);require('assert')(g.trace.length)"
