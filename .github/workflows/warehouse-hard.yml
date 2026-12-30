@@ -1,0 +1,56 @@
+name: Warehouse Hard Rules
+on:
+  push:
+    branches: [warehouse-cloud]
+    paths:
+      - '.github/workflows/warehouse-hard.yml'
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify and checkpoint saved baseline games
+        run: node warehouse/hard-test.cjs && node warehouse/cloud.cjs hard-start
+      - name: Stop superseded review-only run
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel 52686329613
+  coordinator:
+    needs: restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Discover rules and coordinate generations
+        run: node warehouse/cloud.cjs control
+  worker:
+    needs: restore
+    name: Worker ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native Gravity engine
+        run: bash warehouse/build.sh
+      - name: Play assigned games and save results
+        run: node warehouse/cloud.cjs worker ${{ matrix.shard }}
