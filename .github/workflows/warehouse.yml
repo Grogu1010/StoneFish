@@ -7,11 +7,24 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    env:
+      V7_THREADS: '2'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.arch == 'ARM64'
+        run: sudo apt-get update && sudo apt-get install -y libsimde-dev
       - run: bash warehouse/build.sh
+      - run: node native/v7/plan-ember-test.cjs
+      - run: node warehouse/test.cjs
       - run: |
           mkdir -p reference/native
           cp -r native/v7 reference/native/
