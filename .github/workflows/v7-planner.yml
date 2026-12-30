@@ -1,97 +1,17 @@
-name: StoneFish v7 Gravity Ultra II
+name: Gravity Ultra II vs Gravity I
 on:
   push:
-    branches: [v7-gravity-ultra-ii]
-    paths: ['native/v7/compact.json', 'native/v7/rule-policy.cjs', '.github/workflows/v7-planner.yml', 'native/v7/*.hpp', 'native/v7/team*.cjs', 'native/v7/parallel.cjs', 'native/v7/gravity-ultra.cjs', 'native/v7/index.cjs', 'native/v7/build.cjs', 'scripts/build_v6_7.cjs', 'native/v7/plan*.cjs', 'native/v7/plan-fixtures.json', 'native/v7/strategy.cjs', 'native/v7/make-host.cjs', 'models/dev/v7.js']
+    branches: [benchmark-ultra-ii-vs-gravity]
+    paths: ['.github/workflows/v7-planner.yml']
 permissions:
   contents: read
+env:
+  PLAN_REFERENCE: checkpoint
+  PLAN_BASE: reference
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 4e8c24d961acc3ea867414c12c84908d9326eeab
-          path: reference
-          persist-credentials: false
-      - run: |
-          node native/v7/plan-test.cjs
-          node native/v7/plan-resume-test.cjs
-          node native/v7/plan-ultra-test.cjs
-          node native/v7/make-host.cjs
-          git diff --exit-code models/dev/v7.js
-          node native/v7/plan-efficiency.cjs reference/native/v7/planner.cjs
-          (cd reference && node native/v7/build.cjs --profile)
-          echo "module.exports=require('../../reference/native/v7/index.cjs');" > native/v7/before.cjs
-          node native/v7/build.cjs --profile
-          node native/v7/throughput.cjs
-          node native/v7/bench.cjs verify 0
-          V7_THREADS=1 node native/v7/plan-parity.cjs
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-          node native/v7/plan-ember-test.cjs
-          node native/v7/team-bench.cjs
-          node native/v7/team-bench.cjs --audit
-  archive:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: node native/v7/plan-ultra-audit.cjs --baseline-only
-  control:
-    if: contains(github.event.head_commit.message, '[match]')
-    needs: [checks, archive]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    permissions:
-      contents: read
-    concurrency:
-      group: control-stonefish-gravity-ultra-ii-${{ matrix.shard }}
-      cancel-in-progress: false
-    strategy:
-      max-parallel: 16
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
-          node native/v7/build.cjs --profile --ember
-      - name: Replay unmodified Gravity I against v6.7
-        run: GRAVITY_CONTROL=1 PLAN_REFERENCE=v67 node native/v7/plan-match.cjs play ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: baseline-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: plan-*.jsonl
-          if-no-files-found: ignore
-  compare_control:
-    needs: control
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: baseline-*
-          merge-multiple: true
-      - run: node native/v7/plan-ultra-audit.cjs --control
-      - uses: actions/upload-artifact@v4
-        with:
-          name: replay-check
-          path: control-report.json
   play:
-    if: contains(github.event.head_commit.message, '[match]')
-    needs: compare_control
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    permissions:
-      contents: write
-    concurrency:
-      group: stonefish-gravity-ultra-ii-${{ matrix.shard }}
-      cancel-in-progress: false
     strategy:
       max-parallel: 16
       fail-fast: false
@@ -99,37 +19,36 @@ jobs:
         shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 587631bfc13b42b43fcb89fdb0c822ecf4c54d77
+          path: reference
       - run: |
           curl -fLsS --retry 3 https://raw.githubusercontent.com/Disservin/Smallbrain/68574c255590f9ea99008190c1fb8d146895da6d/src/nn-7e82d78ef76a870-450.nnue -o native/v7/ember.bin
+          cp native/v7/ember.bin reference/native/v7/ember.bin
           node native/v7/build.cjs --profile --ember
-      - name: Play Gravity Ultra II v7 against v6.7
-        run: node native/v7/plan-persist.cjs play ${{ matrix.shard }}
+          (cd reference && node native/v7/build.cjs --profile --ember)
+      - run: node native/v7/plan-match.cjs play ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: games-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: plan-*.jsonl
-          if-no-files-found: ignore
+          name: games-${{ matrix.shard }}
+          path: |
+            plan-*.jsonl
+            plan-state-*.json
   report:
-    if: always() && needs.play.result == 'success' && contains(github.event.head_commit.message, '[match]')
     needs: play
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          node native/v7/plan-persist.cjs collect
-          PLAN_REFERENCE=v67 node native/v7/plan-match.cjs report
       - uses: actions/download-artifact@v4
         with:
-          name: replay-check
-      - name: Compare all plies against the 74 original wins
-        run: node native/v7/plan-ultra-audit.cjs
+          pattern: games-*
+          merge-multiple: true
+      - run: node native/v7/plan-match.cjs report
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: phase-results-${{ github.run_attempt }}
+          name: results
           path: |
             summary-*.json
             plan-*.jsonl
-
-# Paired 100-game Gravity Ultra II strength and speed benchmark.
