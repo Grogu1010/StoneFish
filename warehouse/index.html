@@ -1,0 +1,67 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Warehouse · StoneFish</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1280px;background:#101314;color:#f6f5ee;font:15px system-ui;padding:4vw}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(38px,6vw,68px);letter-spacing:-.06em;margin:4px 0 20px}h2{font-size:20px;margin:0 0 16px}small,label,th{color:#aeb8bb;font:12px monospace}small{letter-spacing:2px}b,em{color:#dcfc70;font-style:normal}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px}section,form{border:1px solid #34393a;background:#1a1e20;border-radius:17px;padding:22px;margin-bottom:16px;overflow:auto}input,button,select,a{font:inherit;border:1px solid #414747;border-radius:8px;background:#222829;color:inherit;padding:10px;text-decoration:none}input,select{width:100%;margin:7px 0 16px;color:white;font:15px system-ui}button,a{cursor:pointer;font-size:14px}button:hover,a:hover{border-color:#dcfc70}button:disabled{opacity:.4;cursor:default}form button{width:100%;background:#dcfc70;color:#141713;font-weight:bold}#drop{display:block;padding:18px 10px;border:1px dashed #728082;text-align:center;margin-bottom:18px;border-radius:8px;cursor:pointer}#drop:hover{background:#293031}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}strong{font-size:32px;letter-spacing:-1px;display:block}progress{width:100%;accent-color:#dcfc70;margin:20px 0 8px}p{color:#adb7b8;font-size:14px;line-height:1.6}table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}td,th{padding:10px 10px 10px 0;border-bottom:1px solid #34393a}#live{display:flex;flex-wrap:wrap;gap:6px}span{background:#283032;padding:7px;border-radius:5px;font:12px monospace}#error{color:#ffa697;white-space:pre-wrap}nav{justify-content:flex-start}details{margin-top:12px}pre{max-height:260px;overflow:auto} @media(max-width:780px){main{display:block}section,form{padding:16px}}
+</style>
+<header><div><small><b>♞ STONEFISH</b> &nbsp; / &nbsp; ENGINE LAB</small><h1>Warehouse</h1></div><span id=status>Connecting</span></header>
+<main><div><form id=config><h2>New run</h2>
+<label id=drop>↓ Drop Gravity I v7.js or rules<br><br><b id=filename>Using built-in Gravity I</b><input style="display:none" hidden type=file id=upload accept=".js,.json"></label>
+<label>Model name<input name=name value=Gravity required maxlength=36></label>
+<label>Opponent<select name=opponent><option>Gravity I</option><option>v6.7</option></select></label>
+<div class=grid><label>Win target %<input name=target type=number min=0.01 max=100 step=any value=82 required></label><label>Games<input type=number min=2 max=2000 step=2 name=games value=100 required></label></div>
+<div class=grid><label>Workers<input type=number min=1 max=64 name=workers value=4 required></label><label>Generations<input type=number min=0 name=limit value=0 required></label></div>
+<p>0 means unlimited. Each worker needs two CPU threads for search. Both colours play every opening.</p><button id=start>Start run ↗</button></form>
+<p>New runs replace the active dashboard. Export your model first. Pausing saves completed games and restarts unfinished games on resume.</p></div>
+<div><section><div class=line><h2 id=title>Ready to build</h2><nav><button id=pause>Pause</button><button id=resume>Resume</button><button id=stop>Stop</button></nav></div>
+<p id=error></p><div class=line id=metrics></div><progress value=0 max=100 id=bar></progress><p id=phase>Start with Gravity I or drop in a saved rule file.</p><div id=live></div><p id=games></p></section>
+<section><h2>Generations</h2><table><thead><tr><th>Model</th><th>Stage</th><th>W / D / L</th><th>Carried</th><th>Rules</th><th>ms / move</th><th>Decision</th></tr></thead><tbody id=history></tbody></table><p id=detail>Only outright wins count towards the target. Carried wins are predictions. Verification replays every game, then a separate set of openings checks generalisation.</p></section>
+<section id=exports hidden><h2>Export model</h2><nav><a href=/best.cjs>Full index.cjs ↓</a><a href=/best.json>Best rules ↓</a><a href=/best.patch>Git patch ↓</a><button id=copy>Copy patch</button><a href=/candidate.json>Current trial ↓</a></nav><p id=best></p><details><summary>View current rules</summary><pre id=code></pre></details></section></div></main>
+<script>
+const $=id=>document.getElementById(id)
+let file=null
+function choose(f){file=f;$('filename').textContent=f?.name||'Using built-in Gravity I'}
+$('upload').onchange=e=>choose(e.target.files[0])
+$('drop').ondragover=e=>e.preventDefault()
+$('drop').ondrop=e=>{e.preventDefault();choose(e.dataTransfer.files[0])}
+async function post(action,data={}){
+ $('error').textContent=''
+ const r=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ if(!r.ok)$('error').textContent=await r.text()
+ await refresh()
+}
+$('config').onsubmit=async e=>{
+ e.preventDefault()
+ if(!$('exports').hidden&&!confirm('Replace this dashboard with a new run?'))return
+ const d=Object.fromEntries(new FormData(e.target))
+ for(const k of ['games','workers','target','limit'])d[k]=+d[k]
+ d.source=await file?.text()
+ post('start',d)
+}
+for(const key of ['pause','resume','stop'])$(key).onclick=()=>post(key)
+$('copy').onclick=async()=>{await navigator.clipboard.writeText(await(await fetch('/best.patch')).text());$('copy').textContent='Copied'}
+let last=''
+async function refresh(){
+ const s=await(await fetch('/state')).json()
+ $('status').textContent=s.status
+ $('start').disabled=s.running
+ $('pause').disabled=s.status!=='Running'
+ $('stop').disabled=!['Running','Paused'].includes(s.status)
+ $('resume').disabled=s.running||!['Paused','Error','Stopped'].includes(s.status)
+ if(!s.id)return
+ if(s.error)$('error').textContent=s.error
+ $('exports').hidden=false
+ $('title').textContent=s.label+' vs '+s.opponent
+ $('metrics').innerHTML=[['Target',s.target+'%'],['Best estimate',s.base.length?s.wins+'/'+s.games:'—'],['Last full replay',s.verified===null?'—':s.verified+'/'+s.games],['Holdout',s.holdout===undefined?'—':s.holdout+'/'+s.games]].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')
+ $('bar').max=s.list.length;$('bar').value=s.done.length
+ const count=t=>s.results.filter(g=>g.outcome===t).length
+ $('phase').textContent=s.phase+' · '+s.done.length+' / '+s.list.length+' played · '+count('W')+'W '+count('D')+'D '+count('L')+'L · '+s.carried+' carried wins'
+ $('live').innerHTML=Object.entries(s.live).map(([i,p])=>'<span>#'+(+i+1)+' · ply '+p+'</span>').join('')
+ $('games').textContent=s.results.slice(-12).map(g=>'#'+(g.i+1)+' '+g.outcome).join('   ·   ')
+ $('history').innerHTML=s.history.slice().reverse().map(h=>'<tr><td>'+h.model+'</td><td>'+h.phase+'</td><td>'+[h.wins,h.draws,h.losses].join(' / ')+'</td><td>'+h.carried+'</td><td>'+h.rules+'</td><td>'+h.plan.ms+' vs '+h.reference.ms+'</td><td>'+(h.phase==='Candidate'?h.accepted?'<b>Kept</b>':'Rejected':h.phase==='Verification'?h.changed+' lines changed':'Measured')+'</td></tr>').join('')
+ $('best').textContent=s.champion+' · Replace native/v7/index.cjs OR native/v7/compact.json in the Warehouse checkout. A trial may be unverified or rejected.'
+ const key=s.id+'-'+s.current
+ if(last!==key){$('code').textContent=await(await fetch('/candidate.json')).text();last=key;$('copy').textContent='Copy patch'}
+}
+async function poll(){try{await refresh()}catch{$('status').textContent='Disconnected'}finally{setTimeout(poll,1500)}}poll()
+</script></html>
