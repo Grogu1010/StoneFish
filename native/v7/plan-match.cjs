@@ -8,7 +8,7 @@ const seed=Number(process.env.OPENING_START||90001);
 const budget=null;
 const opponent=process.env.PLAN_REFERENCE||'checkpoint';
 const root=process.env.PLAN_BASE||'reference';
-const batches=opponent==='v67'?[6]:[1,2,3,4,5,6];
+const batches=(opponent==='v67'||opponent==='checkpoint')?[6]:[1,2,3,4,5,6];
 const filename=(phase,shard)=>'plan-'+opponent+'-'+phase+'-'+shard+'.jsonl';
 function rules(){
   const ctx=vm.createContext({console,atob,performance});
