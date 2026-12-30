@@ -122,4 +122,4 @@ function review({prior, game, rows, roots, best, score, depth, probe, cycle, mem
   const state = info.changed ? observe(prior,info.value,info.quiet,false).state : signal.state;
   return {state, info};
 }
-module.exports = {observe, repeated, review};
+module.exports = {observe, repeated, review, challenge};

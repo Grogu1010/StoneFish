@@ -19,7 +19,10 @@ function rules(){
   return {ctx,Chess:vm.runInContext('Chess',ctx)};
 }
 function engine(dir){
-  if(process.env.PLAN_WASM!=='1')return require(require('node:path').resolve(dir,'native/v7/index.cjs'));
+  if(process.env.PLAN_WASM!=='1'){
+    const native=require(require('node:path').resolve(dir,'native/v7/index.cjs'));
+    return process.env.GRAVITY_CONTROL==='1'?native.create(null,()=>({})):native;
+  }
   const ctx={performance,atob,StonefishV7Kernel:fs.readFileSync('native/v7/king.wasm').toString('base64')};
   vm.runInNewContext(read(dir+'/models/dev/v7.js'),ctx);
   const e=ctx.createStonefishV7Engine();
@@ -95,7 +98,7 @@ async function play(shard,ids){
         a.moves.push([m.from+m.to+(m.promotion||''),info.nodes,info.depth,info.score,info.extensions||0,info.stopReason||null,Number(!!info.reuse),info.defences||0,Number(!!info.counterplay),info.extraProbes||0,info.probeNodes||0,info.reopened||0,info.helperNodes||0,info.completedWork||0,Number(!!info.suggestion),info.lines?.length||0,info.verified||0,info.dropRetry||0,Number(info.stopReason==="verified-switch"),info.ultra||null]);
         ctx.commitChosenMove(g,m);a.position=g.fen();
         save(path,state);
-        if(info.ultra)console.log('GRAVITY ULTRA I',i,a.moves.length,JSON.stringify(info.ultra));
+        if(info.ultra)console.log('GRAVITY ULTRA II',i,a.moves.length,JSON.stringify(info.ultra));
         console.log('MOVE',opponent,phase,i,a.moves.length,key,m.from+m.to,JSON.stringify({nodes:info.nodes,depth:info.depth,reason:info.stopReason,probeNodes:info.probeNodes,reopened:info.reopened,helperNodes:info.helperNodes,alternatives:info.lines?.length,verified:info.verified,suggestion:info.suggestion,ms:Math.round(elapsed)}));
       }
       assert.equal(a.moves.length,a.metrics.plan.moves+a.metrics.reference.moves);
@@ -138,7 +141,7 @@ function report(){
   for(const x of summary){
     const complete=x.opponent==='v67' && x.games===100 && x.pairedOpenings===50;
     x.accepted=complete && x.wins>=82 && x.referenceMs>0 && x.planMs>0 && x.timeRatio<=6;
-    console.log('GRAVITY ULTRA I',JSON.stringify(x));
+    console.log('GRAVITY ULTRA II',JSON.stringify(x));
   }
   console.table(summary);
   fs.writeFileSync('summary-'+opponent+'.json',JSON.stringify(summary,null,2));
