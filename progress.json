@@ -17,6 +17,11 @@
       "i": 47,
       "outcome": "L",
       "plies": 108
+    },
+    {
+      "i": 63,
+      "outcome": "W",
+      "plies": 132
     }
   ]
 }
