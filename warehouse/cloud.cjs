@@ -1,0 +1,164 @@
+'use strict'
+const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict')
+const {discover,win,hits}=require('./search.cjs')
+process.chdir(path.dirname(__dirname))
+const cfg=require('./cloud.json')
+const prefix='warehouse-cloud-'+(process.env.GITHUB_RUN_ID||process.env.WAREHOUSE_RUN_ID)
+assert(/^warehouse-cloud-[0-9]+$/.test(prefix),'Missing run ID')
+assert(Number.isInteger(cfg.games)&&cfg.games>=2&&cfg.games%2===0&&cfg.target>0&&cfg.target<=100)
+const all=Array.from({length:cfg.games},(_,i)=>i), deadline=Date.now()+Number(process.env.WAREHOUSE_MINUTES||335)*60000
+const home=path.resolve('.warehouse','cloud-'+prefix)
+fs.mkdirSync(home,{recursive:true})
+const sleep=ms=>new Promise(r=>setTimeout(r,ms))
+const git=(args,input)=>cp.execFileSync('git',args,{input,encoding:'utf8',maxBuffer:128*1024*1024,timeout:120000,stdio:['pipe','pipe','pipe']}).trim()
+const ref=name=>'refs/heads/'+prefix+'-'+name
+const json=x=>JSON.stringify(x)
+const pretty=x=>JSON.stringify(x,null,2)+'\n'
+function refs(){
+  const raw=git(['ls-remote','--heads','origin',ref('*')])
+  return Object.fromEntries(raw.split('\n').filter(Boolean).map(s=>{const [sha,r]=s.split(/\s+/);return [r.slice(ref('').length),sha]}))
+}
+function fetch(name,sha){
+  if(!sha)return null
+  git(['fetch','--no-tags','--quiet','origin',ref(name)])
+  // FETCH_HEAD may be newer than the listing; use the actual fetched commit.
+  return git(['rev-parse','FETCH_HEAD'])
+}
+function read(sha,file){return JSON.parse(git(['show',sha+':'+file]))}
+function publish(name,files,parent,message){
+  const tree=git(['mktree'],Object.entries(files).map(([f,v])=>'100644 blob '+git(['hash-object','-w','--stdin'],v)+'\t'+f).join('\n')+'\n')
+  const sha=git(['-c','user.name=Warehouse','-c','user.email=warehouse@users.noreply.github.com','commit-tree',tree,'-m',message,...(parent?['-p',parent]:[])])
+  for(let i=0;;i++){
+    try{git(['push','--quiet','origin',sha+':'+ref(name)]);return sha}
+    catch(e){if(refs()[name]===sha)return sha;if(i>=2)throw e;cp.execFileSync('sleep',['3'])}
+  }
+}
+const model0={mode:'hybrid',rules:[],wide:[]}
+const count=rows=>({wins:rows.filter(win).length,draws:rows.filter(g=>g.outcome==='draw').length,losses:rows.filter(g=>!win(g)&&g.outcome!=='draw').length})
+const target=rows=>count(rows).wins*100>=cfg.target*cfg.games
+function roman(n){let s='';for(const [v,c] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){s+=c;n-=v}return s}
+const label=n=>cfg.name+' '+roman(n)
+function patch(m){
+  const old=fs.readFileSync('native/v7/compact.json','utf8').trimEnd().split('\n'),next=pretty(m).trimEnd().split('\n')
+  return ['--- a/native/v7/compact.json','+++ b/native/v7/compact.json','@@ -1,'+old.length+' +1,'+next.length+' @@',...old.map(x=>'-'+x),...next.map(x=>'+'+x),''].join('\n')
+}
+function initial(){return {stage:1,phase:'Baseline',generation:1,best:1,attempt:0,model:model0,champion:model0,base:[],history:[],tasks:all,status:'Running',verified:null,seen:[]}}
+function control(s){return {stage:s.stage,phase:s.phase,generation:s.generation,model:s.model,tasks:s.tasks,status:s.status,seed:s.phase==='Holdout'?cfg.seed+cfg.games*10+500:cfg.seed}}
+function stage(s,phase,tasks,model=s.champion){s.stage++;s.phase=phase;s.tasks=tasks;s.model=model}
+function next(s){
+  if(target(s.base)){stage(s,'Verification',all);return}
+  if(cfg.limit&&s.generation>=cfg.limit){s.status='Limit reached';return}
+  for(let t=0;t<64;t++){
+    const extra=discover(s.base,s.attempt++)
+    if(!extra.rules.length)continue
+    const protectedMoves=s.base.filter(win).flatMap(g=>g.trace)
+    assert(!extra.rules.some(r=>protectedMoves.some(f=>hits(f,r))),'Unsafe discovered rule')
+    const m={mode:'hybrid',rules:[...s.champion.rules,...extra.rules],wide:[...s.champion.wide,...extra.wide]}
+    const key=json(m)
+    if(s.seen.includes(key))continue
+    s.seen.push(key);s.generation++
+    stage(s,'Candidate',s.base.filter(g=>!win(g)).map(g=>g.i),m);return
+  }
+  s.status='No new safe candidate found'
+}
+function finish(s,rows){
+  const phase=s.phase
+  const data=phase==='Candidate'?s.base.map(g=>rows.get(g.i)||g):all.map(i=>rows.get(i))
+  assert(data.every(Boolean))
+  const stats=count(data), previous=count(s.base)
+  const accept=phase!=='Candidate'||stats.wins>previous.wins
+  const h={model:label(phase==='Candidate'?s.generation:s.best),phase,...stats,carried:cfg.games-s.tasks.length,rules:s.model.rules.length,accepted:accept}
+  s.history.push(h)
+  if(phase==='Holdout'){s.holdout=stats;s.status='Verified';return}
+  if(phase==='Verification'){
+    h.changed=data.filter((g,i)=>json(g.moves.map(m=>m[0]))!==json(s.base[i].moves.map(m=>m[0]))).length
+    h.lostProtected=s.base.filter((g,i)=>win(g)&&!win(data[i])).length
+    s.verified=stats
+    s.base=data
+    if(target(data)&&h.lostProtected===0){stage(s,'Holdout',all);return}
+    // Actual replay replaces assumptions. If target is met but a protected win
+    // changed to a non-win, replay again before marking the model verified.
+    if(target(data)){stage(s,'Verification',all);return}
+  }else if(accept){
+    s.base=data;s.champion=s.model;s.best=s.generation;s.verified=null
+  }
+  next(s)
+}
+function progress(s,rows){
+  const actual=[...rows.values()]
+  const predicted=s.phase==='Candidate'?[...actual,...s.base.filter(g=>!s.tasks.includes(g.i))]:actual
+  return {status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,ruleCount:s.champion.rules.length,history:s.history}
+}
+async function coordinator(){
+  let sha=fetch('control',refs().control),s=sha?read(sha,'checkpoint.json'):initial(),last='',cached=new Map()
+  function save(rows){
+    const p=progress(s,rows)
+    console.log(JSON.stringify(p))
+    sha=publish('control',{'control.json':json(control(s)),'checkpoint.json':json(s),'progress.json':pretty(p),'compact.json':pretty(s.champion),'candidate.json':pretty(s.model),'warehouse.patch':patch(s.champion),'index.cjs':fs.readFileSync('native/v7/index.cjs','utf8').replace('require("./compact.json")',pretty(s.champion).trim())},sha,'Warehouse '+s.phase+' '+p.played+'/'+p.scheduled)
+    if(process.env.GITHUB_STEP_SUMMARY)fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+p.phase+' '+p.played+'/'+p.scheduled+' | '+p.wins+'W '+p.draws+'D '+p.losses+'L | '+p.carried+' carried | '+p.champion+'\n')
+  }
+  if(!sha)save(new Map())
+  while(s.status==='Running'&&Date.now()<deadline){
+    const heads=refs(),rows=new Map()
+    for(let i=0;i<cfg.workers;i++){
+      const name='worker-'+i,remote=heads[name]
+      if(!remote)continue
+      let c=cached.get(i)
+      if(!c||c.sha!==remote){const actual=fetch(name,remote);c={sha:actual,data:read(actual,'results.json')};cached.set(i,c)}
+      if(c.data.stage!==s.stage)continue
+      for(const g of c.data.rows){assert(s.tasks.includes(g.i)&&g.i%cfg.workers===i&&!rows.has(g.i),'Unexpected result');rows.set(g.i,g)}
+    }
+    if(rows.size===s.tasks.length){
+      finish(s,rows)
+      if(s.status==='Running'){save(new Map());last=''}
+      else save(rows)
+      continue
+    }
+    const snap=json([...rows.keys()].sort((a,b)=>a-b))
+    if(snap!==last){save(rows);last=snap}
+    await sleep(12000)
+  }
+  if(s.status==='Running')console.log('Time window ended; re-run all jobs to resume this checkpoint.')
+}
+function play(i,c,model,root){
+  const file=path.join(home,c.stage+'-'+i+'.json')
+  fs.writeFileSync(file,json({i,seed:c.seed,games:cfg.games,root,opponent:cfg.opponent,model}))
+  return new Promise((resolve,reject)=>{
+    const child=cp.fork(path.resolve('warehouse/game.cjs'),['play',file],{env:{...process.env,V7_THREADS:'2'},stdio:['ignore','inherit','inherit','ipc']})
+    const timer=setTimeout(()=>child.kill(),Math.max(1,deadline-Date.now()))
+    child.on('message',m=>{if(m.ply===1||m.ply%10===0)console.log('Game '+i+' · ply '+m.ply)})
+    child.on('error',e=>{clearTimeout(timer);reject(e)})
+    child.on('close',code=>{
+      clearTimeout(timer)
+      if(Date.now()>=deadline)return resolve(null)
+      try{assert.equal(code,0,'Game failed');const row=JSON.parse(fs.readFileSync(file+'.result','utf8'));assert(row.i===i&&['white','black','draw'].includes(row.outcome)&&Array.isArray(row.trace)&&Array.isArray(row.moves));resolve(row)}catch(e){reject(e)}
+    })
+  })
+}
+async function worker(id){
+  assert(Number.isInteger(id)&&id>=0&&id<cfg.workers)
+  const name='worker-'+id,root=path.join(home,'reference')
+  fs.mkdirSync(path.join(root,'native'),{recursive:true})
+  for(const p of ['native/v7','models'])fs.cpSync(p,path.join(root,p),{recursive:true})
+  let heads=refs(),sha=fetch(name,heads[name]),report=sha?read(sha,'results.json'):{stage:0,rows:[]},controlSha=null,c
+  while(Date.now()<deadline){
+    heads=refs()
+    if(heads.control&&heads.control!==controlSha){controlSha=fetch('control',heads.control);c=read(controlSha,'control.json')}
+    if(!c){await sleep(5000);continue}
+    if(c.status!=='Running')return
+    if(report.stage!==c.stage){report={stage:c.stage,rows:[]}}
+    const tasks=c.tasks.filter(i=>i%cfg.workers===id&&!report.rows.some(g=>g.i===i))
+    if(!tasks.length){await sleep(12000);continue}
+    const model=path.join(home,'model-'+c.stage+'.json')
+    fs.writeFileSync(model,pretty(c.model))
+    for(const i of tasks){
+      if(Date.now()>=deadline)return
+      const row=await play(i,c,model,root)
+      if(!row)return
+      report.rows.push(row)
+      sha=publish(name,{'results.json':json(report),'progress.json':pretty({stage:c.stage,phase:c.phase,worker:id,completed:report.rows.map(g=>({i:g.i,outcome:win(g)?'W':g.outcome==='draw'?'D':'L',plies:g.moves.length}))})},sha,'Warehouse worker '+id+' game '+i)
+    }
+  }
+}
+if(require.main===module)(process.argv[2]==='control'?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
+module.exports={initial,control,stage,finish,progress,next}
