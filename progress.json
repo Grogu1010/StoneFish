@@ -1,25 +1,36 @@
 {
   "status": "Running",
-  "phase": "Baseline",
-  "generation": "Gravity Warehouse I",
+  "phase": "Candidate",
+  "generation": "Gravity Warehouse II",
   "champion": "Gravity Warehouse I",
   "games": 100,
   "target": 100,
   "opponent": "Gravity I",
   "workers": 16,
-  "played": 99,
-  "scheduled": 100,
-  "carried": 0,
+  "played": 0,
+  "scheduled": 60,
+  "carried": 40,
   "wins": 40,
-  "draws": 19,
-  "losses": 40,
+  "draws": 0,
+  "losses": 0,
   "championResults": {
-    "wins": 0,
-    "draws": 0,
-    "losses": 0
+    "wins": 40,
+    "draws": 20,
+    "losses": 40
   },
   "verified": null,
   "holdout": null,
   "ruleCount": 0,
-  "history": []
+  "history": [
+    {
+      "model": "Gravity Warehouse I",
+      "phase": "Baseline",
+      "wins": 40,
+      "draws": 20,
+      "losses": 40,
+      "carried": 0,
+      "rules": 0,
+      "accepted": true
+    }
+  ]
 }
