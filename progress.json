@@ -1,18 +1,18 @@
 {
   "status": "Running",
   "phase": "Candidate",
-  "generation": "Gravity Warehouse IV",
+  "generation": "Gravity Warehouse V",
   "champion": "Gravity Warehouse III",
   "games": 100,
   "target": 100,
   "opponent": "Gravity I",
   "workers": 16,
-  "played": 56,
+  "played": 0,
   "scheduled": 57,
   "carried": 43,
   "wins": 43,
-  "draws": 15,
-  "losses": 41,
+  "draws": 0,
+  "losses": 0,
   "championResults": {
     "wins": 43,
     "draws": 19,
@@ -22,7 +22,7 @@
   "holdout": null,
   "mode": "hard",
   "maxLossCp": 235,
-  "candidateRules": 39,
+  "candidateRules": 36,
   "ruleCount": 28,
   "history": [
     {
@@ -54,6 +54,16 @@
       "carried": 41,
       "rules": 28,
       "accepted": true
+    },
+    {
+      "model": "Gravity Warehouse IV",
+      "phase": "Candidate",
+      "wins": 43,
+      "draws": 15,
+      "losses": 42,
+      "carried": 43,
+      "rules": 39,
+      "accepted": false
     }
   ]
 }
