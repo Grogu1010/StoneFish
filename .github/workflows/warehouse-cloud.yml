@@ -1,0 +1,38 @@
+name: Warehouse Cloud
+on:
+  push:
+    branches: [warehouse-cloud]
+    paths:
+      - '.github/workflows/warehouse-cloud.yml'
+      - 'warehouse/cloud.json'
+permissions:
+  contents: write
+jobs:
+  coordinator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Discover rules and coordinate generations
+        run: node warehouse/cloud.cjs control
+  worker:
+    name: Worker ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native Gravity engine
+        run: bash warehouse/build.sh
+      - name: Play assigned games and save results
+        run: node warehouse/cloud.cjs worker ${{ matrix.shard }}
