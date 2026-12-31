@@ -7,6 +7,11 @@
       "i": 10,
       "outcome": "D",
       "plies": 338
+    },
+    {
+      "i": 36,
+      "outcome": "L",
+      "plies": 128
     }
   ]
 }
