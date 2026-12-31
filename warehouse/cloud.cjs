@@ -43,7 +43,25 @@ function patch(m){
   return ['--- a/native/v7/compact.json','+++ b/native/v7/compact.json','@@ -1,'+old.length+' +1,'+next.length+' @@',...old.map(x=>'-'+x),...next.map(x=>'+'+x),''].join('\n')
 }
 function initial(){return {stage:1,phase:'Baseline',generation:1,best:1,attempt:0,model:model0,champion:model0,base:[],history:[],tasks:all,status:'Running',verified:null,seen:[]}}
-function control(s){return {stage:s.stage,phase:s.phase,generation:s.generation,model:s.model,tasks:pending(s),status:s.status,seed:s.phase==='Holdout'?cfg.seed+cfg.games*10+500:cfg.seed}}
+// Only newly appended rules can change a previously accepted decision.
+function prefixes(s){
+  const out={}
+  if(s.phase!=='Candidate'||s.confirming||cfg.opponent!=='Gravity I'||s.model.mode!=='hard'||
+     s.champion.mode!=='hard'||s.champion.maxLossCp!==s.model.maxLossCp||
+     json(s.model.rules.slice(0,s.champion.rules.length))!==json(s.champion.rules))return out
+  const added=s.model.rules.slice(s.champion.rules.length)
+  for(const g of s.base){
+    if(!s.tasks.includes(g.i)||!Array.isArray(g.cuts)||g.cuts.length!==g.trace.length||g.skipped)continue
+    const k=g.trace.findIndex(f=>added.some(r=>hits(f,r)))
+    if(k<0)continue
+    const cut=g.cuts[k],n=cut?.ply
+    if(!Number.isInteger(n)||n<=0||n>=g.moves.length||!Number.isInteger(cut.randomCalls))continue
+    out[g.i]={...cut,i:g.i,side:g.side,openingIndex:g.openingIndex,fen:g.fen,
+      moves:g.moves.slice(0,n),trace:g.trace.slice(0,k),cuts:g.cuts.slice(0,k)}
+  }
+  return out
+}
+function control(s){return {prefixes:prefixes(s),stage:s.stage,phase:s.phase,generation:s.generation,model:s.model,tasks:pending(s),status:s.status,seed:s.phase==='Holdout'?cfg.seed+cfg.games*10+500:cfg.seed}}
 function stage(s,phase,tasks,model=s.champion){s.stage++;s.phase=phase;s.tasks=tasks;s.model=model}
 function next(s){
   if(target(s.base)){stage(s,'Verification',all);return}
@@ -66,8 +84,20 @@ function finish(s,rows){
   const data=phase==='Candidate'?s.base.map(g=>rows.get(g.i)||g):all.map(i=>rows.get(i))
   assert(data.every(Boolean))
   const stats=count(data), previous=count(s.base)
+  // A cold search can differ. Never promote a provisional result.
+  const provisional=data.filter(g=>g.skipped>0)
+  if(provisional.length){
+    assert(phase==='Candidate'&&!s.confirming)
+    if(stats.wins>previous.wins){
+      s.confirming=[...rows.values()].filter(g=>!g.skipped)
+      s.stage++
+      return
+    }
+  }
+  delete s.confirming
   const accept=phase!=='Candidate'||stats.wins>previous.wins
   const h={model:label(phase==='Candidate'?s.generation:s.best),phase,...stats,carried:cfg.games-s.tasks.length,rules:s.model.rules.length,accepted:accept}
+  if(provisional.length)h.screenedPlies=provisional.reduce((sum,g)=>sum+g.skipped,0)
   s.history.push(h)
   if(phase==='Holdout'){s.holdout=stats;s.status='Verified';return}
   if(phase==='Verification'){
@@ -87,12 +117,14 @@ function finish(s,rows){
 function progress(s,rows){
   const actual=[...rows.values()]
   const predicted=s.phase==='Candidate'?[...actual,...s.base.filter(g=>!s.tasks.includes(g.i))]:actual
-  return {status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,mode:s.model.mode,maxLossCp:s.model.maxLossCp,candidateRules:s.model.rules.length,ruleCount:s.champion.rules.length,history:s.history}
+  return {confirming:!!s.confirming,screenedPlies:actual.reduce((n,g)=>n+(g.skipped||0),0),status:s.status,phase:s.phase,generation:label(s.phase==='Candidate'?s.generation:s.best),champion:label(s.best),games:cfg.games,target:cfg.target,opponent:cfg.opponent,workers:cfg.workers,played:actual.length,scheduled:s.tasks.length,carried:cfg.games-s.tasks.length,...count(predicted),championResults:count(s.base),verified:s.verified,holdout:s.holdout||null,mode:s.model.mode,maxLossCp:s.model.maxLossCp,candidateRules:s.model.rules.length,ruleCount:s.champion.rules.length,history:s.history}
 }
 function pending(s){
+  if(s.confirming)return s.tasks.filter(i=>!s.confirming.some(g=>g.i===i))
   return s.phase==='Baseline' && s.imported ? s.tasks.filter(i=>!s.imported.some(g=>g.i===i)) : s.tasks
 }
 function recovered(s){
+  if(s.confirming)return new Map(s.confirming.map(g=>[g.i,g]))
   return new Map((s.phase==='Baseline'?s.imported||[]:[]).map(g=>[g.i,g]))
 }
 function restoreBaseline(s){
@@ -169,9 +201,9 @@ async function coordinator(){
   }
   if(s.status==='Running')console.log('Time window ended; re-run all jobs to resume this checkpoint.')
 }
-function play(i,c,model,root){
+function play(i,c,model,root,full=false){
   const file=path.join(home,c.stage+'-'+i+'.json')
-  fs.writeFileSync(file,json({i,seed:c.seed,games:cfg.games,root,opponent:cfg.opponent,model}))
+  fs.writeFileSync(file,json({i,prefix:full?null:c.prefixes?.[i],seed:c.seed,games:cfg.games,root,opponent:cfg.opponent,model}))
   return new Promise((resolve,reject)=>{
     const child=cp.fork(path.resolve('warehouse/game.cjs'),['play',file],{env:{...process.env,V7_THREADS:'2'},stdio:['ignore','inherit','inherit','ipc']})
     const timer=setTimeout(()=>child.kill(),Math.max(1,deadline-Date.now()))
@@ -204,7 +236,7 @@ async function worker(id){
       if(Date.now()>=deadline)return
       let row
       try {row=await play(i,c,model,root)}
-      catch(error){console.error(error);console.log('Retrying game',i);row=await play(i,c,model,root)}
+      catch(error){console.error(error);console.log('Retrying game',i);row=await play(i,c,model,root,true)}
       if(!row)return
       report.rows.push(row)
       sha=publish(name,{'results.json':json(report),'progress.json':pretty({stage:c.stage,phase:c.phase,worker:id,completed:report.rows.map(g=>({i:g.i,outcome:win(g)?'W':g.outcome==='draw'?'D':'L',plies:g.moves.length}))})},sha,'Warehouse worker '+id+' game '+i)
@@ -212,4 +244,4 @@ async function worker(id){
   }
 }
 if(require.main===module)(['control','restore','hard-start'].includes(process.argv[2])?coordinator():worker(Number(process.argv[3]))).catch(e=>{console.error(e);process.exitCode=1})
-module.exports={initial,control,stage,finish,progress,next}
+module.exports={prefixes,pending,recovered,initial,control,stage,finish,progress,next}
