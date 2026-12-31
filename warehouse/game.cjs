@@ -7,7 +7,8 @@ const [task,arg]=process.argv.slice(2);
 const job=JSON.parse(read(arg)), seed=job.seed;
 const budget=null;
 const opponent=job.opponent, root=job.root, batches=[6];
-const trace=[];
+const trace=[], cuts=[];
+let active, resumePrior;
 function rules(){
   const ctx=vm.createContext({console,atob,performance});
   const worker=read('test-worker.js');
@@ -22,16 +23,19 @@ function engine(dir){
   const {sample,match,policy}=require('../native/v7/rule-policy.cjs');
   const model=require(job.model), review=policy(model);
   return native.create(null,o=>{
+    // Only the first resumed decision lacks the previous policy sample.
+    if(resumePrior && active.moves.length===resumePrior.ply) o={...o,prior:resumePrior.prior};
+    const mark=()=>cuts.push({ply:active.moves.length,prior:o.prior||null,randomCalls:active.randomCalls});
     if(o.depth>=4){
       const m=o.rows.find(r=>r.word===o.best).plan.m;
       const {f}=sample(o.game,m,o.score,o.prior);
-      if(f && match(model.rules,f)<0)trace.push(f);
+      if(f && match(model.rules,f)<0){mark();trace.push(f);}
     }
     const result=review(o);
     if(model.mode==='hard' && result.info?.changed){
       const m=o.rows.find(r=>r.word===result.info.word).plan.m;
       const {f}=sample(o.game,m,result.info.value,o.prior);
-      if(f)trace.push(f);
+      if(f){mark();trace.push(f);}
     }
     return result;
   });
@@ -72,7 +76,22 @@ async function play(shard,ids){
       if(state.active)assert(state.active.opponent===opponent&&state.active.phase===phase&&state.active.i===i,'Unexpected active game');
       const a=state.active||{...newActive(ctx,Chess,phase,i,ids[i%(job.games/2)]),opponent};
       const g=restoreGame(ctx,Chess,a);
-      state.active=a;
+      active=state.active=a;
+      if(job.prefix){
+        const p=job.prefix;
+        assert(other && p.i===i && p.side===a.side && p.fen===a.fen && p.openingIndex===a.openingIndex);
+        assert(p.ply===p.moves.length && p.ply>0 && p.cuts.length===p.trace.length);
+        for(const entry of p.moves){
+          const u=entry[0], key=(g.side===1)===(a.side==='white')?'plan':'reference';
+          assert(!g.game_over());
+          assert(g.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u.slice(4)||'q'}));
+          a.metrics[key].moves++;
+          a.moves.push(entry);
+        }
+        assert(!g.game_over() && (g.side===1)===(a.side==='white'));
+        a.position=g.fen();a.randomCalls=p.randomCalls;
+        trace.push(...p.trace);cuts.push(...p.cuts);resumePrior=p;
+      }
       candidate.reset();other?.reset();if(!other)ctx.stonefishV67ResetSearch();
       // Restore the per-game random stream as well as the actual board history.
       ctx.resumeRandom=ctx.seededRandom((0xC550000+a.openingIndex*977)>>>0);
@@ -106,7 +125,7 @@ async function play(shard,ids){
       state.rows.push(row);state.active=null;
       console.log('RESULT',phase,i,outcome,a.moves.length,JSON.stringify(score(state.rows.filter(x=>x.opponent===opponent&&x.phase===phase))));
     }
-    fs.writeFileSync(arg+'.result',JSON.stringify({...state.rows[0],trace}));
+    fs.writeFileSync(arg+'.result',JSON.stringify({...state.rows[0],trace,cuts,skipped:job.prefix?.ply||0}));
   }
 }
 play(job.i,openings()).catch(e=>{console.error(e);process.exitCode=1});
