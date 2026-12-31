@@ -1,0 +1,30 @@
+name: Warehouse XII game 90 recovery
+on:
+  push:
+    branches: [warehouse-xii-game90-recovery]
+    paths: ['.github/workflows/recover90.yml']
+permissions:
+  contents: write
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          git config user.name Warehouse
+          git config user.email warehouse@users.noreply.github.com
+          git fetch origin 98e7e34480893b42bc53782cbd64c4e3a2b30118
+          git show FETCH_HEAD:candidate.json > model.json
+          bash warehouse/build.sh
+          node warehouse/recover90.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game90
+          path: |
+            job.result
+            progress90.json
+          if-no-files-found: ignore
