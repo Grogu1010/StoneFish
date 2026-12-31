@@ -1,9 +1,9 @@
 {
   "stage": 12,
   "game": 90,
-  "status": "searching",
-  "ply": 542,
-  "lastMove": "2026-12-31T23:52:58.150Z",
-  "updated": "2026-12-31T23:52:58.150Z",
+  "status": "complete",
+  "ply": 569,
+  "lastMove": "2026-12-31T23:53:30.987Z",
+  "updated": "2026-12-31T23:53:31.009Z",
   "secondsOnMove": 0
 }
