@@ -7,11 +7,11 @@
   "target": 100,
   "opponent": "Gravity I",
   "workers": 16,
-  "played": 31,
+  "played": 32,
   "scheduled": 52,
   "carried": 48,
   "wins": 48,
-  "draws": 10,
+  "draws": 11,
   "losses": 21,
   "championResults": {
     "wins": 48,
