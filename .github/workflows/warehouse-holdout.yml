@@ -1,0 +1,48 @@
+name: Warehouse I and X vs v6.7
+on:
+  push:
+    branches: [warehouse-ix-v67-holdout]
+    paths: ['.github/workflows/warehouse-holdout.yml']
+permissions:
+  contents: read
+jobs:
+  match:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash warehouse/build.sh
+      - run: node warehouse/paired.cjs ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pairs-${{ matrix.shard }}
+          path: out/
+  summary:
+    needs: match
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          node <<'JS' >> "$GITHUB_STEP_SUMMARY"
+          const games=Array.from({length:100},(_,i)=>require('./out/'+i+'.json'))
+          const d=games.map(([a,b])=>b.score-a.score)
+          const paired=d.slice(0,50).map((x,i)=>(x+d[i+50])/2)
+          const mean=a=>a.reduce((x,y)=>x+y,0)/a.length
+          const m=mean(paired),ci=2.01*Math.sqrt(mean(paired.map(x=>(x-m)**2))/49)
+          for(const j of [0,1]){
+            const a=games.map(p=>p[j].score)
+            console.log('### Gen '+(j?'X':'I'),[1,.5,0].map(x=>a.filter(y=>x===y).length).join('/')+' W/D/L, '+100*mean(a)+'% score')
+          }
+          console.log('Score change in percentage points',100*m,'±',100*ci,'(approx. 95% paired interval by opening)')
+          console.log('Improved / same / worse',d.filter(x=>x>0).length,d.filter(x=>!x).length,d.filter(x=>x<0).length)
+          JS
