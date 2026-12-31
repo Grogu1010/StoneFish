@@ -1,18 +1,18 @@
 {
   "status": "Running",
   "phase": "Candidate",
-  "generation": "Gravity Warehouse XI",
+  "generation": "Gravity Warehouse XII",
   "champion": "Gravity Warehouse X",
   "games": 100,
   "target": 100,
   "opponent": "Gravity I",
   "workers": 16,
-  "played": 51,
+  "played": 0,
   "scheduled": 52,
   "carried": 48,
   "wins": 48,
-  "draws": 15,
-  "losses": 36,
+  "draws": 0,
+  "losses": 0,
   "championResults": {
     "wins": 48,
     "draws": 17,
@@ -22,7 +22,7 @@
   "holdout": null,
   "mode": "hard",
   "maxLossCp": 235,
-  "candidateRules": 79,
+  "candidateRules": 81,
   "ruleCount": 62,
   "history": [
     {
@@ -124,6 +124,16 @@
       "carried": 45,
       "rules": 62,
       "accepted": true
+    },
+    {
+      "model": "Gravity Warehouse XI",
+      "phase": "Candidate",
+      "wins": 48,
+      "draws": 16,
+      "losses": 36,
+      "carried": 48,
+      "rules": 79,
+      "accepted": false
     }
   ]
 }
