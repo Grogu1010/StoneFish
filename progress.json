@@ -1,18 +1,18 @@
 {
   "status": "Running",
   "phase": "Candidate",
-  "generation": "Gravity Warehouse VIII",
+  "generation": "Gravity Warehouse IX",
   "champion": "Gravity Warehouse VII",
   "games": 100,
   "target": 100,
   "opponent": "Gravity I",
   "workers": 16,
-  "played": 54,
+  "played": 0,
   "scheduled": 55,
   "carried": 45,
   "wins": 45,
-  "draws": 13,
-  "losses": 41,
+  "draws": 0,
+  "losses": 0,
   "championResults": {
     "wins": 45,
     "draws": 17,
@@ -22,7 +22,7 @@
   "holdout": null,
   "mode": "hard",
   "maxLossCp": 235,
-  "candidateRules": 59,
+  "candidateRules": 62,
   "ruleCount": 45,
   "history": [
     {
@@ -94,6 +94,16 @@
       "carried": 44,
       "rules": 45,
       "accepted": true
+    },
+    {
+      "model": "Gravity Warehouse VIII",
+      "phase": "Candidate",
+      "wins": 45,
+      "draws": 13,
+      "losses": 42,
+      "carried": 45,
+      "rules": 59,
+      "accepted": false
     }
   ]
 }
